@@ -786,7 +786,9 @@ class TheSweepRefinesTheMeshNotTheClock(unittest.TestCase):
         files = sorted(f for f in os.listdir(os.path.join(ROOT, "studies"))
                        if f.endswith(".json"))
         with_solvers = [f for f in files if self.sweep.names_solvers(f)]
-        self.assertEqual(with_solvers, ["28_coupled_pin.json"])
+        # 29 since stage B5's P-7: the same pin sampled, an uncertainty study.
+        self.assertEqual(with_solvers, ["28_coupled_pin.json",
+                                        "29_uncertainty_pin.json"])
 
 
 if __name__ == "__main__":

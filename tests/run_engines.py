@@ -209,6 +209,12 @@ CHECKS = [
      [("connection", "openmc", "examples/engines/pin_loop.json"),
       ("connection", "meshfem", "examples/engines/pin_loop_meshfem.json"),
       ("module", "gmsh"), ("module", "skfem"), ("mapper",)], [], 12),
+    # Stage B5, P-7: study 29, the same pin as an uncertainty study (its power and its conductivity, 32 trials);
+    # OpenMC's own error beside the spread, and every trial's first transport run the reference's per neutron.
+    ("uncertainty_coupled", "OpenMC", "app",
+     [("connection", "openmc", "examples/engines/pin_loop.json"),
+      ("connection", "meshfem", "examples/engines/pin_loop_meshfem.json"),
+      ("module", "gmsh"), ("module", "skfem"), ("mapper",)], [], 43),
     # Stage 7b, M1a: study 28 saved and read back bit for bit, and VTK's own
     # reader opening its fields file (skipped by name where VTK is absent).
     ("saved_run", "OpenMC", "app",

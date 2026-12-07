@@ -87,6 +87,11 @@ SYSTEMS = [
     (28, "s23_coupled_pin", (),
      "Fuel pin: Monte Carlo heating and finite-element temperature, both ways",
      "coupled_pin"),
+    # And the same pin asked how sure its answers are: its power and its
+    # conductivity uncertain, OpenMC's own error shown beside the spread.
+    (29, "s23_coupled_pin", ("uncertainty",),
+     "Fuel pin: its heating and its temperature, sampled over its power and "
+     "its conductivity", "uncertainty_pin"),
 ]
 
 

@@ -88,7 +88,7 @@ def describe_spec(spec):
 
 
 files = sorted(glob.glob(os.path.join(STUDIES, "*.json")))
-check("the study files are there", len(files) == 28,
+check("the study files are there", len(files) == 29,
       "%d files in studies/" % len(files))
 compiled_only = []
 

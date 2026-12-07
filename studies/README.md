@@ -40,6 +40,7 @@ Regenerate them all with `python scenarios/export_studies.py`.
 | 26 | `26_optimise_farm.json` | Wind farm: the gentlest duty that works |
 | 27 | `27_converge_plate.json` | Cooled plate: physics answer or mesh answer |
 | 28 | `28_coupled_pin.json` | Fuel pin: Monte Carlo heating and finite-element temperature, both ways |
+| 29 | `29_uncertainty_pin.json` | Fuel pin: its heating and its temperature, sampled over its power and its conductivity |
 
 ## What these are, and are not
 

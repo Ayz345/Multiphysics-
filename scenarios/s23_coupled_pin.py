@@ -121,7 +121,52 @@ def build():
     return s, spec
 
 
-def for_export(*_args):
+# Stage B5, P-7: studies/29_uncertainty_pin.json, the same pin asked how sure its answers are.
+SOURCE_RATE, SOURCE_RATE_SD = 2.7e14, 1.35e13   # neutrons/s: pin_loop.json's, and 5 % of it
+CONDUCTIVITY_LOW, CONDUCTIVITY_HIGH = 2.5, 3.5  # W/(m K), about pin_loop_meshfem.json's 3.0
+SAMPLES = 32
+
+
+def sampled():
+    """The pin as `build` makes it, its power and its conductivity uncertain, and
+    the watts the neutrons deposit asked beside its temperatures. Every trial
+    runs at OpenMC's one seed, so the Monte Carlo scatter is not sampled into
+    the spread: it is shown beside it."""
+    s, spec = build()
+    s.title = ("Fuel pin: its heating and its temperature, sampled over its "
+               "power and its conductivity")
+    s.study_type = "uncertainty"
+    s.samples = SAMPLES
+    c.goal(s, "How many watts do the neutrons deposit in the fuel?",
+           "heat_source", ["Fuel"])
+    s.vary = [
+        g4study.Vary(target="engines.openmc.params.source_rate", kind="normal",
+                     low=None, high=None, mean=SOURCE_RATE, sd=SOURCE_RATE_SD),
+        g4study.Vary(target="engines.meshfem.params.conductivity",
+                     kind="uniform", low=CONDUCTIVITY_LOW,
+                     high=CONDUCTIVITY_HIGH),
+    ]
+    openmc, meshfem = s.engine_uses
+    openmc.why += (
+        " Sampled here: the source rate, which is the pin's power - normal "
+        "about 2.7e14 neutrons per second, with a standard deviation of 5 %. "
+        "Every trial runs at the same seed, 1729, so OpenMC's own scatter is "
+        "not sampled into the spread this study reports: it is shown beside "
+        "it, as the engine's statistical error on the watts. That error is an "
+        "upper bound - the eight axial cells' deviations summed, since no "
+        "tally over the whole fuel is named - about 10 W on 4,000 W. Run from "
+        "the app's folder, the 32 trials write about 0.8 GB under "
+        "engine_runs, about 25 MB a trial.")
+    meshfem.why += (
+        " Sampled here: the conductivity, uniform between 2.5 and 3.5 "
+        "W/(m K), independent of the power.")
+    return s, spec
+
+
+def for_export(*args):
+    """28 with no argument; 29, the same pin sampled, with "uncertainty"."""
+    if args == ("uncertainty",):
+        return sampled()
     return build()
 
 
