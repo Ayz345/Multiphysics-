@@ -239,6 +239,9 @@ CHECKS = [
     # Stage 10, piece 1: the pinned OpenCourant build runs its own smoke test, judged by its own QA rule;
     # skipped where OPENCOURANT_PATH names no build (the check's red 1, Gate's R-780).
     ("opencourant_smoke", "OpenCourant", "app", [], [], 1),
+    # Stage 10, piece 2: the OpenCourant bridge on an elastic plate against the simply supported plate's own answer
+    # (S10B_PLAN_6, Gate's R-820 to R-827); skipped where OPENCOURANT_PATH names no build (the check's red 2).
+    ("opencourant_plate", "OpenCourant", "app", [], [], 9),       # the check whole took 491 s (9 Dec)
     # Stage 7b, M1a, last: the requests the checks above wrote, replayed
     # through each real solve with every body read recorded - a read no
     # adapter declares fails (Gate's ruling on the engine rows).

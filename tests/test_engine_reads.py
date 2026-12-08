@@ -134,7 +134,8 @@ class TheWorkersReadsAreDeclared(unittest.TestCase):
 
     def test_every_bridge_has_a_solver_and_is_scanned(self):
         self.assertEqual(sorted(cls.ID for cls in bridges()),
-                         ["calculix", "cantera", "meshfem", "openfoam", "openmc", "thermo"])
+                         ["calculix", "cantera", "meshfem", "opencourant", "openfoam", "openmc",
+                          "thermo"])
 
     def test_what_the_code_reads_is_what_is_declared_both_ways(self):
         for cls in bridges():

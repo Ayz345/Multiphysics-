@@ -1785,6 +1785,25 @@ class ThermoAdapter(NativeAdapter):
     STATES = {"composition": "regions.<body>.components"}
 
 
+class OpenCourantAdapter(NativeAdapter):
+    """
+    OpenCourant (the community fork of OpenRadioss) on a structural model the app writes out.
+
+    Stage 10, piece 2: elastic shells only. The model is a JSON file the connection names - nodes, shell cells with
+    their ids, the part's thickness and formulation, an elastic material, node sets, supports, a pressure table on the
+    part, the end time and the output intervals (S10B_PLAN_3 (a)); the request is left as it is (Gate's R-823). The
+    writer turns it into the solver's starter and engine files in SI, with no number converted; the starter and the
+    engine run as two programs; the time history comes back through the build's own converter. What it hands back is
+    the history of the nodes the model names, beside the run folder: no quantity of the catalogue yet, so PRODUCES is
+    empty and the history travels outside the Response (S10B_P2.md says so).
+    """
+
+    ID, LABEL = "opencourant", "OpenCourant on a structural model the app writes"
+    REQUIRED = ("model", "build")
+    REFERENCE = ("model", "build")
+    REFERENCE_CASE = True
+
+
 def cantera_rates(ct, options, body, temperature=None, composition=None):
     gas = ct.Solution(options["mechanism"])
     fractions = composition if composition is not None else body["composition"]
@@ -7045,6 +7064,236 @@ def solve_thermo(request, options, folder):
                            "database": Path(options["database"]).name},
             "log": [f"pycalphad equilibrium on {Path(options['database']).name}; "
                     "phase fractions are mole fractions of the total"] + notes}
+
+
+OPENCOURANT_LIBRARY_PATHS = ("extlib/hm_reader/win64", "extlib/h3d/lib/win64", "extlib/intelOneAPI_runtime/win64")
+OPENCOURANT_STARTER = "exec/starter_win64.exe"
+OPENCOURANT_ENGINE = "exec/engine_win64.exe"
+OPENCOURANT_TH_TO_CSV = "exec/th_to_csv_win64.exe"
+# Every key a stage 10 model may hold, and the switches piece 2 has no card for: a model that sets one is refused by
+# name, never written without it (S10B_PLAN_6 (c), red 4).
+OPENCOURANT_MODEL_KEYS = {"name", "units", "frame", "nodes", "shells", "part", "shell", "material", "node_sets",
+                          "supports", "load", "times", "history", "switches"}
+OPENCOURANT_NO_CARD = ("contact", "erosion", "failure", "plasticity", "restart")
+
+
+def opencourant_env(build):
+    """The solver's own process environment: the three library folders first on PATH, the reader's configuration
+    folder, the OpenMP stack (INSTALL.md at cb760c2, as piece 1's check). The app's own environment is not changed."""
+    env = dict(os.environ)
+    env["PATH"] = os.pathsep.join([os.path.join(build, *p.split("/")) for p in OPENCOURANT_LIBRARY_PATHS]
+                                  + [env.get("PATH", "")])
+    env["RAD_CFG_PATH"] = os.path.join(build, "hm_cfg_files")
+    env["KMP_STACKSIZE"] = "400m"
+    return env
+
+
+def _oc_number(value):
+    """A finite float in the deck's 20-wide fields, written with 17 significant digits."""
+    text = format(finite(float(value)), ".17g")
+    if len(text) > 20:
+        text = format(float(value), ".12e")
+    return text.rjust(20)
+
+
+def _oc_id(value):
+    if isinstance(value, bool) or not isinstance(value, int) or not 0 < value < 10 ** 10:
+        raise ValueError(f"an id must be a positive integer below 1e10, not {value!r}")
+    return str(value).rjust(10)
+
+
+def _oc_title(text):
+    text = str(text)
+    if not re.fullmatch(r"[A-Za-z0-9_ .-]{1,100}", text):
+        raise ValueError(f"a title holds letters, digits, '_', '.', '-' and spaces only, up to 100: {text!r}")
+    return text
+
+
+def opencourant_deck(model):
+    """
+    The starter and engine files for a stage 10 model, as two strings.
+
+    Each card is written in the field layout of the build's own keyword definition (hm_cfg_files/config/CFG, read
+    as data; S10B_PLAN_6 (b) names each file and its lines). Units are SI and the deck says so in /BEGIN, so no
+    number is converted. The same model gives the same bytes.
+    """
+    if not isinstance(model, dict):
+        raise ValueError("the model is a JSON object")
+    unknown = sorted(set(model) - OPENCOURANT_MODEL_KEYS)
+    if unknown:
+        raise ValueError(f"the model holds keys with no card here: {', '.join(unknown)}")
+    if model.get("units") != "SI":
+        raise ValueError(f"the model's units must be 'SI' (m, s, kg, Pa), not {model.get('units')!r}")
+    if model.get("frame") != "body":
+        raise ValueError(f"the model's frame must be 'body', not {model.get('frame')!r}")
+    switches = model.get("switches") or {}
+    for key, value in sorted(switches.items()):
+        if key not in OPENCOURANT_NO_CARD:
+            raise ValueError(f"switch {key!r} is not one this bridge knows")
+        if value:
+            raise ValueError(f"switch {key!r} is on, and piece 2 writes no card for it (elastic shells only)")
+    name = _oc_title(model.get("name", "PLATE")).replace(" ", "_")
+    nodes = {}
+    for entry in model["nodes"]:
+        nid, x, y, z = entry
+        if _oc_id(nid) and nid in nodes:
+            raise ValueError(f"node {nid} is given twice")
+        nodes[nid] = (finite(float(x)), finite(float(y)), finite(float(z)))
+    part = model["part"]
+    pid = int(part["id"])
+    shells = []
+    seen = set()
+    for entry in model["shells"]:
+        sid, *corners = entry
+        if len(corners) != 4:
+            raise ValueError(f"shell {sid} has {len(corners)} nodes; piece 2 writes quads")
+        _oc_id(sid)
+        if sid in seen:
+            raise ValueError(f"shell {sid} is given twice")
+        seen.add(sid)
+        for nid in corners:
+            if nid not in nodes:
+                raise ValueError(f"shell {sid} names node {nid}, which the model does not hold")
+        shells.append((sid, corners))
+    shell = model["shell"]
+    material = model["material"]
+    if material.get("law") != "elastic":
+        raise ValueError(f"material law {material.get('law')!r}: piece 2 writes the elastic law only")
+    sets = model.get("node_sets") or {}
+    set_ids = {}
+    for k, key in enumerate(sorted(sets), start=1):
+        if not re.fullmatch(r"[A-Za-z0-9_]{1,40}", key):
+            raise ValueError(f"a node set's name is letters, digits and '_' only, up to 40: {key!r}")
+        for nid in sets[key]:
+            if nid not in nodes:
+                raise ValueError(f"node set {key!r} names node {nid}, which the model does not hold")
+        set_ids[key] = 100 + k
+    dofs = {"x": "100 000", "y": "010 000", "z": "001 000", "xy": "110 000", "xz": "101 000",
+            "yz": "011 000", "xyz": "111 000"}
+    load = model["load"]
+    if load.get("kind") != "pressure" or load.get("on") != part.get("name"):
+        raise ValueError("piece 2's load is a pressure on the model's part")
+    table = [(finite(float(t)), finite(float(p))) for t, p in load["table"]]
+    if len(table) < 2 or any(b[0] <= a[0] for a, b in zip(table, table[1:])) or table[0][0] != 0.0:
+        raise ValueError("the load table starts at t = 0 and its times increase")
+    times = model["times"]
+    end = positive(times["end"])
+    history = model["history"]
+    for key in history["sets"]:
+        if key not in sets:
+            raise ValueError(f"the history names node set {key!r}, which the model does not hold")
+
+    s = ["#RADIOSS STARTER", "# written by the app's OpenCourant bridge (stage 10, piece 2)", "/BEGIN", name,
+         str(2026).rjust(10), "kg".rjust(20) + "m".rjust(20) + "s".rjust(20),
+         "kg".rjust(20) + "m".rjust(20) + "s".rjust(20), "/NODE"]
+    s += [_oc_id(nid) + "".join(_oc_number(v) for v in nodes[nid]) for nid in sorted(nodes)]
+    s += [f"/SHELL/{pid}"] + [_oc_id(sid) + "".join(_oc_id(n) for n in corners) for sid, corners in shells]
+    s += [f"/PART/{pid}", _oc_title(part["name"]), _oc_id(1) + _oc_id(1) + "0".rjust(10)]
+    s += ["/PROP/SHELL/1", "shell",
+          "".join(str(int(shell[k])).rjust(10) for k in ("Ishell", "Ismstr", "Ish3n", "Idrill", "Ipinch"))
+          + " " * 10 + _oc_number(shell["P_thick_fail"]),
+          "".join(_oc_number(shell[k]) for k in ("hm", "hf", "hr", "dm", "dn")),
+          str(int(shell["N"])).rjust(10) + " " * 10 + _oc_number(positive(shell["thickness"]))
+          + _oc_number(shell["Ashear"]) + " " * 10
+          + "".join(str(int(shell[k])).rjust(10) for k in ("Ithick", "Iplas", "Ipos"))]
+    s += ["/MAT/ELAST/1", "elastic", _oc_number(positive(material["density"])),
+          _oc_number(positive(material["E"])) + _oc_number(material["nu"])]
+    for key in sorted(sets):
+        s += [f"/GRNOD/NODE/{set_ids[key]}", _oc_title(key)]
+        ids = sorted(sets[key])
+        s += ["".join(_oc_id(n) for n in ids[i:i + 10]) for i in range(0, len(ids), 10)]
+    for k, support in enumerate(model["supports"], start=1):
+        if support["set"] not in set_ids:
+            raise ValueError(f"a support names node set {support['set']!r}, which the model does not hold")
+        if support["fix"] not in dofs:
+            raise ValueError(f"a support fixes {support['fix']!r}; it names translations x, y, z")
+        s += [f"/BCS/{k}", _oc_title(f"support {support['set']}"),
+              "   " + dofs[support["fix"]] + "0".rjust(10) + str(set_ids[support["set"]]).rjust(10)]
+    s += ["/SURF/PART/1", "loaded part", _oc_id(pid)]
+    # the table in Pa against s; both scales 1, so F(t) = f(t) (/PLOAD's Fscale_y and Ascale_x)
+    s += ["/FUNCT/1", "load table"] + [_oc_number(t) + _oc_number(p) for t, p in table]
+    s += ["/PLOAD/1", "pressure",
+          _oc_id(1) + _oc_id(1) + "".join("0".rjust(10) for _ in range(4)) + _oc_number(1.0) + _oc_number(1.0)]
+    s += ["/TH/NODE/1", "history", "".join(v.ljust(10) for v in history["vars"])]
+    for key in history["sets"]:
+        for nid in sorted(sets[key]):
+            s.append(_oc_id(nid) + "0".rjust(10) + key)
+    s += ["/END", ""]
+
+    e = ["#RADIOSS ENGINE", "# written by the app's OpenCourant bridge (stage 10, piece 2)",
+         f"/RUN/{name}/1", format(end, ".17g"), "/VERS/2026",
+         "/TFILE/4", format(positive(times["history_every"]), ".17g"),
+         "/ANIM/DT", "0 " + format(positive(times["fields_every"]), ".17g"), "/ANIM/VECT/DISP",
+         "/DT", format(positive(times.get("step_scale", 0.9)), ".17g") + " 0", "/PRINT/-1000/55", ""]
+    return name, "\n".join(s), "\n".join(e)
+
+
+def opencourant_history(csv_path, title, node_ids, expected_rows):
+    """
+    The time history the build's th_to_csv writes, for the nodes asked: {"time": [...], node_id: [...]}.
+
+    th_to_csv labels a node's columns "<title> <node id> <name> var <k>", one column per variable asked, in the
+    order the deck asked them (read on piece 1's T01, 9 Dec; S10B_P2.md). One variable is asked per node here, so a
+    node is one column. Refused: a node with no column or with two, a row count not the schedule's, a value that
+    is not finite.
+    """
+    import csv
+    with open(csv_path, encoding="utf-8", errors="replace", newline="") as handle:
+        rows = list(csv.reader(handle))
+    if not rows or rows[0][0].strip().strip('"') != "time":
+        raise ValueError(f"{Path(csv_path).name} is not a th_to_csv table (no 'time' column first)")
+    header = [h.split() for h in rows[0]]
+    body = rows[1:]
+    if len(body) != expected_rows:
+        raise ValueError(f"{Path(csv_path).name} holds {len(body)} rows, not the schedule's {expected_rows}")
+    out = {"time": [float(r[0]) for r in body]}
+    for nid in node_ids:
+        where = [k for k, h in enumerate(header) if len(h) >= 4 and h[0] == title and h[1] == str(nid)]
+        if len(where) != 1:
+            raise ValueError(f"{Path(csv_path).name} has {len(where)} columns for node {nid}, not 1")
+        out[nid] = [float(r[where[0]]) for r in body]
+    for key, values in out.items():
+        if not all(math.isfinite(v) for v in values):
+            raise ValueError(f"{Path(csv_path).name}: a value of {key} is not finite")
+    return out
+
+
+@solver(OpenCourantAdapter)
+def solve_opencourant(request, options, folder):
+    """
+    Write the model's deck, run the starter and the engine, and read back the history of the nodes it names.
+
+    Stage 10, piece 2. Each program runs through run_command (shell=False, a timeout, the solver's own environment).
+    The run folder keeps the deck, the listings, the restart, the ANIM and T01 files and the converted table.
+    """
+    model = json.loads(Path(options["model"]).read_text(encoding="utf-8"))
+    build = str(options["build"])
+    for part in (OPENCOURANT_STARTER, OPENCOURANT_ENGINE, OPENCOURANT_TH_TO_CSV):
+        if not os.path.isfile(os.path.join(build, *part.split("/"))):
+            raise ValueError(f"OpenCourant is not runnable here: no {part} under {build}")
+    name, starter_text, engine_text = opencourant_deck(model)
+    folder = Path(folder)
+    (folder / f"{name}_0000.rad").write_text(starter_text, encoding="utf-8")
+    (folder / f"{name}_0001.rad").write_text(engine_text, encoding="utf-8")
+    env = opencourant_env(build)
+    timeout = positive(options.get("timeout", 600))
+    run_command([os.path.join(build, *OPENCOURANT_STARTER.split("/")), "-i", f"{name}_0000.rad", "-np", "1"],
+                str(folder), timeout, env)
+    if not list(folder.glob(f"{name}_0000_*.rst")):
+        raise RuntimeError(f"the starter wrote no restart file; see {folder / (name + '_0000.out')}")
+    run_command([os.path.join(build, *OPENCOURANT_ENGINE.split("/")), "-i", f"{name}_0001.rad"],
+                str(folder), timeout, env)
+    if not (folder / f"{name}T01").is_file():
+        raise RuntimeError(f"the engine wrote no time history; see {folder / (name + '_0001.out')}")
+    run_command([os.path.join(build, *OPENCOURANT_TH_TO_CSV.split("/")), f"{name}T01"], str(folder), timeout, env)
+    every = positive(model["times"]["history_every"])
+    expected = int(math.floor(positive(model["times"]["end"]) / every + 1e-9)) + 1
+    ids = [nid for key in model["history"]["sets"] for nid in sorted(model["node_sets"][key])]
+    history = opencourant_history(folder / f"{name}T01.csv", "history", ids, expected)
+    return {"values": {}, "history": {str(k): v for k, v in history.items()}, "run_folder": str(folder),
+            "provenance": {"solver": "OpenCourant", "build": build},
+            "log": [f"OpenCourant on the model {name}: {len(model['nodes'])} nodes, {len(model['shells'])} shells; "
+                    f"history of {len(ids)} node(s), {expected} rows; run folder {folder}"]}
 
 
 def main(path):

@@ -2966,6 +2966,13 @@ ENGINES = [
                 "coupled by preCICE - a fluid and a solid, conjugate heat "
                 "transfer - run in precompute only (stage 7b)."),
 
+    Engine("opencourant", "OpenCourant - explicit dynamics of thin shells",
+           modes={},
+           needs=["a structural model: nodes, shells, an elastic material, supports and a pressure table"],
+           cost="seconds to minutes per invocation",
+           note="Runs a plate or shell model the app writes out, under a pressure that changes with time, "
+                "and reads back how chosen points move. It answers no study quantity yet."),
+
     Engine("meshfem", "Conduction on a mesh built from the geometry",
            modes={"per_step": ["temperature", "energy_balance",
                                "displacement_vector", "energy_stored",
