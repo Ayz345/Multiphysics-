@@ -236,6 +236,9 @@ CHECKS = [
       ("module", "gmsh"), ("module", "skfem"), ("mapper",)], [], 30),
     ("manufactured", "app numerics", "app", [], [], 10),
     ("qualified", "app numerics", "app", [], [], 20),
+    # Stage 10, piece 1: the pinned OpenCourant build runs its own smoke test, judged by its own QA rule;
+    # skipped where OPENCOURANT_PATH names no build (the check's red 1, Gate's R-780).
+    ("opencourant_smoke", "OpenCourant", "app", [], [], 1),
     # Stage 7b, M1a, last: the requests the checks above wrote, replayed
     # through each real solve with every body read recorded - a read no
     # adapter declares fails (Gate's ruling on the engine rows).
