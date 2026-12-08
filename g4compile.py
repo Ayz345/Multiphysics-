@@ -194,6 +194,18 @@ def _build(plan, runtime_config):
 
     # -- the domains -------------------------------------------------------
     coupled = _model_step(plan, plan.made)
+    # A choice still open - what produces a quantity a goal asks for, every
+    # candidate set aside - is one no default answers: what the goal would
+    # read there nobody makes. The compile names it, so the plan is not wired
+    # and nothing runs it (stage B5's later item G-10, R-639, R-737: such a
+    # study ran "compile: wired"). A blocking state question is not ruled
+    # here (G-13).
+    plan.problems.extend(
+        f"an open question of this study: nothing is chosen to produce "
+        f"{hole.quantity} in {hole.where}, which a goal asks for - "
+        f"{hole.question}"
+        for hole in study.open
+        if hole.kind == "choice" and hole.blocking and not hole.answered())
     if coupled is None:
         # With nothing to compute, a goal's field question is what stands
         # between the study and an answer - the go-back may have set aside

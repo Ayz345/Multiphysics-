@@ -1320,6 +1320,19 @@ class WhatCanteraOwnsIsTheOthersUnfitness(unittest.TestCase):
                                          "was set aside in Gas")
                             for n in set_aside(study)), study.notes)
 
+    def test_the_choice_left_open_stops_the_compile(self):
+        """With every candidate set aside, what produces activation in Gas is
+        an open choice no default answers; the compile names it, so the plan
+        is not wired and nothing runs it (stage B5's later item G-10, R-639,
+        R-737: it ran "compile: wired")."""
+        study, spec, _view = with_goal("cantera_study", "activation", "Gas")
+        asked = [o for o in study.open if o.kind == "choice" and o.blocking
+                 and not o.answered() and (o.quantity, o.where) == ("activation", "Gas")]
+        self.assertEqual(len(asked), 1, [o.to_dict() for o in study.open])
+        plan = g4compile.compile_study(study, spec)
+        self.assertFalse(plan.wired())
+        self.assertTrue(any(asked[0].question in p for p in plan.problems), plan.problems)
+
     def test_a_machine_without_cantera_is_refused_the_same(self):
         real = builtins.__import__
 

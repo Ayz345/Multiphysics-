@@ -233,6 +233,17 @@ NAMING = ("went with it", "was stated")
 # refused by the words written here.
 GRADIENT = "thermal_stress.gradient_1d"
 D3_REFUSED = {}
+# Edits after which the resolver chose nothing and left the choice asked, and
+# the compiler refuses the study for that open question, not for anything the
+# resolver adopted: {(column, file prefix): the refusal's words}, judged as
+# D3_REFUSED's are - refused by exactly these words, or the row fails. The
+# cantera gas's activation, every candidate set aside, ran "compile: wired"
+# until stage B5's later item G-10 (R-639, R-737).
+OPEN_CHOICE_REFUSED = {
+    ("+goal", "cantera_study"): (
+        "an open question of this study: nothing is chosen to produce "
+        "activation in Gas"),
+}
 # Columns in which the physics after the edit is the resolver's choice. In
 # `method` and `+phen` it is the user's, and a refusal there is an answer -
 # unless the compiler says the domain that refused is one the resolver
@@ -839,6 +850,8 @@ def judged(what, said, notes, compile_said, column="", name=""):
         return "error", Said([what, compile_said])
     known = next((text for (col, prefix), text in D3_REFUSED.items()
                   if col == column and name.startswith(prefix)), None)
+    asked = next((text for (col, prefix), text in OPEN_CHOICE_REFUSED.items()
+                  if col == column and name.startswith(prefix)), None)
     theirs = next((text for (col, prefix), text in USER_REFUSED.items()
                    if col == column and name.startswith(prefix)), None)
     refused = compile_said.startswith("compile: refused")
@@ -852,7 +865,11 @@ def judged(what, said, notes, compile_said, column="", name=""):
             # wired: only removing the field goal itself may undo it
             said = said + [f"refused by design by {design[1]!r} and no longer "
                            f"is: {compile_said}"]
-    if known is not None and not (refused and known in compile_said):
+    if asked is not None:
+        if not (refused and asked in compile_said):
+            said = said + [f"on the open-choice list as refused by {asked!r} and "
+                           f"no longer is: {compile_said}"]
+    elif known is not None and not (refused and known in compile_said):
         said = said + [f"on the D3 list as refused by {known!r} and no longer "
                        f"is: take it off the list"]
     elif known is None and refused and (column in RESOLVERS_CHOICE or resolvers):
