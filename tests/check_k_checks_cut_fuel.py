@@ -45,7 +45,9 @@ HERE_M = Path("C:/dev/stage9_measurements/m1/m1_3")
 SEALED = {HERE_M / "K_CHECK_SMOKE_STATEMENT.md": "d0cbe8d332533608586c565e6612ea976d72406a9c59be0c3899bbebc258de67",
           HERE_M / "K_CHECK_SMOKE_ARITHMETIC.md": "9ef3bffe59a109bbc1211655a97ae45ad6a2840ba671428fa24bbd20a79db342"}
 
-LIVE_SEALED_LF = "713afd62cdffac3e5cef881b3167164435ea198bcaaf46110b8a9e8445ac3852"   # M1-2f's sealed check (NOTES 05:39)
+# M1-2f's sealed check (NOTES 05:39), moved by R-752 to the text main holds since 191aea0 (P-3): the case's only
+# change there is its docstring's citation line (l.3, the machine's folder dropped); its code is the sealed code.
+LIVE_SEALED_LF = "7e481b6f238fe86228a817f66ed2ee75f71b8438ff466af4ca8736c613afad97"
 
 
 def lf_sha256(path):
