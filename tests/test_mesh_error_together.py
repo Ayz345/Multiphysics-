@@ -5,8 +5,9 @@ mesh for every instance of a description), mesh_together (one file of several so
 separate files) - let gmsh's own exception out, which names no body and passes every caller that catches MeshError.
 g4cad.surface's surface mesh did the same, where a CadError is what its callers expect. P-0d's cone (a triangle with a
 side and a vertex on the axis, turned 360 degrees) fails in all four, measured on gmsh 4.15.2: a surface mesh of it
-finds "Identical points in triangulation", a volume mesh "overlapping facets". The BREPs are written by the test
-(g4cad.write_part) into a temporary folder.
+finds "Identical points in triangulation" or, in some runs, "Adjacent nullptrs found" (2 of 27 tries seen, 8 Dec,
+R-804), a volume mesh "overlapping facets". The BREPs are written by the test (g4cad.write_part) into a temporary
+folder.
 """
 
 import math
@@ -100,10 +101,19 @@ class EachPlaceThatMeshesNamesItsBodies(TheFolder):
             g4volmesh.mesh_together(volumes, [], 3e-3)
         self.assertNamed(caught, "Cone, Block: gmsh could not fill them with tetrahedra - ", "overlapping facets")
 
+    # gmsh 4.15.2 refuses P-0d's cone's surface with either reason; the second was seen in 2 of 27 tries
+    # (hard line 7, and the R-801 reader's run 8, 8 Dec), the first in the rest (R-804).
+    SURFACE_REASONS = ("Identical points in triangulation", "Adjacent nullptrs found")
+
     def test_surface(self):
+        start = "Cone: gmsh could not mesh its surface to draw it - "
         with self.assertRaises(g4cad.CadError) as caught:
             g4cad.surface(dict(self.cone), "Cone")
-        self.assertNamed(caught, "Cone: gmsh could not mesh its surface to draw it - ", "Identical points")
+        said = str(caught.exception)
+        self.assertIs(type(caught.exception), g4cad.CadError)
+        self.assertTrue(said.startswith(start), said)
+        self.assertTrue(said[len(start):].startswith(self.SURFACE_REASONS), said)
+        self.assertIsNone(caught.exception.__cause__)
 
 
 class WhatMeshesStillMeshes(TheFolder):
