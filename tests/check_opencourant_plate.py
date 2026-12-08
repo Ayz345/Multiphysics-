@@ -9,12 +9,14 @@ plates", revision 1369012465: w_mn = 16 q0 / (pi^6 D m n (m^2/a^2 + n^2/b^2)^2),
 (Wikipedia "Vibration of plates", revision 1322658896, thickness 2h: omega_mn = (m^2/a^2 + n^2/b^2) sqrt(D pi^4 /
 (2 rho h))) give each mode w_mn (1 - cos omega_mn t) - that step is the plan's, not a printed equation. On a square
 plate every omega_mn / omega_11 is an odd integer, so the centre repeats with T11, is 2 w_static at T11/2 and touches
-0 at T11 as a minimum (the Reviewer's MUST-1): the period is timed by the peaks, never by a return to zero.
+0 at T11 as a minimum (the Reviewer's MUST-1): the period is timed by mean-level crossings (R-831), never by a
+return to zero.
 
 The case (R-823): a = b = 0.30 m, t = 1.5 mm, E 70 GPa, nu 0.33, rho 2700 kg/m3; q0 50 Pa and 25 Pa; quads 20, 40
 and 80 a side; the edges held in z, rotations free, one corner held in x and y and the next along x in y, so the
 edges draw in. The shell property is the smoke deck's /PROP/SHELL/1 (Ishell 12, Ismstr 0, Ish3n 30, Idrill 0; hm,
-hf, hr 0.01; dm, dn 0; Ashear 0.833; Ithick 0, Iplas 0) with N 5, each written out; Ishell 24 is run once at 80 a
+hf, hr 0.01; dm, dn 0; Ashear 0.833; Ithick 0, Iplas 0) and its N 0, each written out (R-837: N 5 was withdrawn,
+the starter switching the elastic law to global integration, N 0, by its WARNING 1084); Ishell 24 is run once at 80 a
 side and 50 Pa and printed beside, with no band.
 
 What is compared at 80 a side and 50 Pa (R-824): the period by mean-level crossings (R-831: the run's own midline,
@@ -60,13 +62,14 @@ LOADS = (50.0, 25.0)        # Pa
 MESHES = (20, 40, 80)
 MODES = 201                 # m, n odd up to this
 SHELL = {"Ishell": 12, "Ismstr": 0, "Ish3n": 30, "Idrill": 0, "Ipinch": 0, "P_thick_fail": 0.0,
-         "hm": 0.01, "hf": 0.01, "hr": 0.01, "dm": 0.0, "dn": 0.0, "N": 5, "thickness": THICK,
-         "Ashear": 0.833, "Ithick": 0, "Iplas": 0, "Ipos": 0}   # TWISBEAM_0000.rad l.110-117 at cb760c2, N 5 (R-823)
+         "hm": 0.01, "hf": 0.01, "hr": 0.01, "dm": 0.0, "dn": 0.0, "N": 0, "thickness": THICK,
+         "Ashear": 0.833, "Ithick": 0, "Iplas": 0, "Ipos": 0}   # TWISBEAM_0000.rad l.110-117, cb760c2 (R-837)
 HISTORY_EVERY = 1.0e-5      # s
 BAND = {"period": 0.01, "peak": 0.02, "peak_time": 0.01}       # R-824
 AMPLITUDE_BAND = 0.005      # R-824
 MESH_FLOOR = 0.001          # R-821
-RUN_SECONDS = 1800.0        # each program of one run
+RUN_SECONDS = 600.0         # each program of one run; Gate's R-839: under the tier's 1620 s for this row's
+                            # 9 minutes (run_engines l.365, max(600, minutes x 180)); the longest run seen, 204 s
 
 RED = {
     1: "FAIL 1: no OpenCourant adapter: g4native has no 'opencourant' bridge with a solve function",
@@ -74,6 +77,8 @@ RED = {
     4: "FAIL 4: the writer's self-test failed: {what}",
     5: "FAIL 5: the build is not the pinned release's (piece 1's check_build: {what})",
     6: "FAIL 6: run {run} failed ({kind}); its folder is kept: {folder}",
+    60: "FAIL 6: run {run}: the solver's listings hold {count} WARNING ID line(s), each above; its folder is kept: "
+        "{folder}",
     7: "FAIL 7: run {run}'s history could not be read ({kind}); its folder is kept: {folder}",
     8: "FAIL 8 (STOP): run {run}: the centre's first excursion {what}; its folder is kept: {folder}",
     9: "FAIL 9: {what}",
@@ -147,21 +152,28 @@ def crossings(times, values, level, up):
     return out
 
 
-def measure(times, values, expected_peak):
+def measure(times, values, expected_peak, period):
     """
-    The first two peaks above half the expected peak and the minimum between them, each by its parabola; the
+    The first peak (the highest between T11/4 and 3 T11/4), the second (the highest from T11 on, at least T11/2
+    after the first) and the minimum (the lowest between 3 T11/4 and 5 T11/4), each by its parabola (Gate's R-840:
+    a ripple on a hump cannot be taken for the next peak); the
     period by mean-level crossings (Gate's R-831): the level is the run's own midline, (first peak + that minimum)
     / 2, and the period is the mean of the two up-crossings' interval and the two down-crossings'. At T/4, 3T/4,
     5T/4 and 7T/4 every mode term of the reference is zero with one slope sign, so the centre crosses steeply there,
     where the peaks are where every mode crowds. The peak-to-peak period is kept beside it, with no band.
     """
-    peaks = [p for p in extrema(times, values, +1) if p[1] > 0.5 * expected_peak]
-    if len(peaks) < 2:
-        raise ValueError(f"{len(peaks)} peak(s) above half the expected peak, not 2")
-    first, second = peaks[0], peaks[1]
-    troughs = [p for p in extrema(times, values, -1) if first[0] < p[0] < second[0]]
+    maxima = [p for p in extrema(times, values, +1) if p[1] > 0.5 * expected_peak]
+    firsts = [p for p in maxima if period / 4 <= p[0] <= 3 * period / 4]
+    if not firsts:
+        raise ValueError("no peak between T11/4 and 3 T11/4")
+    first = max(firsts, key=lambda p: p[1])
+    seconds = [p for p in maxima if p[0] >= max(period, first[0] + period / 2)]
+    if not seconds:
+        raise ValueError("no peak from T11 on")
+    second = max(seconds, key=lambda p: p[1])
+    troughs = [p for p in extrema(times, values, -1) if 3 * period / 4 <= p[0] <= 5 * period / 4]
     if not troughs:
-        raise ValueError("no minimum between the first two peaks")
+        raise ValueError("no minimum between 3 T11/4 and 5 T11/4")
     trough = min(troughs, key=lambda p: p[1])
     level = (first[1] + trough[1]) / 2
     ups, downs = crossings(times, values, level, True), crossings(times, values, level, False)
@@ -233,7 +245,7 @@ def self_test():
     # the measure, on the reference itself, sampled every 1e-5 s with a cycle-like lag
     scan = reference(50.0, 51)[2]
     times = [k * HISTORY_EVERY + ((k * 7919) % 13) * 1e-7 for k in range(int(2.05 * period / HISTORY_EVERY))]
-    got = measure(times, [w_centre(t, scan) for t in times], 2 * static)
+    got = measure(times, [w_centre(t, scan) for t in times], 2 * static, period)
     if abs(got["period"] / period - 1) > 1e-4 or abs(got["peak"] / (2 * static) - 1) > 1e-4 \
             or abs(got["peak_time"] / (period / 2) - 1) > 1e-4:
         raise Red(RED[3].format(what="the peak measure on the sampled reference"))
@@ -248,19 +260,28 @@ def self_test():
             k = (m * m + n * n) / 2
             return ((m / A) ** 2 + (n / A) ** 2) * (1 + eps * k * k)
         s_eps, p_eps, m_eps = reference(50.0, 51, rule=dispersed)
-        got_eps = measure(times, [w_centre(t, m_eps) for t in times], 2 * s_eps)
+        got_eps = measure(times, [w_centre(t, m_eps) for t in times], 2 * s_eps, p_eps)
         lines.append(f"dispersion eps {eps:+g}: crossing period {got_eps['period'] / p_eps - 1:+.2e}, peak-to-peak "
                      f"{got_eps['period_peaks'] / p_eps - 1:+.2e} of the fundamental's own period")
         if abs(got_eps["period"] / p_eps - 1) > 1e-4:
             raise Red(RED[3].format(what=f"the crossing period under dispersion eps {eps:+g}"))
     for shift in (1e-3, -1e-3):
-        got_off = measure(times, [w_centre(t, scan) + shift * static for t in times], 2 * static)
+        got_off = measure(times, [w_centre(t, scan) + shift * static for t in times], 2 * static, period)
         lines.append(f"offset {shift:+g} w_static: crossing period {got_off['period'] / period - 1:+.2e} of T11")
         if abs(got_off["period"] / period - 1) > 1e-5:
             raise Red(RED[3].format(what=f"the crossing period with an offset {shift:+g} w_static"))
+    dip = [w_centre(t, scan) - 0.02 * 2 * static * math.exp(-((t - period / 2) / 3.0e-4) ** 2) for t in times]
+    humps = [p for p in extrema(times, dip, +1) if period / 4 <= p[0] <= 3 * period / 4]
+    if len(humps) < 2:
+        raise Red(RED[3].format(what="the planted ripple did not make two maxima on the first hump"))
+    got_dip = measure(times, dip, 2 * static, period)
+    lines.append(f"ripple on the first hump ({len(humps)} maxima within it): crossing period "
+                 f"{got_dip['period'] / period - 1:+.2e} of T11")
+    if abs(got_dip["period"] / period - 1) > 1e-4:
+        raise Red(RED[3].format(what="the crossing period with a ripple on the first hump"))
     for line in lines:
         say("  self-test: " + line)
-    checks += 6
+    checks += 7
     # R-821's condition
     if not mesh_condition([1.0, 1.0005, 1.0006], 1.0)[0] or not mesh_condition([1.0, 1.01, 1.012], 1.0)[0] \
             or mesh_condition([1.0, 1.01, 1.03], 1.0)[0]:
@@ -344,6 +365,18 @@ def one_run(g4native, build, n, q0, ishell, end, static):
             raise Red(RED[7].format(run=label, kind=kind, folder=folder))
         raise Red(RED[6].format(run=label, kind=kind, folder=folder))
     seconds = time.monotonic() - started
+    warned = []
+    for listing in sorted(Path(folder).glob("*_000[01].out")):
+        lines = listing.read_text(encoding="utf-8", errors="replace").splitlines()
+        for k, line in enumerate(lines):
+            if "WARNING ID" in line:
+                warned.append([f"{listing.name} l.{j + 1}: {lines[j].rstrip()}"
+                               for j in range(k, min(k + 5, len(lines)))])
+    if warned:                                   # Gate's R-838: no warning is allowed by name in this piece
+        for block in warned:
+            for line in block:
+                say("    " + line)
+        raise Red(RED[60].format(run=label, count=len(warned), folder=folder))
     history = result["history"]
     times = history["time"]
     centre = str(plate_model(n, q0, ishell, end)["node_sets"]["centre"][0])
@@ -357,7 +390,7 @@ def one_run(g4native, build, n, q0, ishell, end, static):
         raise Red(RED[8].format(run=label, what=f"peaks at {peak:.4e} m, not within 10 times of "
                                                f"{expected_peak:.4e} m", folder=folder))
     try:
-        got = measure(times, values, expected_peak)
+        got = measure(times, values, expected_peak, reference(LOADS[0], 3)[1])
     except ValueError:
         raise Red(RED[7].format(run=label, kind="no two peaks", folder=folder))
     with open(os.path.join(folder, "result.txt"), "x", encoding="utf-8") as handle:
