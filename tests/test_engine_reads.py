@@ -217,6 +217,31 @@ class Geant4sReadsAreRecorded(unittest.TestCase):
         self.assertEqual(sorted(read), sorted(g4engine.Geant4Adapter.BODY_READS))
 
 
+class ACountIsAWholeNumber(unittest.TestCase):
+    """A count a connection or a study states - OpenMC's particles, batches,
+    inactive and seed, the IFP generations, the volume samples, a profile's
+    cells, a region's material id - is a whole number or it is refused with
+    its key and value; int() ran 1000.7 as 1000 and said nothing (stage B5's
+    later item G-12, R-685 and R-721)."""
+
+    def test_a_whole_number_is_taken_and_anything_else_refused_by_name(self):
+        import g4native
+        self.assertEqual(g4native.whole_setting("particles", 1000), 1000)
+        self.assertEqual(g4native.whole_setting("particles", 1000.0), 1000)
+        for value in (1000.7, True, "1000", float("nan"), float("inf"), None):
+            with self.assertRaises(ValueError) as said:
+                g4native.whole_setting("particles", value)
+            self.assertIn("particles", str(said.exception))
+            self.assertIn(repr(value) if isinstance(value, str) else "", str(said.exception))
+
+    def test_no_option_is_cut_to_an_integer_by_int(self):
+        with open(os.path.join(ROOT, "g4native.py"), encoding="utf-8") as handle:
+            source = handle.read()
+        cut = [number for number, line in enumerate(source.splitlines(), 1)
+               if "int(options" in line]
+        self.assertEqual(cut, [], "int() of an option at g4native.py lines %s" % cut)
+
+
 if __name__ == "__main__":
     print("WHAT AN ENGINE READS OF A BODY IS DECLARED WHERE IT READS IT")
     unittest.main(verbosity=1)

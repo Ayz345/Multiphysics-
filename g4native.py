@@ -43,6 +43,18 @@ LINUX_RUNTIMES = ("docker", "wsl")
 RUNTIMES = ("native",) + LINUX_RUNTIMES
 
 
+def whole_setting(key, value):
+    """A count a connection or a study states (OpenMC's particles, batches, inactive
+    and seed, the IFP generations, the volume samples, a profile's cells, a region's
+    material id): that whole number, or refused with its key and value. A whole-valued
+    float, as JSON and a Vary hand it, is that number; int() ran 1000.7 as 1000 and
+    said nothing (stage B5's later item G-12)."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or (
+            isinstance(value, float) and not value.is_integer()):
+        raise ValueError(f"{key} is {value!r}: it counts whole things, so state a whole number")
+    return int(value)
+
+
 def sourced_command(script, argv):
     """
     A shell command that sources an environment script, then runs `argv`.
@@ -2216,7 +2228,7 @@ def openmc_model(request, options, folder, warm=None):
         _model_notes.append(said)
     for key in ("batches", "inactive", "particles", "seed"):
         if key in options:
-            setattr(model.settings, key, int(options[key]))
+            setattr(model.settings, key, whole_setting(key, options[key]))
     mesh = _entropy_mesh(options)
     if mesh is not None:
         # The source's convergence, scored by OpenMC on the stated mesh (stage 9, M1-3e): fixed, never followed.
@@ -2250,7 +2262,7 @@ def openmc_model(request, options, folder, warm=None):
             raise ValueError(
                 "beta_eff and the generation time are computed for a connection whose "
                 "geometry is the app's (stage 8, M2-6 (d)); this one names a model file")
-        generations = int(options.get("ifp_generations", 10))
+        generations = whole_setting("ifp_generations", options.get("ifp_generations", 10))
         inactive = int(model.settings.inactive or 0)
         if generations < 1 or generations > inactive:
             raise ValueError(
@@ -2316,7 +2328,7 @@ def _restart_inactive(options):
         raise ValueError(f"the connection's restart is {restart!r}; it states {{\"inactive\": n}}, the inactive batches "
                          f"of a call restarted from the last call's source")
     inactive = restart["inactive"]
-    if not isinstance(inactive, int) or isinstance(inactive, bool) or not 1 <= inactive < int(options.get("inactive", 0)):
+    if not isinstance(inactive, int) or isinstance(inactive, bool) or not 1 <= inactive < whole_setting("inactive", options.get("inactive", 0)):
         raise ValueError(f"the connection's restart.inactive is {inactive!r}; it is a whole number of batches of at "
                          f"least 1 and fewer than its own inactive ({options.get('inactive')})")
     return inactive
@@ -2461,7 +2473,7 @@ def sites_per_occupied_cell(sites, mesh):
 def _call_inactive(request, options):
     """A call's inactive batches: the connection's own on a first call, its restart.inactive on one restarted from a
     carried source (`openmc_restart`). One rule, read by the restart's words and the entropy's."""
-    return int(options.get("inactive", 0)) if not (request.get("state") or {}).get("source") \
+    return whole_setting("inactive", options.get("inactive", 0)) if not (request.get("state") or {}).get("source") \
         else _restart_inactive(options)
 
 
@@ -2767,7 +2779,7 @@ def deplete_openmc(request, options, folder):
                     f"the carried inventory has nothing for {body['name']}. "
                     f"Continuing from a partial state would restart that body "
                     f"from its fresh composition without saying so.")
-            material = materials[int(options["regions"][body["name"]]["material_id"])]
+            material = materials[whole_setting("material_id", options["regions"][body["name"]]["material_id"])]
             for name in list(material.get_nuclides()):
                 material.remove_nuclide(name)
             for name, density in (entry.get("atom_densities") or {}).items():
@@ -2780,7 +2792,7 @@ def deplete_openmc(request, options, folder):
             material.volume = positive(setting.get(
                 "volume_cm3",
                 next(finite(body["volume_m3"]) * 1e6 for body in request["regions"]
-                     if int(options["regions"][body["name"]]["material_id"])
+                     if whole_setting("material_id", options["regions"][body["name"]]["material_id"])
                      == material.id)))
     # The depletion keeps every nuclide it was handed - the Python material
     # still holds them all, and `CoupledOperator` seeds its inventory from it,
@@ -2837,7 +2849,7 @@ def deplete_openmc(request, options, folder):
     results = openmc.deplete.Results(produced)
     values, extra = {}, {}
     for body in request["regions"]:
-        material_id = str(int(options["regions"][body["name"]]["material_id"]))
+        material_id = str(whole_setting("material_id", options["regions"][body["name"]]["material_id"]))
         # Both units are stated rather than taken. OpenMC's defaults for these
         # two neighbouring calls disagree with each other - activity comes back
         # per cubic centimetre and decay heat comes back absolute - and the
@@ -2891,7 +2903,7 @@ def deplete_openmc(request, options, folder):
         leaving["at"] = leaving["since"] + leaving["seconds"]
         for body in request["regions"]:
             material = last.get_material(
-                str(int(options["regions"][body["name"]]["material_id"])))
+                str(whole_setting("material_id", options["regions"][body["name"]]["material_id"])))
             densities = {str(name): finite(density) for name, density
                          in material.get_nuclide_atom_densities().items()
                          if finite(density) > 0}
@@ -3140,7 +3152,7 @@ def cells_volume(options, cells, folder, geometry=None):
             for i in range(3)]
     if not all(math.isfinite(v) for v in low + high):
         return None
-    samples = int(options.get("volume_samples", VOLUME_SAMPLES))
+    samples = whole_setting("volume_samples", options.get("volume_samples", VOLUME_SAMPLES))
     cache = (Path(folder).resolve().parent / "volume_cache"
              / f"{volume_key(options.get('model'), cells, samples, low, high, identity)}.json")
     if cache.is_file():
@@ -4298,7 +4310,7 @@ def solve_meshfem(request, options, folder):
             # which the response is held to.
             profile = g4volmesh.to_field(
                 body, field, axis=str(options.get("axis", "r")),
-                cells=int(options.get("cells", 8)))
+                cells=whole_setting("cells", options.get("cells", 8)))
             fields.setdefault("temperature", {})[region] = profile.to_dict()
         expand_now = (expanding is not None and region in expanding["follow"]
                       and expands_at(leaving["steps"], expanding["every"]))
@@ -5382,7 +5394,7 @@ def _solve_together(group, request, options, folder, volumes, wanted):
                 "local", "point", body=body).to_dict()
             profile = g4volmesh.to_field(
                 mine, field, axis=str(options.get("axis", "r")),
-                cells=int(options.get("cells", 8)))
+                cells=whole_setting("cells", options.get("cells", 8)))
             out["fields"].setdefault("temperature", {})[body] = profile.to_dict()
         out["records"].update(mine.record_lines())
         # Each body's mesh judged against its own geometry (stage 6b).
