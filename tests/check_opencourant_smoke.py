@@ -58,7 +58,8 @@ ZIP_TOP = "OpenCourant/"
 STARTER = "exec/starter_win64.exe"       # double precision (INSTALL.md l.115 at the commit); no "_sp" binary is used
 ENGINE = "exec/engine_win64.exe"         # INSTALL.md l.116
 LIBRARY_PATHS = ("extlib/hm_reader/win64", "extlib/h3d/lib/win64", "extlib/intelOneAPI_runtime/win64")
-SECONDS = 1800.0                         # Gate's R-792: thirty minutes for the starter and the engine together
+SECONDS = 540.0                          # the starter and the engine together; Gate's R-795: under run_engines' limit,
+#                                          max(600, minutes x 180) s (its l.365), 600 s for this row's 1 minute
 
 QA_DATA = "qa-tests/miniqa/SMOKE_TEST/data"
 QA_FILES = (                             # (name, bytes, sha256) at the commit
