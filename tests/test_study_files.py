@@ -90,6 +90,14 @@ def describe_spec(spec):
 files = sorted(glob.glob(os.path.join(STUDIES, "*.json")))
 check("the study files are there", len(files) == 29,
       "%d files in studies/" % len(files))
+
+# The run count said before a bound study is the executor's: _bound runs the
+# 2^d corners of its inputs' ranges, not `samples` (stage B5's later item
+# G-9: study 25 said 100 runs and made 4).
+bound = g4study.Study.load(os.path.join(STUDIES, "25_bound_farm.json"))
+check("25_bound_farm.json says the runs its corners take",
+      bound.run_count() == 2 ** len(bound.vary) == 4,
+      "it says %d runs for %d inputs varied" % (bound.run_count(), len(bound.vary)))
 compiled_only = []
 
 rebuilt = 0

@@ -2809,8 +2809,12 @@ class Study:
         if spec is None:
             return 1
         if spec.runs == "many":
-            if spec.id in ("uncertainty", "bound"):
+            if spec.id == "uncertainty":
                 return max(int(self.samples), 1)
+            if spec.id == "bound":
+                # The corners of the inputs' ranges, 2^d, as _bound runs them;
+                # `samples` is not read there (stage B5's later item G-9).
+                return 2 ** len(self.vary) if self.vary else 1
             if spec.id == "sobol":
                 # The A, B and one AB design per input (stage 10, P-4).
                 return max(int(self.samples), 1) * (len(self.vary) + 2)
