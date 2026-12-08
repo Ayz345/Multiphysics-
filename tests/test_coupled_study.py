@@ -781,6 +781,26 @@ class TheSweepRefinesTheMeshNotTheClock(unittest.TestCase):
         self.assertEqual([round(v, 9) for v in entries[0].values],
                          [0.003, round(0.0015 * 2 ** 0.5, 9), 0.0015])
 
+    def test_study_29s_goal_with_no_reduce_is_followed_and_keeps_no_clock(self):
+        """Stage B5's later item, NOTE A of R5_S10_P7_MEND (R-725): a goal
+        with no reduce was taken as reaching state without being followed, so
+        29 got a time ladder 28 does not (593.1 s against 397.6 s, R-710). Its
+        heat_source on Fuel is followed from the block that publishes it."""
+        study, spec = self.load("29_uncertainty_pin.json")
+        self.assertIn(None, [g.reduce or None for g in study.goals])
+        self.assertFalse(self.sweep.advances_in_time(study, spec))
+
+    def test_the_pass_words_say_what_they_count(self):
+        """R-725 (1): "N in space and time" counted the space-refined list
+        only, so 28 read "in time" beside its own "not refined in time"."""
+        def row(name, *targets):
+            ladders = [SimpleNamespace(knob=SimpleNamespace(target=t)) for t in targets]
+            return (name, SimpleNamespace(ladders=ladders), 0.0)
+        refined = [row("28", "engines.meshfem.params.mesh_size"),
+                   row("29", "engines.meshfem.params.mesh_size", "schedule.dt")]
+        self.assertEqual(self.sweep.resolved_how(refined, []),
+                         ["2 refined in space, 1 of them in time"])
+
     def test_the_mesh_knob_refines_space(self):
         knob = g4qualify.knob_for("engines.meshfem.params.mesh_size",
                                   [0.003, 0.002, 0.0015])

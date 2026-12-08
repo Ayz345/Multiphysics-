@@ -40,6 +40,12 @@ millionth of a per cent - is time-step error on a lumped model. The plate's
 band is a mesh. Printed in one column they read as the same claim, so each row
 says which it is, and a lumped file is reported as resting on the lumped-body
 assumption, which no refinement here can measure.
+
+Each row is the file's FIRST goal's estimate (`estimates[0]`): its band, its
+balances, its restart difference and its space word. A file's other goals are
+neither printed nor judged here - study 29's heat_source on Fuel, a Monte
+Carlo answer, among them (stage B5, R-725 (2); every goal judged, a Monte
+Carlo goal's band against its own error, is a later item).
 """
 
 import math
@@ -181,7 +187,17 @@ def advances_in_time(study, spec):
     starts = set()
     for goal in study.goals:
         if not goal.reduce:
-            return True
+            # No reduce block is built for it (g4compile._goal_names_no_number):
+            # it reads the port its quantity is published on, so it is followed
+            # from the block that publishes it - the model's own, or an engine's.
+            # Taken as reaching state unfollowed, it gave study 29 a time ladder
+            # study 28 does not get (stage B5, NOTE A of R5_S10_P7_MEND, R-725).
+            for region in goal.where or regions:
+                producer = _publisher(plan, goal.quantity, region)
+                if producer is None:
+                    return True
+                starts.add(producer)
+            continue
         for region in goal.where or regions:
             starts.add(g4reduce.block_name(goal.quantity, region, goal.reduce))
     seen, stack = set(), list(starts)
@@ -195,6 +211,36 @@ def advances_in_time(study, spec):
             return True
         stack.extend(feeders.get(name, ()))
     return False
+
+
+def _publisher(plan, quantity, region):
+    """The block whose output a goal with no reduce reads, or None."""
+    import g4compile
+    import g4domain
+    import g4system
+    port = g4domain.port_name(quantity, region)
+    coupled = getattr(plan, "coupled", None)
+    if coupled is not None and coupled.output_spec(port) is not None:
+        return coupled.name
+    return (g4compile._engine_producing(plan, port)
+            or g4compile._engine_producing(plan, g4system.mesh_port_name(quantity, region)))
+
+
+def resolved_how(refined, lumped):
+    """The PASS sentence's classes, in words from the lists they count:
+    the space-refined rows, how many of them a time ladder also ran on, and
+    the lumped rows (refined in time alone). "N in space and time" counted
+    the space list only (R-725 (1))."""
+    how = []
+    if refined:
+        timed = sum(1 for _name, estimate, _took in refined
+                    if any(rung.knob.target == "schedule.dt" for rung in estimate.ladders))
+        how.append(f"{len(refined)} refined in space, {timed} of them in time")
+    if lumped:
+        how.append(f"{len(lumped)} in time alone, because they divide no body "
+                   f"into cells and rest instead on the lumped-body assumption "
+                   f"that every body is one value throughout")
+    return how
 
 
 def _too_coarse(result):
@@ -231,6 +277,8 @@ def sweep(numbers=(), solvers=None):
     print(f"{'file':<30} {'goal':<19} {'band':>10} {'space':>9} "
           f"{'balance':>9} {'restart':>9} {'said':>5}  {'s':>5}")
     print("-" * 110)
+    print("each row is the file's first goal's estimate (estimates[0]); its other "
+          "goals are neither printed nor judged here")
 
     rows, skipped, broken, untimed = [], [], [], []
     for name in files:
@@ -394,13 +442,7 @@ def main(numbers=(), solvers=None):
         print("FAIL: " + line)
     if failures:
         return 1
-    how = []
-    if refined:
-        how.append(f"{len(refined)} in space and time")
-    if lumped:
-        how.append(f"{len(lumped)} in time alone, because they divide no body "
-                   f"into cells and rest instead on the lumped-body assumption "
-                   f"that every body is one value throughout")
+    how = resolved_how(refined, lumped)
     said = (f"every requested study file is resolved for the tested shortened "
             f"run ({'; '.join(how)}). Each carries its assumptions out with its "
             f"number, closed every conservation residual it reported, and "
