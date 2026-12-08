@@ -207,8 +207,8 @@ def main():
     print(f"      beside, not folded in - the mesh, not the sampling: the reference solve against the closed form "
           f"T(r) = T_s + q'''(R^2 - r^2)/4k at k = {REFERENCE:g}, each percentage of the CENTRE rise "
           f"{centre_rise:.4f} K (check_fem_study.py l.144), as l.145-146 bound them: hottest node "
-          f"{hottest_off / centre_rise * 100:+.3f} % (3 % allowed), volume mean {mean_off / centre_rise * 100:+.3f} % "
-          f"(2 % allowed); of its own rise {mean_rise:.4f} K the volume mean is {mean_off / mean_rise * 100:+.3f} %")
+          f"{hottest_off / centre_rise * 100:+.3f} % (3 % is fem_study's bound, l.145), volume mean "
+          f"{mean_off / centre_rise * 100:+.3f} % (2 %, l.146); of its own rise {mean_rise:.4f} K the volume mean is {mean_off / mean_rise * 100:+.3f} %")
 
     if failures:
         print(f"\n{len(failures)} of the checks above failed")
