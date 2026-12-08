@@ -148,7 +148,7 @@ def main():
 
 def _index(written):
     lines = [
-        "# Twenty systems, and six other ways to ask",
+        "# Twenty-two systems, and seven other ways to ask",
         "",
         "Each file carries a study *and* the system it is about - the",
         "geometry, what fills every body, the reaction set, any motions, and",

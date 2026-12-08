@@ -98,6 +98,30 @@ bound = g4study.Study.load(os.path.join(STUDIES, "25_bound_farm.json"))
 check("25_bound_farm.json says the runs its corners take",
       bound.run_count() == 2 ** len(bound.vary) == 4,
       "it says %d runs for %d inputs varied" % (bound.run_count(), len(bound.vary)))
+
+# The index's heading counts its table: "<n> systems, and <m> other ways to
+# ask", n + m the rows, and the export writes that same heading (stage B5's
+# later items, R-692 and R-731: it said 26 while the table held 29).
+WORDS = {"twenty": 20, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5,
+         "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10}
+
+
+def counted(word):
+    return sum(WORDS.get(part, 0) for part in word.lower().split("-"))
+
+
+import re  # noqa: E402
+
+with open(os.path.join(STUDIES, "README.md"), encoding="utf-8") as handle:
+    index = handle.read().splitlines()
+heading = re.match(r"# (\S+) systems, and (\S+) other ways to ask$", index[0])
+rows = [line for line in index if re.match(r"\| \d+ \| ", line)]
+with open(os.path.join(ROOT, "scenarios", "export_studies.py"), encoding="utf-8") as handle:
+    exported = handle.read()
+check("the index's heading counts its table's rows",
+      heading is not None and counted(heading.group(1)) + counted(heading.group(2)) == len(rows),
+      "%r over %d rows" % (index[0], len(rows)))
+check("the export writes the index's heading", '"%s",' % index[0] in exported, index[0])
 compiled_only = []
 
 rebuilt = 0
