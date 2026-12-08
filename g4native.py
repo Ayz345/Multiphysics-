@@ -44,11 +44,14 @@ RUNTIMES = ("native",) + LINUX_RUNTIMES
 
 
 def whole_setting(key, value):
-    """A count a connection or a study states (OpenMC's particles, batches, inactive
-    and seed, the IFP generations, the volume samples, a profile's cells, a region's
-    material id): that whole number, or refused with its key and value. A whole-valued
-    float, as JSON and a Vary hand it, is that number; int() ran 1000.7 as 1000 and
-    said nothing (stage B5's later item G-12)."""
+    """A count or an id a connection or a study states (OpenMC's particles, batches,
+    inactive and seed, the IFP generations, the volume samples, a profile's cells, a
+    region's material id, its cells, tallies and profiles, a coupling's sample_every,
+    an output's column): that whole number, or refused with its key and value. A
+    whole-valued float, as JSON and a Vary hand it, is that number; int() ran 1000.7
+    as 1000, and a cut id named another material, cell or tally, with no word (stage
+    B5's later item G-12; R-743). tests/test_engine_reads.py walks this file for any
+    int() of the options that does not come here."""
     if isinstance(value, bool) or not isinstance(value, (int, float)) or (
             isinstance(value, float) and not value.is_integer()):
         raise ValueError(f"{key} is {value!r}: it counts whole things, so state a whole number")
@@ -2018,7 +2021,7 @@ def openmc_model(request, options, folder, warm=None):
     used = set()
     for body in request["regions"]:
         entry = mapping[body["name"]]
-        mid = int(entry["material_id"])
+        mid = whole_setting("material_id", entry["material_id"])
         if mid in used:
             raise ValueError("each live region must own a distinct OpenMC material")
         used.add(mid)
@@ -2130,7 +2133,7 @@ def openmc_model(request, options, folder, warm=None):
         # closing the loop: the shape comes back, nothing carries it forward,
         # and the transport keeps seeing a body that is the same temperature
         # everywhere.
-        segmented = [int(c) for c in (entry.get("cells") or [])]
+        segmented = [whole_setting("cells", c) for c in (entry.get("cells") or [])]
         if segmented:
             # The cells this connection names run along the axis it declares,
             # which is the same axis the profiles it sends back are stamped
@@ -2198,7 +2201,7 @@ def openmc_model(request, options, folder, warm=None):
             import g4openmc_app
             points, ranges = set(), {}
             for body in request["regions"]:
-                material = materials[int(mapping[body["name"]]["material_id"])]
+                material = materials[whole_setting("material_id", mapping[body["name"]]["material_id"])]
                 held = g4openmc_app.held_temperatures(material.get_nuclides(), library)
                 for table in mapping[body["name"]].get("thermal_scattering") or []:
                     held[str(table)] = g4openmc_app.thermal_table(str(table), library)["kelvins"]
@@ -2392,7 +2395,7 @@ def _entropy_mesh(options):
                          f"is three whole numbers of at least 1")
     needs = f"entropy_mesh needs at least {ENTROPY_WINDOW} inactive batches a call, for its rule's window"
     inactive = options.get("inactive")
-    if inactive is None or int(inactive) < ENTROPY_WINDOW:
+    if inactive is None or whole_setting("inactive", inactive) < ENTROPY_WINDOW:
         raise ValueError(f"{needs}, and the connection's inactive is {inactive}")
     restart = options.get("restart")
     restarted = restart.get("inactive") if isinstance(restart, dict) else None
@@ -2786,7 +2789,7 @@ def deplete_openmc(request, options, folder):
                 material.add_nuclide(str(name), positive(density))
             material.set_density("sum")
     for material in model.materials:
-        if material.id in {int(entry["material_id"])
+        if material.id in {whole_setting("material_id", entry["material_id"])
                            for entry in options["regions"].values()}:
             material.depletable = True
             material.volume = positive(setting.get(
@@ -3202,7 +3205,7 @@ def described_twice(request, options, folder):
                g4placement.volumes(request.get("geometry"))}
     for body in request["regions"]:
         entry = (options.get("regions") or {}).get(body["name"]) or {}
-        cells = [int(c) for c in (entry.get("cells") or ())]
+        cells = [whole_setting("cells", c) for c in (entry.get("cells") or ())]
         if not cells or not body.get("volume_m3"):
             continue
         name = body["name"]
@@ -3389,8 +3392,8 @@ def solve_openmc(request, options, folder):
             entry = mapping[region]
             score = {"neutron_flux": "flux", "heat_source": "heating-local",
                      "power_density": "heating-local"}[quantity]
-            profile = int((entry.get("profiles") or {}).get(quantity, 0))
-            tally = sp.get_tally(id=profile or int(entry["tallies"][quantity]))
+            profile = whole_setting("profiles", (entry.get("profiles") or {}).get(quantity, 0))
+            tally = sp.get_tally(id=profile or whole_setting("tallies", entry["tallies"][quantity]))
             means = tally.get_values(scores=[score], value="mean").flatten()
             stds = tally.get_values(scores=[score], value="std_dev").flatten()
             if not profile and len(means) != 1:
@@ -3454,7 +3457,7 @@ def solve_openmc(request, options, folder):
             # the connection names one, its deviation is the answer; where it
             # does not, the bins' deviations summed are an upper bound whatever
             # the correlation, and are reported as one.
-            whole = int((entry.get("tallies") or {}).get(quantity, 0))
+            whole = whole_setting("tallies", (entry.get("tallies") or {}).get(quantity, 0))
             if whole and whole != profile:
                 spread = sp.get_tally(id=whole).get_values(
                     scores=[score], value="std_dev").flatten()
@@ -6546,7 +6549,7 @@ def coupling_history(options, run, read, notes):
         if path.is_file():
             convergence.update(read_precice_convergence(path))
     window_size = precice_window(Path(run) / Path(options["precice_config"]).name)
-    every = int(interface.get("sample_every", 100))
+    every = whole_setting("sample_every", interface.get("sample_every", 100))
     solid, fluid = interface.get("solid"), interface.get("fluid")
     end_time = finite(options["end_time"])
     exports = Path(run) / interface["exports"] if interface.get("exports") else None
@@ -6857,7 +6860,7 @@ def solve_openfoam(request, options, folder):
         if rows[-1][0] < finite(options["end_time"]):
             raise ValueError("OpenFOAM stopped before the configured final solver time")
         # Column zero is solver time, never a physical result.
-        column = int(entry["column"])
+        column = whole_setting("column", entry["column"])
         if column < 1:
             raise ValueError("OpenFOAM output column must be >=1")
         values.setdefault(q, {})[r] = rows[-1][column] * finite(entry["scale"]) + finite(entry.get("offset", 0))

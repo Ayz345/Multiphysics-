@@ -234,12 +234,77 @@ class ACountIsAWholeNumber(unittest.TestCase):
             self.assertIn("particles", str(said.exception))
             self.assertIn(repr(value) if isinstance(value, str) else "", str(said.exception))
 
+    # int() calls the walk below finds reading a name bound from the options,
+    # left by intent: {(function, the call's source): why}. Keyed by function
+    # and source, not by line, so an edit above does not move them.
+    LEFT = {
+        ("openmc_model", "int(model.settings.inactive or 0)"):
+            "OpenMC's own setting, set through whole_setting from the options",
+        ("openmc_restart", "int(model.settings.inactive or 0)"):
+            "OpenMC's own setting, set through whole_setting or read from its model file",
+        ("openmc_restart", "int(model.settings.batches)"):
+            "OpenMC's own setting, set through whole_setting or read from its model file",
+        ("_entropy_mesh", "int(n)"):
+            "each dimension refused above unless it is an int of at least 1",
+        ("transient_expansion", "int(every)"):
+            "expand_every refused above unless it is whole and at least 1",
+        ("solve_meshfem", "int(fingerprint[i:i + 8], 16)"):
+            "a mesh fingerprint's hex digits, not a stated count",
+        ("solve_meshfem", "int(v)"):
+            "a stated shape's stamp compared with the mesh's: one not whole matches nothing and is refused",
+        ("coupling_history", 'int(row["TimeWindow"])'): "preCICE's own convergence log, not the options",
+        ("coupling_history", 'int(row["Iterations"])'): "preCICE's own convergence log, not the options",
+    }
+
     def test_no_option_is_cut_to_an_integer_by_int(self):
+        """Every int() whose argument reads a name bound from a connection's
+        options - followed through each function's assignments, loops and
+        comprehensions, from `options` - goes through whole_setting, or is in
+        LEFT with why. A grep of one spelling, "int(options", held only the
+        literal form and missed material_id read as entry["material_id"]
+        (R5_S10_LATER MUST-1 and NOTE A, R-743, R-744)."""
+        import ast
         with open(os.path.join(ROOT, "g4native.py"), encoding="utf-8") as handle:
             source = handle.read()
-        cut = [number for number, line in enumerate(source.splitlines(), 1)
-               if "int(options" in line]
-        self.assertEqual(cut, [], "int() of an option at g4native.py lines %s" % cut)
+
+        def reads(node, names):
+            return any(isinstance(n, ast.Name) and n.id in names for n in ast.walk(node))
+
+        def whole(node):
+            return (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                    and node.func.id == "whole_setting")
+
+        def bound(target):
+            return [n.id for n in ast.walk(target) if isinstance(n, ast.Name)]
+
+        found, left = [], set()
+        for fn in ast.walk(ast.parse(source)):
+            if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)) or fn.name == "whole_setting":
+                continue
+            names = {"options"}
+            while True:
+                before = len(names)
+                for node in ast.walk(fn):
+                    if isinstance(node, (ast.Assign, ast.AnnAssign)) and node.value is not None:
+                        if reads(node.value, names) and not whole(node.value):
+                            for target in (node.targets if isinstance(node, ast.Assign) else [node.target]):
+                                names.update(bound(target))
+                    elif isinstance(node, ast.NamedExpr) and reads(node.value, names):
+                        names.update(bound(node.target))
+                    elif isinstance(node, (ast.For, ast.comprehension)) and reads(node.iter, names):
+                        names.update(bound(node.target))
+                if len(names) == before:
+                    break
+            for node in ast.walk(fn):
+                if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "int"
+                        and node.args and reads(node.args[0], names)):
+                    key = (fn.name, ast.get_source_segment(source, node))
+                    if key in self.LEFT:
+                        left.add(key)
+                    else:
+                        found.append("l.%d %s: %s" % (node.lineno, key[0], key[1]))
+        self.assertEqual(found, [], "int() of an option, not through whole_setting")
+        self.assertEqual(left, set(self.LEFT), "a LEFT entry the walk no longer finds")
 
 
 if __name__ == "__main__":
