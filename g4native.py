@@ -2951,7 +2951,7 @@ def profile_cells(tally, quantity, region, declared=()):
         # named, in that order, or the profile is a different shape from the
         # one the temperatures were written into.
         bins = [int(b) for b in filters[0].bins]
-        if bins != [int(c) for c in declared]:
+        if bins != [whole_setting("cells", c) for c in declared]:
             raise ValueError(
                 f"{where} is filtered by cells {bins}, but {region} declares "
                 f"{list(declared)}. A profile and the cells it feeds back "
@@ -3022,7 +3022,7 @@ def openmc_mesh_field(sp, openmc, quantity, region, described, score, strength):
         described = dict(described, origin=[float(v) for v in filters[0].mesh.origin])
         filters = filters[:1]
     else:
-        tally = sp.get_tally(id=int(described["tally"]))
+        tally = sp.get_tally(id=whole_setting("tally", described["tally"]))
         filters = list(tally.filters)
     if len(filters) != 1 or not isinstance(filters[0], openmc.MeshFilter):
         raise ValueError(

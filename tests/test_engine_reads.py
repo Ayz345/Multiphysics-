@@ -234,9 +234,9 @@ class ACountIsAWholeNumber(unittest.TestCase):
             self.assertIn("particles", str(said.exception))
             self.assertIn(repr(value) if isinstance(value, str) else "", str(said.exception))
 
-    # int() calls the walk below finds reading a name bound from the options,
-    # left by intent: {(function, the call's source): why}. Keyed by function
-    # and source, not by line, so an edit above does not move them.
+    # int() calls the walk below finds reading the options, left by intent:
+    # {(function, the call's source): why}. Keyed by function and source, not
+    # by line, so an edit above does not move them.
     LEFT = {
         ("openmc_model", "int(model.settings.inactive or 0)"):
             "OpenMC's own setting, set through whole_setting from the options",
@@ -248,27 +248,51 @@ class ACountIsAWholeNumber(unittest.TestCase):
             "each dimension refused above unless it is an int of at least 1",
         ("transient_expansion", "int(every)"):
             "expand_every refused above unless it is whole and at least 1",
-        ("solve_meshfem", "int(fingerprint[i:i + 8], 16)"):
-            "a mesh fingerprint's hex digits, not a stated count",
-        ("solve_meshfem", "int(v)"):
-            "a stated shape's stamp compared with the mesh's: one not whole matches nothing and is refused",
-        ("coupling_history", 'int(row["TimeWindow"])'): "preCICE's own convergence log, not the options",
-        ("coupling_history", 'int(row["Iterations"])'): "preCICE's own convergence log, not the options",
+        ("expands_at", "int(every)"):
+            "transient_expansion's every, refused there unless whole and at least 1",
+        ("cell_means", "int(c)"):
+            "openmc_model's segmented cells, each made whole by whole_setting",
+        ("volume_key", "int(c)"):
+            "the cells volume_key is handed, each made whole by whole_setting",
     }
 
     def test_no_option_is_cut_to_an_integer_by_int(self):
-        """Every int() whose argument reads a name bound from a connection's
-        options - followed through each function's assignments, loops and
-        comprehensions, from `options` - goes through whole_setting, or is in
-        LEFT with why. A grep of one spelling, "int(options", held only the
-        literal form and missed material_id read as entry["material_id"]
-        (R5_S10_LATER MUST-1 and NOTE A, R-743, R-744)."""
+        """Every int() whose argument reads a connection's options goes through
+        whole_setting, or is in LEFT with why. The walk: in each module-level
+        function of g4native.py, names bound from `options` through
+        assignments, loops and comprehensions, to a fixed point; and a
+        function's parameter wherever a call by name in this module passes it
+        such a value, to a fixed point over the module. A call's result reads
+        the options only through a dict read on them (.get, .values, .items,
+        .keys, .copy) or a container wrapper of one; open(), a file read, re,
+        an OpenMC object or any other call is not the options. Its limit, said:
+        one module, calls by name; not attributes, other modules or call
+        results otherwise (R-746, R-748, walk B). A grep of one spelling,
+        "int(options", missed material_id read as entry["material_id"]
+        (MUST-1), and a walk inside each function missed two values passed as
+        parameters (MUST-2)."""
         import ast
         with open(os.path.join(ROOT, "g4native.py"), encoding="utf-8") as handle:
             source = handle.read()
+        passing = {"get", "values", "items", "keys", "copy"}
+        # Containers, and the scalar converters a value can pass through on its
+        # way to int() - float, str, abs, min, max, round and the module's own
+        # finite and positive checks - so int(float(entry[...])) is caught (R-750).
+        wrappers = {"list", "tuple", "sorted", "dict", "set", "reversed", "enumerate", "zip",
+                    "float", "str", "abs", "min", "max", "round", "finite", "positive"}
 
         def reads(node, names):
-            return any(isinstance(n, ast.Name) and n.id in names for n in ast.walk(node))
+            if isinstance(node, ast.Name):
+                return node.id in names
+            if isinstance(node, ast.Call):
+                if isinstance(node.func, ast.Attribute) and node.func.attr in passing:
+                    return reads(node.func.value, names)
+                if isinstance(node.func, ast.Name) and node.func.id in wrappers:
+                    return any(reads(a, names) for a in node.args)
+                return False
+            if isinstance(node, ast.Lambda):
+                return False
+            return any(reads(child, names) for child in ast.iter_child_nodes(node))
 
         def whole(node):
             return (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
@@ -277,11 +301,8 @@ class ACountIsAWholeNumber(unittest.TestCase):
         def bound(target):
             return [n.id for n in ast.walk(target) if isinstance(n, ast.Name)]
 
-        found, left = [], set()
-        for fn in ast.walk(ast.parse(source)):
-            if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)) or fn.name == "whole_setting":
-                continue
-            names = {"options"}
+        def closure(fn, seed):
+            names = set(seed)
             while True:
                 before = len(names)
                 for node in ast.walk(fn):
@@ -294,11 +315,36 @@ class ACountIsAWholeNumber(unittest.TestCase):
                     elif isinstance(node, (ast.For, ast.comprehension)) and reads(node.iter, names):
                         names.update(bound(node.target))
                 if len(names) == before:
-                    break
+                    return names
+
+        functions = {node.name: node for node in ast.parse(source).body
+                     if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+                     and node.name != "whole_setting"}
+        seeds = {name: {"options"} for name in functions}
+        grew = True
+        while grew:
+            grew = False
+            for name, fn in functions.items():
+                names = closure(fn, seeds[name])
+                for call in ast.walk(fn):
+                    if not (isinstance(call, ast.Call) and isinstance(call.func, ast.Name)
+                            and call.func.id in functions):
+                        continue
+                    callee = functions[call.func.id]
+                    params = [a.arg for a in callee.args.posonlyargs + callee.args.args]
+                    passed = [(params[i], arg) for i, arg in enumerate(call.args) if i < len(params)]
+                    passed += [(k.arg, k.value) for k in call.keywords if k.arg]
+                    for param, value in passed:
+                        if param not in seeds[callee.name] and not whole(value) and reads(value, names):
+                            seeds[callee.name].add(param)
+                            grew = True
+        found, left = [], set()
+        for name, fn in functions.items():
+            names = closure(fn, seeds[name])
             for node in ast.walk(fn):
                 if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "int"
                         and node.args and reads(node.args[0], names)):
-                    key = (fn.name, ast.get_source_segment(source, node))
+                    key = (name, ast.get_source_segment(source, node))
                     if key in self.LEFT:
                         left.add(key)
                     else:
