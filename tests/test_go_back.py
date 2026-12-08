@@ -1305,6 +1305,11 @@ class WhatCanteraOwnsIsTheOthersUnfitness(unittest.TestCase):
         self.assertEqual(found.domain.ID, "electrophysiology.mitchell_schaeffer")
         self.assertFalse(found.unavailable)
         self.assertEqual((found.kind, found.region), ("unfit", "Gas"))
+        # The words say the way out, in the register of g4domain.py's cell
+        # inventory refusal (NOTE A of R5_S10_FIX, a later item of stage B5).
+        self.assertTrue(found.words.endswith(
+            "Take electrophysiology.mitchell_schaeffer off Gas, or "
+            "chemistry.cantera off it."), found.words)
 
     def test_the_go_back_sets_the_resolvers_electrophysiology_aside(self):
         study, _spec, _view = with_goal("cantera_study", "activation", "Gas")

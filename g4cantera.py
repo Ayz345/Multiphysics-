@@ -28,7 +28,8 @@ class CanteraKinetics(Domain):
                         label = getattr(other, "ID", type(other).__name__)
                         unfit = Unfit(
                             f"{label} cannot run in {shared[0]}: Cantera owns that gas's inventory and "
-                            f"temperature, and {label} would read or write them beside it.",
+                            f"temperature, and {label} would read or write them beside it. "
+                            f"Take {label} off {shared[0]}, or chemistry.cantera off it.",
                             region=shared[0])
                         unfit.domain = other
                         raise unfit
