@@ -198,6 +198,12 @@ def apply_assignment(study, target, value):
     if parts[0] == "engines" and len(parts) == 4 and parts[2] == "params":
         use = _engine_use(study, parts[1])
         known, _value = use.setting(parts[3])
+        unread = None if known else use.connection_unread()
+        if unread:
+            raise AssignmentError(
+                f"{target}: {parts[1]}'s {unread}, so whether it sets {parts[3]!r} "
+                f"is not known here; open the study from the folder its path is "
+                f"written from, or give the path whole")
         if not known:
             raise AssignmentError(
                 f"{target}: neither this study nor {parts[1]}'s connection sets "

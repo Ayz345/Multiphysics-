@@ -804,16 +804,32 @@ class EngineUse:
         return empty
 
     def _connection(self):
-        """The connection file's settings, or {} where there is none to read."""
+        """The connection file's settings, or {} where there is none to read
+        (`connection_unread` says which of the two)."""
+        return self._read_connection()[0]
+
+    def connection_unread(self):
+        """Why the connection file this use names cannot be read here, or None
+        where it names none or it reads. The path is read against the working
+        folder, so the same study opened from another folder does not find it;
+        that miss was silent, and what followed blamed the file's content
+        (stage B5's later item G-11 (a))."""
+        return self._read_connection()[1]
+
+    def _read_connection(self):
         if not self.params.get("config"):
-            return {}
+            return {}, None
+        path = os.path.abspath(self.params["config"])
         try:
-            with open(os.path.abspath(self.params["config"]),
-                      encoding="utf-8") as handle:
+            with open(path, encoding="utf-8") as handle:
                 data = json.load(handle)
-        except (OSError, ValueError):
-            return {}
-        return data if isinstance(data, dict) else {}
+        except OSError as error:
+            return {}, (f"connection file {path} ({self.params['config']!r} read "
+                        f"against the working folder {os.getcwd()}) cannot be "
+                        f"read: {error.strerror or error}")
+        except ValueError as error:
+            return {}, f"connection file {path} cannot be read as JSON: {error}"
+        return (data if isinstance(data, dict) else {}), None
 
     @property
     def id(self):

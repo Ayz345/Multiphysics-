@@ -672,6 +672,28 @@ class AnEngineSettingIsAPathAStudyCanVary(unittest.TestCase):
         self.assertIsNone(g4studytypes.read_assignment(
             self.study, "engines.cantera.params.x"))
 
+    def test_a_connection_that_cannot_be_read_is_said_not_its_content_blamed(self):
+        """Stage B5's later item G-11 (a): the connection path is read against the
+        working folder, and from another folder it is not found. That miss was
+        silent, and the refusal that followed said the file does not set the
+        setting. It now names the file it tried and the folder it read it against."""
+        with tempfile.TemporaryDirectory() as elsewhere:
+            try:
+                os.chdir(elsewhere)
+                with self.assertRaises(g4studytypes.AssignmentError) as said:
+                    g4studytypes.apply_assignment(
+                        self.study, "engines.meshfem.params.conductivity", 2.5)
+                tried = os.path.abspath("examples/engines/pin_loop_meshfem.json")
+            finally:
+                os.chdir(ROOT)
+        words = str(said.exception)
+        self.assertIn(tried, words)
+        self.assertIn("working folder " + elsewhere, words)
+        self.assertIn("cannot be read", words)
+        self.assertNotIn("neither this study nor", words)
+        meshfem = next(e for e in self.study.engine_uses if e.engine == "meshfem")
+        self.assertIsNone(meshfem.connection_unread())
+
     def test_a_setting_nothing_reads_is_refused_by_name(self):
         """The typo that would make every trial the same run."""
         with self.assertRaises(g4studytypes.AssignmentError) as said:
