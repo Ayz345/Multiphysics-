@@ -36,6 +36,7 @@ nothing the solver writes is printed (it stays in each kept run folder); any oth
 its type name.
 """
 
+import hashlib
 import json
 import math
 import os
@@ -206,8 +207,8 @@ def plate_model(n, q0, ishell, end):
     edges = sorted(nid(i, j) for j in range(n + 1) for i in range(n + 1) if i in (0, n) or j in (0, n))
     shell = dict(SHELL, Ishell=ishell)
     return {
-        "name": f"PLATE{n}", "units": "SI", "frame": "body", "nodes": nodes, "shells": shells,
-        "part": {"id": 1, "name": "plate"}, "shell": shell,
+        "name": f"PLATE{n}", "units": "SI", "frame": "body", "nodes": nodes,
+        "parts": [{"id": 1, "name": "plate", "kind": "shell", "property": shell, "elements": shells}],
         "material": {"law": "elastic", "density": RHO, "E": E, "nu": NU},
         "node_sets": {"edges": edges, "corner_xy": [nid(0, 0)], "corner_y": [nid(n, 0)],
                       "centre": [nid(n // 2, n // 2)]},
@@ -292,10 +293,22 @@ def self_test():
     first, second = g4native.opencourant_deck(model), g4native.opencourant_deck(json.loads(json.dumps(model)))
     if first != second:
         raise Red(RED[4].format(what="the same model gave two decks"))
-    planted = [("contact", dict(model, switches=dict(model["switches"], contact=True))),
+    # Gate's R-855: the plate's deck in the one form is the bytes 7a4935f's writer gave (sha256 of the starter and
+    # of the engine file, written by that writer on 9 Dec before the move; S10B_P3.md)
+    for n, want in ((4, ("74b903d69b9612810b2d8253d959f404cf3bf736f072629734579de5d58de127",
+                         "9770c3c6d67bfbf325ec341dd6282c8fa656f36459f9888721cd2130136087e3")),
+                    (20, ("01c909ab788162dbe89a98ae53eeaa192f41cae8769d80a021fb9cb246a81025",
+                          "865195348e491466fee9f05697ec9d894073b87740fba4a0fbf013efe66c5d56"))):
+        _name, starter, engines = g4native.opencourant_deck(plate_model(n, 50.0, 12, end_time()))
+        got = (hashlib.sha256(starter.encode()).hexdigest(), hashlib.sha256(engines[0].encode()).hexdigest())
+        if len(engines) != 1 or got != want:
+            raise Red(RED[4].format(what=f"the {n} a side plate's deck is not 7a4935f's bytes"))
+    checks += 1
+    planted = [("erosion", dict(model, switches=dict(model["switches"], erosion=True))),
                ("units", dict(model, units="mm")),
                ("keys with no card", dict(model, damping=0.01)),
-               ("quads", dict(model, shells=[model["shells"][0][:4]] + model["shells"][1:])),
+               ("quads", dict(model, parts=[dict(model["parts"][0], elements=[model["parts"][0]["elements"][0][:4]]
+                                                      + model["parts"][0]["elements"][1:])])),
                ("node set", dict(model, history={"sets": ["middle"], "vars": ["DZ"]})),
                ("elastic law", dict(model, material=dict(model["material"], law="plastic")))]
     for word, bad in planted:
@@ -338,7 +351,8 @@ def self_test():
         raise Red(RED[3].format(what="say printed a not-here word"))
     say(f"PASS: self-test, {checks} checks: the reference (series, the T/2 and T properties, a planted wrong rule), "
         f"the peak measure on the sampled reference (period, peak and its time within 1e-4, the trough near T11), "
-        f"R-821's mesh condition, the writer (one deck per model; {len(planted)} planted refusals, each named), the "
+        f"R-821's mesh condition, the writer (one deck per model; the plate's bytes as 7a4935f's; "
+        f"{len(planted)} planted refusals, each named), the "
         f"reader (a good table, a missing node, a short table, a non-finite value), the guard")
     return 0
 

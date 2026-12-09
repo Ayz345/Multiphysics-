@@ -1789,13 +1789,15 @@ class OpenCourantAdapter(NativeAdapter):
     """
     OpenCourant (the community fork of OpenRadioss) on a structural model the app writes out.
 
-    Stage 10, piece 2: elastic shells only. The model is a JSON file the connection names - nodes, shell cells with
-    their ids, the part's thickness and formulation, an elastic material, node sets, supports, a pressure table on the
-    part, the end time and the output intervals (S10B_PLAN_3 (a)); the request is left as it is (Gate's R-823). The
-    writer turns it into the solver's starter and engine files in SI, with no number converted; the starter and the
-    engine run as two programs; the time history comes back through the build's own converter. What it hands back is
-    the history of the nodes the model names, beside the run folder: no quantity of the catalogue yet, so PRODUCES is
-    empty and the history travels outside the Response (S10B_P2.md says so).
+    Stage 10, pieces 2 and 3: elastic parts, shells or bricks. The model is a JSON file the connection names -
+    nodes, parts with their cells, ids and property, an elastic material, node sets, supports, a pressure table on a
+    part, initial velocities, contacts between parts (the pair; the solver's penalty numbers apart), the end time,
+    stop times and the output intervals (S10B_PLAN_3 (a), S10B_PLAN_7 (c)); the request is left as it is (Gate's
+    R-823). The writer turns it into the solver's starter file and one engine file per stop in SI, with no number
+    converted; the starter and each engine run as programs, each engine continuing from the last one's restart; the
+    time history comes back through the build's own converter. What it hands back is the history the model names,
+    beside the run folder: no quantity of the catalogue yet, so PRODUCES is empty and the history travels outside the
+    Response (S10B_P2.md says so).
     """
 
     ID, LABEL = "opencourant", "OpenCourant on a structural model the app writes"
@@ -7070,11 +7072,16 @@ OPENCOURANT_LIBRARY_PATHS = ("extlib/hm_reader/win64", "extlib/h3d/lib/win64", "
 OPENCOURANT_STARTER = "exec/starter_win64.exe"
 OPENCOURANT_ENGINE = "exec/engine_win64.exe"
 OPENCOURANT_TH_TO_CSV = "exec/th_to_csv_win64.exe"
-# Every key a stage 10 model may hold, and the switches piece 2 has no card for: a model that sets one is refused by
-# name, never written without it (S10B_PLAN_6 (c), red 4).
-OPENCOURANT_MODEL_KEYS = {"name", "units", "frame", "nodes", "shells", "part", "shell", "material", "node_sets",
-                          "supports", "load", "times", "history", "switches"}
-OPENCOURANT_NO_CARD = ("contact", "erosion", "failure", "plasticity", "restart")
+# Every key a stage 10 model may hold, and the switches it may name: a switch with no card here is refused by name
+# when on, never written without it (S10B_PLAN_6 (c), red 4). Piece 3 (S10B_PLAN_7, Gate's R-855): the model in one
+# form, its parts in "parts"; contact and restart have cards.
+OPENCOURANT_MODEL_KEYS = {"name", "units", "frame", "nodes", "parts", "material", "node_sets", "supports", "load",
+                          "contacts", "times", "history", "switches", "opencourant"}
+OPENCOURANT_SWITCHES = ("contact", "erosion", "failure", "plasticity", "restart")
+OPENCOURANT_NO_CARD = ("erosion", "failure", "plasticity")
+# The solver's own numbers for a contact (/INTER/TYPE7, R-855), apart from the pair itself, which is physics.
+OPENCOURANT_CONTACT_KEYS = ("Istf", "Stfac", "Igap", "Gapmin", "Idel", "Inacti", "VIS_S")
+OPENCOURANT_HISTORY_KEYS = {"sets", "vars", "parts", "part_vars", "contacts", "contact_vars"}
 
 
 def opencourant_env(build):
@@ -7111,11 +7118,14 @@ def _oc_title(text):
 
 def opencourant_deck(model):
     """
-    The starter and engine files for a stage 10 model, as two strings.
+    The starter file and the engine files for a stage 10 model: (name, starter text, [engine texts]).
 
     Each card is written in the field layout of the build's own keyword definition (hm_cfg_files/config/CFG, read
-    as data; S10B_PLAN_6 (b) names each file and its lines). Units are SI and the deck says so in /BEGIN, so no
-    number is converted. The same model gives the same bytes.
+    as data; S10B_PLAN_6 (b) and S10B_PLAN_7 (c) name each file and its lines). Units are SI and the deck says so in
+    /BEGIN, so no number is converted. The same model gives the same bytes; a model of one shell part with no
+    contact, stop or "opencourant" block gives piece 2's bytes (the plate check's self-test holds it).
+    One engine file is written per stop time in "times"/"stops" and one to the end: engine file n continues from
+    engine file n-1's restart (S10B_PLAN_7 (b)).
     """
     if not isinstance(model, dict):
         raise ValueError("the model is a JSON object")
@@ -7128,10 +7138,10 @@ def opencourant_deck(model):
         raise ValueError(f"the model's frame must be 'body', not {model.get('frame')!r}")
     switches = model.get("switches") or {}
     for key, value in sorted(switches.items()):
-        if key not in OPENCOURANT_NO_CARD:
+        if key not in OPENCOURANT_SWITCHES:
             raise ValueError(f"switch {key!r} is not one this bridge knows")
-        if value:
-            raise ValueError(f"switch {key!r} is on, and piece 2 writes no card for it (elastic shells only)")
+        if value and key in OPENCOURANT_NO_CARD:
+            raise ValueError(f"switch {key!r} is on, and this bridge writes no card for it yet")
     name = _oc_title(model.get("name", "PLATE")).replace(" ", "_")
     nodes = {}
     for entry in model["nodes"]:
@@ -7139,26 +7149,42 @@ def opencourant_deck(model):
         if _oc_id(nid) and nid in nodes:
             raise ValueError(f"node {nid} is given twice")
         nodes[nid] = (finite(float(x)), finite(float(y)), finite(float(z)))
-    part = model["part"]
-    pid = int(part["id"])
-    shells = []
-    seen = set()
-    for entry in model["shells"]:
-        sid, *corners = entry
-        if len(corners) != 4:
-            raise ValueError(f"shell {sid} has {len(corners)} nodes; piece 2 writes quads")
-        _oc_id(sid)
-        if sid in seen:
-            raise ValueError(f"shell {sid} is given twice")
-        seen.add(sid)
-        for nid in corners:
-            if nid not in nodes:
-                raise ValueError(f"shell {sid} names node {nid}, which the model does not hold")
-        shells.append((sid, corners))
-    shell = model["shell"]
+    parts = model["parts"]
+    if not isinstance(parts, list) or not parts:
+        raise ValueError("the model's parts are a nonempty list")
+    seen, pids, names, part_nodes = set(), set(), {}, {}
+    for part in parts:
+        pid, kind, prop = part["id"], part.get("kind"), part.get("property") or {}
+        _oc_id(pid)
+        if pid in pids or part.get("name") in names:
+            raise ValueError(f"part {pid} ({part.get('name')!r}): a part id or name is given twice")
+        pids.add(pid)
+        names[_oc_title(part["name"])] = part
+        corners = {"shell": 4, "solid": 8}.get(kind)
+        if corners is None:
+            raise ValueError(f"part {pid}'s kind is {kind!r}: a shell or a solid")
+        if (kind == "shell") != ("Ishell" in prop) or (kind == "solid") != ("Isolid" in prop):
+            raise ValueError(f"part {pid} is a {kind} and its property is not a {kind}'s")
+        word = {"shell": "quads", "solid": "8-node bricks"}[kind]
+        part_nodes[pid] = set()
+        for entry in part["elements"]:
+            eid, *ids = entry
+            if len(ids) != corners:
+                raise ValueError(f"element {eid} of part {pid} has {len(ids)} nodes; a {kind} part writes {word}")
+            _oc_id(eid)
+            if eid in seen:
+                raise ValueError(f"element {eid} is given twice")
+            seen.add(eid)
+            for nid in ids:
+                if nid not in nodes:
+                    raise ValueError(f"element {eid} names node {nid}, which the model does not hold")
+            part_nodes[pid].update(ids)
+        velocity = part.get("initial_velocity")
+        if velocity is not None and (len(velocity) != 3 or not all(math.isfinite(float(v)) for v in velocity)):
+            raise ValueError(f"part {pid}'s initial velocity is three finite numbers, m/s")
     material = model["material"]
     if material.get("law") != "elastic":
-        raise ValueError(f"material law {material.get('law')!r}: piece 2 writes the elastic law only")
+        raise ValueError(f"material law {material.get('law')!r}: this bridge writes the elastic law only")
     sets = model.get("node_sets") or {}
     set_ids = {}
     for k, key in enumerate(sorted(sets), start=1):
@@ -7170,62 +7196,210 @@ def opencourant_deck(model):
         set_ids[key] = 100 + k
     dofs = {"x": "100 000", "y": "010 000", "z": "001 000", "xy": "110 000", "xz": "101 000",
             "yz": "011 000", "xyz": "111 000"}
-    load = model["load"]
-    if load.get("kind") != "pressure" or load.get("on") != part.get("name"):
-        raise ValueError("piece 2's load is a pressure on the model's part")
-    table = [(finite(float(t)), finite(float(p))) for t, p in load["table"]]
-    if len(table) < 2 or any(b[0] <= a[0] for a, b in zip(table, table[1:])) or table[0][0] != 0.0:
-        raise ValueError("the load table starts at t = 0 and its times increase")
+    load = model.get("load")
+    if load is not None:
+        if load.get("kind") != "pressure" or load.get("on") not in names:
+            raise ValueError("a load is a pressure on one of the model's parts")
+        table = [(finite(float(t)), finite(float(p))) for t, p in load["table"]]
+        if len(table) < 2 or any(b[0] <= a[0] for a, b in zip(table, table[1:])) or table[0][0] != 0.0:
+            raise ValueError("the load table starts at t = 0 and its times increase")
+    contacts = model.get("contacts") or []
+    if bool(contacts) != bool(switches.get("contact")):
+        raise ValueError("the contact switch is on exactly when the model holds contacts")
+    own = model.get("opencourant") or {}
+    if set(own) - {"parith", "contact"}:
+        extra = sorted(set(own) - {"parith", "contact"})
+        raise ValueError(f"the opencourant block holds keys with no card here: {extra}")
+    if own.get("parith", "ON") != "ON":
+        raise ValueError("the opencourant block's parith is 'ON' or absent")
+    penalty = own.get("contact")
+    if contacts:
+        if not isinstance(penalty, dict) or sorted(penalty) != sorted(OPENCOURANT_CONTACT_KEYS):
+            raise ValueError("a contact needs the opencourant block's contact numbers: "
+                             + ", ".join(OPENCOURANT_CONTACT_KEYS))
+    elif penalty is not None:
+        raise ValueError("the opencourant block's contact numbers are given with no contact")
+    vis_s = finite(float(penalty["VIS_S"])) if contacts else 0.0
+    if vis_s < 0:
+        raise ValueError("the contact's VIS_S is a damping ratio, 0 or more")
+    for c in contacts:
+        if set(c) - {"name", "secondary", "main", "friction"}:
+            raise ValueError(f"contact {c.get('name')!r} holds keys with no card here")
+        _oc_title(c["name"])
+        if c["secondary"] not in sets:
+            raise ValueError(f"contact {c['name']!r} names node set {c['secondary']!r}, "
+                             "which the model does not hold")
+        if float(c.get("friction", 0.0)) != 0.0:
+            raise ValueError(f"contact {c['name']!r}: friction other than 0 is not written yet")
+        if not c["main"] or any(len(seg) != 4 or any(n not in nodes for n in seg) for seg in c["main"]):
+            raise ValueError(f"contact {c['name']!r}: its main side is a list of 4-node segments "
+                             "of the model's nodes")
     times = model["times"]
     end = positive(times["end"])
+    stops = [positive(t) for t in times.get("stops") or []]
+    if bool(stops) != bool(switches.get("restart")):
+        raise ValueError("the restart switch is on exactly when the times hold stops")
+    if any(b <= a for a, b in zip(stops, stops[1:])) or any(t >= end for t in stops):
+        raise ValueError("the stop times increase and lie inside (0, end)")
     history = model["history"]
-    for key in history["sets"]:
+    if set(history) - OPENCOURANT_HISTORY_KEYS:
+        extra = sorted(set(history) - OPENCOURANT_HISTORY_KEYS)
+        raise ValueError(f"the history holds keys with no card here: {extra}")
+    for key in history.get("sets") or []:
         if key not in sets:
             raise ValueError(f"the history names node set {key!r}, which the model does not hold")
+    for key in history.get("parts") or []:
+        if key not in names:
+            raise ValueError(f"the history names part {key!r}, which the model does not hold")
+    for key in history.get("contacts") or []:
+        if key not in [c["name"] for c in contacts]:
+            raise ValueError(f"the history names contact {key!r}, which the model does not hold")
 
     s = ["#RADIOSS STARTER", "# written by the app's OpenCourant bridge (stage 10, piece 2)", "/BEGIN", name,
          str(2026).rjust(10), "kg".rjust(20) + "m".rjust(20) + "s".rjust(20),
          "kg".rjust(20) + "m".rjust(20) + "s".rjust(20), "/NODE"]
     s += [_oc_id(nid) + "".join(_oc_number(v) for v in nodes[nid]) for nid in sorted(nodes)]
-    s += [f"/SHELL/{pid}"] + [_oc_id(sid) + "".join(_oc_id(n) for n in corners) for sid, corners in shells]
-    s += [f"/PART/{pid}", _oc_title(part["name"]), _oc_id(1) + _oc_id(1) + "0".rjust(10)]
-    s += ["/PROP/SHELL/1", "shell",
-          "".join(str(int(shell[k])).rjust(10) for k in ("Ishell", "Ismstr", "Ish3n", "Idrill", "Ipinch"))
-          + " " * 10 + _oc_number(shell["P_thick_fail"]),
-          "".join(_oc_number(shell[k]) for k in ("hm", "hf", "hr", "dm", "dn")),
-          str(int(shell["N"])).rjust(10) + " " * 10 + _oc_number(positive(shell["thickness"]))
-          + _oc_number(shell["Ashear"]) + " " * 10
-          + "".join(str(int(shell[k])).rjust(10) for k in ("Ithick", "Iplas", "Ipos"))]
+    for part in parts:
+        s += [f"/{'SHELL' if part['kind'] == 'shell' else 'BRICK'}/{part['id']}"]
+        s += [_oc_id(eid) + "".join(_oc_id(n) for n in ids) for eid, *ids in part["elements"]]
+    for k, part in enumerate(parts, start=1):
+        s += [f"/PART/{part['id']}", _oc_title(part["name"]), _oc_id(k) + _oc_id(1) + "0".rjust(10)]
+    for k, part in enumerate(parts, start=1):
+        prop = part["property"]
+        if part["kind"] == "shell":
+            s += [f"/PROP/SHELL/{k}", "shell",
+                  "".join(str(int(prop[f])).rjust(10) for f in ("Ishell", "Ismstr", "Ish3n", "Idrill", "Ipinch"))
+                  + " " * 10 + _oc_number(prop["P_thick_fail"]),
+                  "".join(_oc_number(prop[f]) for f in ("hm", "hf", "hr", "dm", "dn")),
+                  str(int(prop["N"])).rjust(10) + " " * 10 + _oc_number(positive(prop["thickness"]))
+                  + _oc_number(prop["Ashear"]) + " " * 10
+                  + "".join(str(int(prop[f])).rjust(10) for f in ("Ithick", "Iplas", "Ipos"))]
+        else:
+            # radioss2025/PROP/prop_p14_solid.cfg, FORMAT radioss2025: Isolid, Ismstr, Iale, Icpre, Itetra10,
+            # Inpts, Itetra4, Iframe, dn; then qa, qb, h, Lambda, Mu; then the time step and shape limits; then
+            # Ndir, sphpartID, Icontrol. What the model does not give is written blank, the solver's default.
+            s += [f"/PROP/SOLID/{k}", "solid",
+                  str(int(prop["Isolid"])).rjust(10) + str(int(prop.get("Ismstr", 0))).rjust(10),
+                  "", "", ""]
     s += ["/MAT/ELAST/1", "elastic", _oc_number(positive(material["density"])),
           _oc_number(positive(material["E"])) + _oc_number(material["nu"])]
     for key in sorted(sets):
         s += [f"/GRNOD/NODE/{set_ids[key]}", _oc_title(key)]
         ids = sorted(sets[key])
         s += ["".join(_oc_id(n) for n in ids[i:i + 10]) for i in range(0, len(ids), 10)]
-    for k, support in enumerate(model["supports"], start=1):
+    moving = [(k, part) for k, part in enumerate(parts, start=1) if part.get("initial_velocity") is not None]
+    for k, part in moving:
+        s += [f"/GRNOD/NODE/{300 + k}", _oc_title(f"{part['name']} nodes")]
+        ids = sorted(part_nodes[part["id"]])
+        s += ["".join(_oc_id(n) for n in ids[i:i + 10]) for i in range(0, len(ids), 10)]
+    for k, support in enumerate(model.get("supports") or [], start=1):
         if support["set"] not in set_ids:
             raise ValueError(f"a support names node set {support['set']!r}, which the model does not hold")
         if support["fix"] not in dofs:
             raise ValueError(f"a support fixes {support['fix']!r}; it names translations x, y, z")
         s += [f"/BCS/{k}", _oc_title(f"support {support['set']}"),
               "   " + dofs[support["fix"]] + "0".rjust(10) + str(set_ids[support["set"]]).rjust(10)]
-    s += ["/SURF/PART/1", "loaded part", _oc_id(pid)]
-    # the table in Pa against s; both scales 1, so F(t) = f(t) (/PLOAD's Fscale_y and Ascale_x)
-    s += ["/FUNCT/1", "load table"] + [_oc_number(t) + _oc_number(p) for t, p in table]
-    s += ["/PLOAD/1", "pressure",
-          _oc_id(1) + _oc_id(1) + "".join("0".rjust(10) for _ in range(4)) + _oc_number(1.0) + _oc_number(1.0)]
-    s += ["/TH/NODE/1", "history", "".join(v.ljust(10) for v in history["vars"])]
-    for key in history["sets"]:
-        for nid in sorted(sets[key]):
-            s.append(_oc_id(nid) + "0".rjust(10) + key)
+    if load is not None:
+        s += ["/SURF/PART/1", "loaded part", _oc_id(names[load["on"]]["id"])]
+        # the table in Pa against s; both scales 1, so F(t) = f(t) (/PLOAD's Fscale_y and Ascale_x)
+        s += ["/FUNCT/1", "load table"] + [_oc_number(t) + _oc_number(p) for t, p in table]
+        s += ["/PLOAD/1", "pressure",
+              _oc_id(1) + _oc_id(1) + "".join("0".rjust(10) for _ in range(4)) + _oc_number(1.0) + _oc_number(1.0)]
+    for k, part in moving:
+        # radioss2025/LOADS/inivel.cfg, FORMAT radioss2025: Vx, Vy, Vz, Gnod_id, Skew_id; then Tstart, sens_ID
+        s += [f"/INIVEL/TRA/{k}", _oc_title(f"{part['name']} velocity"),
+              "".join(_oc_number(v) for v in part["initial_velocity"]) + _oc_id(300 + k) + "0".rjust(10),
+              _oc_number(0.0) + "0".rjust(10)]
+    for k, c in enumerate(contacts, start=1):
+        # radioss110/SETS/surf.cfg, FORMAT radioss110: /SURF/SEG rows seg_id, N1 to N4
+        s += [f"/SURF/SEG/{200 + k}", _oc_title(f"{c['name']} main")]
+        s += [_oc_id(j) + "".join(_oc_id(n) for n in seg) for j, seg in enumerate(c["main"], start=1)]
+        # radioss2026/INTER/inter_type7.cfg, FORMAT radioss2026 (l.930-980): what R-855 does not name is written
+        # blank, the solver's default; Ists blank (R-855); Fric 0
+        s += [f"/INTER/TYPE7/{k}", _oc_title(c["name"]),
+              _oc_id(set_ids[c["secondary"]]) + _oc_id(200 + k) + str(int(penalty["Istf"])).rjust(10)
+              + "0".rjust(10) + str(int(penalty["Igap"])).rjust(10) + " " * 10 + "0".rjust(10)
+              + str(int(penalty["Idel"])).rjust(10) + "0".rjust(10) + "0".rjust(10),
+              "", "",
+              _oc_number(positive(penalty["Stfac"])) + _oc_number(0.0) + _oc_number(positive(penalty["Gapmin"])),
+              " " * 7 + "000" + " " * 20 + str(int(penalty["Inacti"])).rjust(10)
+              + _oc_number(vis_s),
+              ""]
+    if history.get("sets"):
+        s += ["/TH/NODE/1", "history", "".join(v.ljust(10) for v in history["vars"])]
+        for key in history["sets"]:
+            for nid in sorted(sets[key]):
+                s.append(_oc_id(nid) + "0".rjust(10) + key)
+    # radioss2025/OUTPUTBLOCK/th_part.cfg and radioss110/OUTPUTBLOCK/th_inter.cfg: a title, the variables ten to a
+    # line in 10-wide fields, then the objects' ids ten to a line
+    for k, (kind, keys, ids) in enumerate(
+            (("PART", history.get("parts") or [], [names[p]["id"] for p in history.get("parts") or []]),
+             ("INTER", history.get("contacts") or [],
+              [[c["name"] for c in contacts].index(x) + 1 for x in history.get("contacts") or []])), start=2):
+        if not keys:
+            continue
+        found = history.get("part_vars" if kind == "PART" else "contact_vars") or []
+        if not found or any(not re.fullmatch(r"[A-Z|_]{1,10}", v) for v in found):
+            raise ValueError(f"the {kind.lower()} history names its variables, up to 10 capitals each")
+        s += [f"/TH/{kind}/{k}", "parts" if kind == "PART" else "contacts"]
+        s += ["".join(v.ljust(10) for v in found[i:i + 10]) for i in range(0, len(found), 10)]
+        s += ["".join(_oc_id(n) for n in ids[i:i + 10]) for i in range(0, len(ids), 10)]
     s += ["/END", ""]
 
-    e = ["#RADIOSS ENGINE", "# written by the app's OpenCourant bridge (stage 10, piece 2)",
-         f"/RUN/{name}/1", format(end, ".17g"), "/VERS/2026",
-         "/TFILE/4", format(positive(times["history_every"]), ".17g"),
-         "/ANIM/DT", "0 " + format(positive(times["fields_every"]), ".17g"), "/ANIM/VECT/DISP",
-         "/DT", format(positive(times.get("step_scale", 0.9)), ".17g") + " 0", "/PRINT/-1000/55", ""]
-    return name, "\n".join(s), "\n".join(e)
+    engines = []
+    for n, upto in enumerate(stops + [end], start=1):
+        e = ["#RADIOSS ENGINE", "# written by the app's OpenCourant bridge (stage 10, piece 2)",
+             f"/RUN/{name}/{n}", format(upto, ".17g"), "/VERS/2026"]
+        if "parith" in own:
+            e += ["/PARITH/ON"]
+        e += ["/TFILE/4", format(positive(times["history_every"]), ".17g"),
+              "/ANIM/DT", "0 " + format(positive(times["fields_every"]), ".17g"), "/ANIM/VECT/DISP",
+              "/DT", format(positive(times.get("step_scale", 0.9)), ".17g") + " 0",
+              f"/PRINT/-{int(times.get('print_every', 1000))}/55", ""]
+        engines.append("\n".join(e))
+    return name, "\n".join(s), engines
+
+
+def opencourant_tables(csv_paths):
+    """
+    The rows of one run's th_to_csv tables, one per engine file, merged in time: {"time": [...], label: [...]}.
+
+    Piece 3 (S10B_PLAN_7 (c)): a column is named by th_to_csv's own label, its words joined by one space ("bar1 VX",
+    "contacts 1 bars var 32", read on the first contact run, 9 Dec; S10B_P3.md). A row is written per history
+    interval or per cycle, whichever is longer, so the row count is not a schedule's. Refused: a table whose labels
+    are not the first's, two columns with one label, a short row, a time going back, a row at a time already held
+    that differs from it, a value that is not finite.
+    """
+    import csv
+    labels, rows = None, []
+    for csv_path in csv_paths:
+        with open(csv_path, encoding="utf-8", errors="replace", newline="") as handle:
+            table = list(csv.reader(handle))
+        if not table or table[0][0].strip().strip('"') != "time":
+            raise ValueError(f"{Path(csv_path).name} is not a th_to_csv table (no 'time' column first)")
+        head = [" ".join(h.strip().strip('"').split()) for h in table[0]]
+        if labels is None:
+            labels = head
+            if len(set(labels)) != len(labels):
+                raise ValueError(f"{Path(csv_path).name}: two columns share a label")
+        elif head != labels:
+            raise ValueError(f"{Path(csv_path).name}'s columns are not the first table's")
+        for row in table[1:]:
+            values = [float(x) for x in row]
+            if len(values) != len(labels):
+                raise ValueError(f"{Path(csv_path).name}: a row holds {len(values)} values, not {len(labels)}")
+            if not all(math.isfinite(v) for v in values):
+                raise ValueError(f"{Path(csv_path).name}: a value at t = {values[0]!r} is not finite")
+            if rows and values[0] < rows[-1][0]:
+                raise ValueError(f"{Path(csv_path).name}: the time goes back at {values[0]!r}")
+            if rows and values[0] == rows[-1][0]:
+                if values != rows[-1]:
+                    raise ValueError(f"{Path(csv_path).name}: two rows at t = {values[0]!r} differ")
+                continue
+            rows.append(values)
+    if not rows:
+        raise ValueError("the tables hold no row")
+    return {label: [row[k] for row in rows] for k, label in enumerate(labels)}
 
 
 def opencourant_history(csv_path, title, node_ids, expected_rows):
@@ -7271,29 +7445,40 @@ def solve_opencourant(request, options, folder):
     for part in (OPENCOURANT_STARTER, OPENCOURANT_ENGINE, OPENCOURANT_TH_TO_CSV):
         if not os.path.isfile(os.path.join(build, *part.split("/"))):
             raise ValueError(f"OpenCourant is not runnable here: no {part} under {build}")
-    name, starter_text, engine_text = opencourant_deck(model)
+    name, starter_text, engine_texts = opencourant_deck(model)
     folder = Path(folder)
     (folder / f"{name}_0000.rad").write_text(starter_text, encoding="utf-8")
-    (folder / f"{name}_0001.rad").write_text(engine_text, encoding="utf-8")
+    for n, text in enumerate(engine_texts, start=1):
+        (folder / f"{name}_{n:04d}.rad").write_text(text, encoding="utf-8")
     env = opencourant_env(build)
     timeout = positive(options.get("timeout", 600))
     run_command([os.path.join(build, *OPENCOURANT_STARTER.split("/")), "-i", f"{name}_0000.rad", "-np", "1"],
                 str(folder), timeout, env)
     if not list(folder.glob(f"{name}_0000_*.rst")):
         raise RuntimeError(f"the starter wrote no restart file; see {folder / (name + '_0000.out')}")
-    run_command([os.path.join(build, *OPENCOURANT_ENGINE.split("/")), "-i", f"{name}_0001.rad"],
-                str(folder), timeout, env)
-    if not (folder / f"{name}T01").is_file():
-        raise RuntimeError(f"the engine wrote no time history; see {folder / (name + '_0001.out')}")
-    run_command([os.path.join(build, *OPENCOURANT_TH_TO_CSV.split("/")), f"{name}T01"], str(folder), timeout, env)
+    # one engine per engine file, each on one thread (S10B_PLAN_7 (b), R-851); file n continues from n-1's restart
+    for n in range(1, len(engine_texts) + 1):
+        run_command([os.path.join(build, *OPENCOURANT_ENGINE.split("/")), "-i", f"{name}_{n:04d}.rad", "-nt", "1"],
+                    str(folder), timeout, env)
+        if not (folder / f"{name}T{n:02d}").is_file():
+            raise RuntimeError(f"the engine wrote no time history; see {folder / f'{name}_{n:04d}.out'}")
+        run_command([os.path.join(build, *OPENCOURANT_TH_TO_CSV.split("/")), f"{name}T{n:02d}"], str(folder),
+                    timeout, env)
     every = positive(model["times"]["history_every"])
     expected = int(math.floor(positive(model["times"]["end"]) / every + 1e-9)) + 1
-    ids = [nid for key in model["history"]["sets"] for nid in sorted(model["node_sets"][key])]
-    history = opencourant_history(folder / f"{name}T01.csv", "history", ids, expected)
+    ids = [nid for key in model["history"].get("sets") or [] for nid in sorted(model["node_sets"][key])]
+    if model["history"].get("parts") or model["history"].get("contacts"):
+        # piece 3: every column of every engine file's table, by its label (opencourant_tables)
+        history = opencourant_tables([folder / f"{name}T{n:02d}.csv" for n in range(1, len(engine_texts) + 1)])
+        expected = len(history["time"])
+    else:
+        history = opencourant_history(folder / f"{name}T01.csv", "history", ids, expected)
     return {"values": {}, "history": {str(k): v for k, v in history.items()}, "run_folder": str(folder),
             "provenance": {"solver": "OpenCourant", "build": build},
-            "log": [f"OpenCourant on the model {name}: {len(model['nodes'])} nodes, {len(model['shells'])} shells; "
-                    f"history of {len(ids)} node(s), {expected} rows; run folder {folder}"]}
+            "log": [f"OpenCourant on the model {name}: {len(model['nodes'])} nodes, "
+                    f"{sum(len(p['elements']) for p in model['parts'])} elements in {len(model['parts'])} part(s), "
+                    f"{len(engine_texts)} engine file(s); history of {len(ids)} node(s), {expected} rows; "
+                    f"run folder {folder}"]}
 
 
 def main(path):

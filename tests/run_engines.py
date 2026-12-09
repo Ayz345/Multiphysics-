@@ -242,6 +242,10 @@ CHECKS = [
     # Stage 10, piece 2: the OpenCourant bridge on an elastic plate against the simply supported plate's own answer
     # (S10B_PLAN_6, Gate's R-820 to R-827); skipped where OPENCOURANT_PATH names no build (the check's red 2).
     ("opencourant_plate", "OpenCourant", "app", [], [], 9),       # the check whole took 491 s (9 Dec)
+    # Stage 10, piece 3: two elastic bars meeting end to end against Goldsmith's one-dimensional answer, and a run
+    # stopped and restarted against the run whole (S10B_PLAN_7, Gate's R-851 to R-858); skipped where
+    # OPENCOURANT_PATH names no build (the check's red 2).
+    ("opencourant_contact", "OpenCourant", "app", [], [], 2),
     # Stage 7b, M1a, last: the requests the checks above wrote, replayed
     # through each real solve with every body read recorded - a read no
     # adapter declares fails (Gate's ruling on the engine rows).
