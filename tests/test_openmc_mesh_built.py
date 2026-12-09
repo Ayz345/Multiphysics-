@@ -102,7 +102,7 @@ def built(body=None, cell_watts=None, **stated):
     folder = Path(tempfile.mkdtemp(prefix="test_openmc_mesh_built_"))
     job = folder / "job.json"
     job.write_text(json.dumps([{"volumes": [body]}, options, cell_watts]))
-    done = subprocess.run([str(ENGINES), "-I", "-c", BUILT, str(ROOT), str(job)], capture_output=True, text=True,
+    done = subprocess.run([str(ENGINES), "-I", "-B", "-c", BUILT, str(ROOT), str(job)], capture_output=True, text=True,
                           timeout=300)
     if done.returncode:
         raise AssertionError(done.stderr[-1500:])

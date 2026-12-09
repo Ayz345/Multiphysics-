@@ -100,7 +100,7 @@ class Worker:
         self.timeout = float(options.get("timeout", 60.0))
         self.said = collections.deque(maxlen=40)
         self.lines = queue.Queue()
-        self.proc = subprocess.Popen([str(python), "-I", str(WORKER), "serve"], stdin=subprocess.PIPE,
+        self.proc = subprocess.Popen([str(python), "-I", "-B", str(WORKER), "serve"], stdin=subprocess.PIPE,
                                      stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         self.pumps = [threading.Thread(target=self._pump_out, daemon=True),
                       threading.Thread(target=self._pump_err, daemon=True)]

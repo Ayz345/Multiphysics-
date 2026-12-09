@@ -29,6 +29,7 @@ requests through the real solve and fails on any read not declared here.
 """
 import ast
 import os
+import subprocess
 import sys
 import unittest
 
@@ -268,7 +269,10 @@ class ACountIsAWholeNumber(unittest.TestCase):
         .keys, .copy) or a container wrapper of one; open(), a file read, re,
         an OpenMC object or any other call is not the options. Its limit, said:
         one module, calls by name; not attributes, other modules or call
-        results otherwise (R-746, R-748, walk B). A grep of one spelling,
+        results otherwise (R-746, R-748, walk B); not class methods or functions
+        nested in other functions either: g4native.py holds 90 of them (82
+        methods, 8 nested) at 7a4935f, and none calls int() (an AST count;
+        R-751, R-892). A grep of one spelling,
         "int(options", missed material_id read as entry["material_id"]
         (MUST-1), and a walk inside each function missed two values passed as
         parameters (MUST-2)."""
@@ -352,6 +356,52 @@ class ACountIsAWholeNumber(unittest.TestCase):
                         found.append("l.%d %s: %s" % (node.lineno, key[0], key[1]))
         self.assertEqual(found, [], "int() of an option, not through whole_setting")
         self.assertEqual(left, set(self.LEFT), "a LEFT entry the walk no longer finds")
+
+
+class AnIsolatedPythonWritesNoBytecode(unittest.TestCase):
+    """Stage B5's later item G-14 (Gate's R-892): -I makes a Python ignore its
+    PYTHON* environment, PYTHONDONTWRITEBYTECODE among them, which the hard
+    line sets for every child; so a Python started with -I and no -B writes
+    .pyc files into the tree. Every list or tuple literal in the tree's tracked
+    .py files that holds "-I", however it is split over lines, holds "-B" too.
+    Its limit: literals only; an argument list built from variables, or a
+    command line joined into one string, is not read."""
+
+    @staticmethod
+    def launches(source, name):
+        """(line, holds -B) for every list or tuple literal holding "-I"."""
+        found = []
+        for node in ast.walk(ast.parse(source, filename=name)):
+            if isinstance(node, (ast.List, ast.Tuple)):
+                words = {e.value for e in node.elts
+                         if isinstance(e, ast.Constant) and isinstance(e.value, str)}
+                if "-I" in words:
+                    found.append((node.lineno, "-B" in words))
+        return found
+
+    def test_a_launch_split_over_lines_is_found(self):
+        planted = ('import subprocess\n'
+                   'subprocess.run([python,\n'
+                   '                "-I",\n'
+                   '                "-c", "pass"])\n')
+        self.assertEqual(self.launches(planted, "planted.py"), [(2, False)])
+        self.assertEqual(self.launches(planted.replace('"-I",', '"-I", "-B",'), "planted.py"),
+                         [(2, True)])
+
+    def test_every_isolated_python_launch_writes_no_bytecode(self):
+        listed = subprocess.run(["git", "--no-optional-locks", "-C", ROOT, "ls-files", "*.py"],
+                                capture_output=True, text=True)
+        self.assertEqual(listed.returncode, 0, "git could not list the tracked files: " + listed.stderr)
+        names = listed.stdout.split()
+        self.assertTrue(names, "git listed no tracked .py files")
+        bare, seen = [], 0
+        for name in names:
+            with open(os.path.join(ROOT, name), encoding="utf-8") as handle:
+                found = self.launches(handle.read(), name)
+            seen += len(found)
+            bare += ["%s:%d" % (name, line) for line, has_b in found if not has_b]
+        self.assertEqual(bare, [], "a Python started with -I and no -B")
+        self.assertTrue(seen, "no -I launch found at all: the walk reads nothing")
 
 
 if __name__ == "__main__":

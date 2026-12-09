@@ -144,7 +144,7 @@ def built(volumes, points=()):
     folder = Path(tempfile.mkdtemp(prefix="test_cuts_"))
     job = folder / "job.json"
     job.write_text(json.dumps([volumes, list(points)]))
-    done = subprocess.run([str(ENGINES), "-I", "-c", BUILT, str(ROOT), str(job)], capture_output=True, text=True,
+    done = subprocess.run([str(ENGINES), "-I", "-B", "-c", BUILT, str(ROOT), str(job)], capture_output=True, text=True,
                           timeout=120)
     if done.returncode:
         raise AssertionError(done.stderr[-800:])

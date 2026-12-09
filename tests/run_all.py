@@ -24,6 +24,7 @@ import io
 import os
 import subprocess
 import sys
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -339,12 +340,25 @@ CHECKS = [
 ALONE = ()
 
 
+# Each group's start and end, from the clock (stage B5's later item, Gate's
+# R-848 and R-892): a hard line can then set a file's time beside the groups
+# that ran at it. Filled by _run, read when the group's output is printed.
+TIMES = {}
+
+
+def _clock():
+    return time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime())
+
+
 def _run(name, env):
     path = os.path.join(HERE, "test_%s.py" % name)
     if not os.path.exists(path):
         return None
-    return subprocess.run([sys.executable, path], cwd=ROOT, env=env,
+    started, began = _clock(), time.time()
+    done = subprocess.run([sys.executable, path], cwd=ROOT, env=env,
                           capture_output=True, text=True)
+    TIMES[name] = (started, _clock(), time.time() - began)
+    return done
 
 
 def main(argv=()):
@@ -391,6 +405,8 @@ def main(argv=()):
         print("=" * 72)
         print("%s - %s" % (name, what))
         print("=" * 72)
+        if name in TIMES:
+            print("started %s, ended %s (%.0f s)" % TIMES[name])
         print(done.stdout.rstrip())
         if done.stderr:
             print(done.stderr.rstrip())

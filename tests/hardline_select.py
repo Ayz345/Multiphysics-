@@ -8,8 +8,13 @@ selection (stage 7; Gate's ruling G1 on the stage's plan).
     ... --map <coverage.json>                     run_all's groups chosen by the
                                                   functions a change touches (B)
 
-Every commit still runs the snapshots, the byte-identity of the exports and
-the makers, and the reopen sweep with its self-test; every milestone commit
+No run is fixed to every commit. The reopen sweep and its self-test are the
+run_all group reopen_sweep, and each shipped study is held to what its
+scenario builds by test_study_files (by description, not bytes); each runs
+where a change reaches it or the whole tier runs. The snapshots
+(tests/study_snapshot.py, tests/domain_snapshot.py) and a byte comparison of
+the exports and the makers are tools a stage runs by hand when it says so,
+not part of the hard line (Gate's R-812, R-892). Every milestone commit
 and the close run everything. Between them, `tests/run_all.py`,
 `scenarios/run_all.py` and `tests/run_engines.py` run only the entries a
 change reaches, read from the import graph - and said, with this tool's

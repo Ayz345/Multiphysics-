@@ -31,7 +31,7 @@ REGIONS = {"Core": {"material_id": 1, "nuclides": {"U234": 0.0102, "U235": 0.937
 def engines_have_openmc():
     if not ENGINES.exists():
         return False
-    return subprocess.run([str(ENGINES), "-I", "-c", "import openmc"], capture_output=True).returncode == 0
+    return subprocess.run([str(ENGINES), "-I", "-B", "-c", "import openmc"], capture_output=True).returncode == 0
 
 
 HAVE = engines_have_openmc()
@@ -76,7 +76,7 @@ def held(volumes, points):
     folder = Path(tempfile.mkdtemp(prefix="test_openmc_app_held_"))
     job = folder / "job.json"
     job.write_text(json.dumps([{"volumes": volumes}, {"regions": regions, "where": [volumes[0]["name"]]}, points]))
-    done = subprocess.run([str(ENGINES), "-I", "-c", HELD, str(ROOT), str(job)], capture_output=True, text=True,
+    done = subprocess.run([str(ENGINES), "-I", "-B", "-c", HELD, str(ROOT), str(job)], capture_output=True, text=True,
                           timeout=120)
     if done.returncode:
         raise AssertionError(done.stderr[-800:])
@@ -92,7 +92,7 @@ def built(volumes, regions=REGIONS):
     folder = Path(tempfile.mkdtemp(prefix="test_openmc_app_"))
     job = folder / "job.json"
     job.write_text(json.dumps([{"volumes": volumes}, {"regions": regions, "where": [volumes[0]["name"]]}]))
-    done = subprocess.run([str(ENGINES), "-I", "-c", BUILD, str(ROOT), str(job)], capture_output=True, text=True,
+    done = subprocess.run([str(ENGINES), "-I", "-B", "-c", BUILD, str(ROOT), str(job)], capture_output=True, text=True,
                           timeout=120)
     if done.returncode:
         raise AssertionError(done.stderr[-800:])
@@ -224,7 +224,7 @@ def worker_model(volumes, regions, bodies, cross_sections=None, **stated):
     request = {"geometry": {"volumes": volumes}, "regions": bodies}
     job = folder / "job.json"
     job.write_text(json.dumps([request, options, str(folder / "run")]))
-    done = subprocess.run([str(ENGINES), "-I", "-c", MODEL, str(ROOT), str(job)], capture_output=True, text=True,
+    done = subprocess.run([str(ENGINES), "-I", "-B", "-c", MODEL, str(ROOT), str(job)], capture_output=True, text=True,
                           timeout=300)
     if done.returncode:
         raise AssertionError(done.stderr[-1200:])
@@ -267,7 +267,7 @@ xml.write_text(text.replace("</cross_sections>", entry + "\n</cross_sections>"))
 
 def with_thermal(xml, table, nuclides, kelvins):
     """Add a stand-in S(alpha,beta) table to a stand-in library: the nuclides it is for, the temperatures it holds."""
-    done = subprocess.run([str(ENGINES), "-I", "-c", THERMAL, str(xml), table, ",".join(nuclides),
+    done = subprocess.run([str(ENGINES), "-I", "-B", "-c", THERMAL, str(xml), table, ",".join(nuclides),
                            ",".join(str(k) for k in kelvins)], capture_output=True, text=True, timeout=120)
     if done.returncode:
         raise AssertionError(done.stderr[-800:])
@@ -277,7 +277,7 @@ def with_thermal(xml, table, nuclides, kelvins):
 def library(*specs):
     """A cross_sections.xml beside stand-in files that hold only the temperature points named, e.g. U235=294,600."""
     folder = Path(tempfile.mkdtemp(prefix="test_openmc_app_lib_"))
-    done = subprocess.run([str(ENGINES), "-I", "-c", LIBRARY, str(folder), *specs], capture_output=True, text=True,
+    done = subprocess.run([str(ENGINES), "-I", "-B", "-c", LIBRARY, str(folder), *specs], capture_output=True, text=True,
                           timeout=120)
     if done.returncode:
         raise AssertionError(done.stderr[-800:])
@@ -343,7 +343,7 @@ def handed_model(handed, start=293.25, **stated):
                "inputs": {"temperature": {"Core": handed}}}
     job = folder / "job.json"
     job.write_text(json.dumps([request, options, str(folder / "run")]))
-    done = subprocess.run([str(ENGINES), "-I", "-c", MODEL, str(ROOT), str(job)], capture_output=True, text=True,
+    done = subprocess.run([str(ENGINES), "-I", "-B", "-c", MODEL, str(ROOT), str(job)], capture_output=True, text=True,
                           timeout=300)
     if done.returncode:
         raise AssertionError(done.stderr[-1200:])
@@ -423,7 +423,7 @@ def kinetics_model(wants, **stated):
                "wants": [{"quantity": q, "region": None} for q in wants]}
     job = folder / "job.json"
     job.write_text(json.dumps([request, options, str(folder / "run")]))
-    done = subprocess.run([str(ENGINES), "-I", "-c", KINETICS, str(ROOT), str(job)], capture_output=True, text=True,
+    done = subprocess.run([str(ENGINES), "-I", "-B", "-c", KINETICS, str(ROOT), str(job)], capture_output=True, text=True,
                           timeout=300)
     if done.returncode:
         raise AssertionError(done.stderr[-1200:])
@@ -543,7 +543,7 @@ def voided(volumes, regions, points=()):
     folder = Path(tempfile.mkdtemp(prefix="test_openmc_app_void_"))
     job = folder / "job.json"
     job.write_text(json.dumps([volumes, regions, list(points)]))
-    done = subprocess.run([str(ENGINES), "-I", "-c", VOIDED, str(ROOT), str(job)], capture_output=True, text=True,
+    done = subprocess.run([str(ENGINES), "-I", "-B", "-c", VOIDED, str(ROOT), str(job)], capture_output=True, text=True,
                           timeout=120)
     if done.returncode:
         raise AssertionError(done.stderr[-800:])
@@ -872,7 +872,7 @@ def stood_in(shell_entry):
     job = folder / "job.json"
     job.write_text(json.dumps([request, {"geometry": "app", "regions": regions, "where": ["Core"]},
                                str(folder / "model")]))
-    done = subprocess.run([str(ENGINES), "-I", "-c", STOOD_IN, str(ROOT), str(job)], capture_output=True,
+    done = subprocess.run([str(ENGINES), "-I", "-B", "-c", STOOD_IN, str(ROOT), str(job)], capture_output=True,
                           text=True, timeout=120)
     if done.returncode:
         raise AssertionError(done.stderr[-800:])
@@ -910,7 +910,7 @@ def grouped_model(wants, **stated):
                "wants": [{"quantity": q, "region": None} for q in wants]}
     job = folder / "job.json"
     job.write_text(json.dumps([request, options, str(folder / "run")]))
-    done = subprocess.run([str(ENGINES), "-I", "-c", KINETICS_GROUPED, str(ROOT), str(job)], capture_output=True,
+    done = subprocess.run([str(ENGINES), "-I", "-B", "-c", KINETICS_GROUPED, str(ROOT), str(job)], capture_output=True,
                           text=True, timeout=300)
     if done.returncode:
         raise AssertionError(done.stderr[-1200:])
@@ -987,7 +987,7 @@ class TheKineticsConstantsAreHandedByGroup(unittest.TestCase):
         self.assertFalse(any("decay-rate" in t["scores"] for t in out["tallies"]))
 
     def test_the_answer_hands_six_of_each_as_coefficients_with_their_sigmas(self):
-        done = subprocess.run([str(ENGINES), "-I", "-c", READ_BACK, str(ROOT)], capture_output=True, text=True,
+        done = subprocess.run([str(ENGINES), "-I", "-B", "-c", READ_BACK, str(ROOT)], capture_output=True, text=True,
                               timeout=120)
         self.assertEqual(done.returncode, 0, done.stderr[-1200:])
         got = json.loads(done.stdout.strip().splitlines()[-1])

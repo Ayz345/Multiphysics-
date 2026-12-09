@@ -213,7 +213,7 @@ class TheSitesPerOccupiedCell(unittest.TestCase):
 def engines_have_openmc():
     if not ENGINES.exists():
         return False
-    return subprocess.run([str(ENGINES), "-I", "-c", "import openmc, h5py"], capture_output=True).returncode == 0
+    return subprocess.run([str(ENGINES), "-I", "-B", "-c", "import openmc, h5py"], capture_output=True).returncode == 0
 
 
 HAVE = engines_have_openmc()
@@ -259,7 +259,7 @@ def run_case(case, options, **more):
     folder = Path(tempfile.mkdtemp(prefix=f"test_source_entropy_{case}_"))
     job = folder / "job.json"
     job.write_text(json.dumps(dict({"case": case, "folder": str(folder), "core": CORE, "options": options}, **more)))
-    done = subprocess.run([str(ENGINES), "-I", "-c", CASES, str(ROOT), str(job)], capture_output=True, text=True,
+    done = subprocess.run([str(ENGINES), "-I", "-B", "-c", CASES, str(ROOT), str(job)], capture_output=True, text=True,
                           timeout=300)
     if done.returncode:
         raise AssertionError(done.stderr[-1500:])

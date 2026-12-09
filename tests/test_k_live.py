@@ -189,7 +189,7 @@ class KLiveIsRecorded(unittest.TestCase):
 def engines_have_openmc():
     if not ENGINES.exists():
         return False
-    return subprocess.run([str(ENGINES), "-I", "-c", "import openmc"], capture_output=True).returncode == 0
+    return subprocess.run([str(ENGINES), "-I", "-B", "-c", "import openmc"], capture_output=True).returncode == 0
 
 
 HAVE = engines_have_openmc()
@@ -246,7 +246,7 @@ def worker_answer(wants):
     folder = Path(tempfile.mkdtemp(prefix="test_k_live_worker_"))
     job = folder / "job.json"
     job.write_text(json.dumps({"folder": str(folder), "k": 1.0241706754, "s": 0.00061, "wants": wants}))
-    done = subprocess.run([str(ENGINES), "-I", "-c", WORKER, str(ROOT), str(job)], capture_output=True, text=True,
+    done = subprocess.run([str(ENGINES), "-I", "-B", "-c", WORKER, str(ROOT), str(job)], capture_output=True, text=True,
                           timeout=300)
     if done.returncode:
         raise AssertionError(done.stderr[-1500:])

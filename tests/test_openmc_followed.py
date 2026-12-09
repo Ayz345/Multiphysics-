@@ -88,7 +88,7 @@ class TheFollowedConfig(unittest.TestCase):
 def engines_have_openmc():
     if not ENGINES.exists():
         return False
-    return subprocess.run([str(ENGINES), "-I", "-c", "import openmc"], capture_output=True).returncode == 0
+    return subprocess.run([str(ENGINES), "-I", "-B", "-c", "import openmc"], capture_output=True).returncode == 0
 
 
 HAVE = engines_have_openmc()
@@ -120,7 +120,7 @@ class OpenMCsFuelCellIsBuiltFollowed(unittest.TestCase):
         options = {"regions": {"Fuel": {"material_id": 1, "nuclides": {"U235": 1.0}},
                                "HeatPipe0": {"material_id": 2, "nuclides": {"Fe56": 1.0}}}, "where": ["Fuel"]}
         job.write_text(json.dumps([fuel_and_pipe(), {"followed_dimensions": {"Fuel": HANDED}}, options]))
-        done = subprocess.run([str(ENGINES), "-I", "-c", BUILD, str(ROOT), str(job)], capture_output=True, text=True,
+        done = subprocess.run([str(ENGINES), "-I", "-B", "-c", BUILD, str(ROOT), str(job)], capture_output=True, text=True,
                               timeout=300)
         if done.returncode:
             raise AssertionError(done.stderr[-1500:])

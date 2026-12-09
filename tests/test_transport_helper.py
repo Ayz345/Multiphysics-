@@ -94,7 +94,7 @@ class TheSameSigmaFromEitherForm(unittest.TestCase):
         elsewhere = xml(folder, [(n, f"{INSTALLED}/ENDFB-8.0-NNDC_{n}.h5") for n in ("H1", "O16")])
         values = []
         for library in (beside, elsewhere):
-            done = subprocess.run([str(ENGINES), "-I", "-c", SIGMA, str(ROOT), str(library)], capture_output=True,
+            done = subprocess.run([str(ENGINES), "-I", "-B", "-c", SIGMA, str(ROOT), str(library)], capture_output=True,
                                   text=True, timeout=600)
             self.assertEqual(done.returncode, 0, done.stderr[-800:])
             values.append(float(done.stdout.strip().splitlines()[-1]))

@@ -36,7 +36,7 @@ ENGINES = ROOT / ".venv-engines" / "Scripts" / "python.exe"
 def engines_have_fmpy():
     if not ENGINES.exists():
         return False
-    done = subprocess.run([str(ENGINES), "-I", "-c", "import fmpy"], capture_output=True)
+    done = subprocess.run([str(ENGINES), "-I", "-B", "-c", "import fmpy"], capture_output=True)
     return done.returncode == 0
 
 
@@ -93,7 +93,7 @@ def flag_true_copy(fmu, folder):
 
 def in_engines(script, *args):
     """Run `script` under .venv-engines' Python, where FMPy is and g4fmu_worker.Core runs in-process."""
-    done = subprocess.run([str(ENGINES), "-I", "-c", script, str(ROOT), *map(str, args)],
+    done = subprocess.run([str(ENGINES), "-I", "-B", "-c", script, str(ROOT), *map(str, args)],
                           capture_output=True, text=True, timeout=120)
     return done.returncode, done.stdout.strip(), done.stderr.strip()
 

@@ -104,7 +104,7 @@ def run(wants, label, **stated):
 def library_constants():
     data = connection()
     library, nuclides = data["cross_sections"], sorted(data["regions"]["Core"]["nuclides"])
-    argv = [shutil.which("wsl") or "wsl.exe", "-d", data["distribution"], "--", data["container_python"], "-I", "-",
+    argv = [shutil.which("wsl") or "wsl.exe", "-d", data["distribution"], "--", data["container_python"], "-I", "-B", "-",
             library] + nuclides
     done = subprocess.run(argv, input=LIBRARY_READER, capture_output=True, text=True, timeout=300)
     if done.returncode:

@@ -184,7 +184,7 @@ class LikeForLikeWithS4(unittest.TestCase):
         cls.made = {}
         for label, extra in (("d0", []), ("d075", ["--fuel-dims", str(dims)])):
             out = cls.folder / label
-            done = subprocess.run([str(ENGINES), "-I", str(BUILDER), "--out", str(out)] + extra, capture_output=True,
+            done = subprocess.run([str(ENGINES), "-I", "-B", str(BUILDER), "--out", str(out)] + extra, capture_output=True,
                                   text=True, timeout=300)
             if done.returncode:
                 raise AssertionError(done.stderr[-1500:])
