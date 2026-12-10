@@ -105,9 +105,11 @@ CHECKS = [
       ("connection", "meshfem", "examples/engines/meshfem_fem.json")], [], 1),
     # Stage B5, P-5: an uncertainty study on the same pellet, its conductivity U(2, 4) over 128 trials, each trial
     # the reference solve scaled as 1/k on the same mesh, the mean and both tails against the exact distribution.
+    # 7 minutes (LATER_ITEMS_PLAN_2 section 5, R-941): 397 s under the High performance scheme (10 Dec 22:26,
+    # night_i5_2.txt), over its stated 5, so rounded up; it leaves --quick. Earlier tiers: 305 to 436 s, schemes unprinted.
     ("uncertainty_fem", "meshfem", "app",
      [("module", "gmsh"), ("module", "skfem"),
-      ("connection", "meshfem", "examples/engines/meshfem_fem.json")], [], 5),
+      ("connection", "meshfem", "examples/engines/meshfem_fem.json")], [], 7),
     # Stage 6: a part from a STEP file, named faces, both backends.
     ("cad_part", "meshfem", "app",
      [("module", "gmsh"), ("module", "skfem"),
