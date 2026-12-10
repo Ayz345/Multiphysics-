@@ -7076,7 +7076,7 @@ OPENCOURANT_TH_TO_CSV = "exec/th_to_csv_win64.exe"
 # when on, never written without it (S10B_PLAN_6 (c), red 4). Piece 3 (S10B_PLAN_7, Gate's R-855): the model in one
 # form, its parts in "parts"; contact and restart have cards.
 OPENCOURANT_MODEL_KEYS = {"name", "units", "frame", "nodes", "parts", "material", "node_sets", "supports", "load",
-                          "contacts", "times", "history", "switches", "opencourant"}
+                          "contacts", "times", "history", "switches", "opencourant", "deletions"}
 OPENCOURANT_SWITCHES = ("contact", "erosion", "failure", "plasticity", "restart")
 OPENCOURANT_NO_CARD = ("erosion", "failure", "plasticity")
 # The solver's own numbers for a contact (/INTER/TYPE7, R-855), apart from the pair itself, which is physics.
@@ -7126,6 +7126,11 @@ def opencourant_deck(model):
     contact, stop or "opencourant" block gives piece 2's bytes (the plate check's self-test holds it).
     One engine file is written per stop time in "times"/"stops" and one to the end: engine file n continues from
     engine file n-1's restart (S10B_PLAN_7 (b)).
+    Piece 4 (S10B_PLAN_8 (c), R-926): "deletions", [{"at": a stop time, "elements": element ids}], writes /DEL/BRICK
+    or /DEL/SHELL with those ids, ten to a line of 10-wide fields, in the engine file that starts at that stop. The
+    card: the element type, then element numbers separated by spaces or commas, at most 100 characters a line (Altair's
+    online help for /DEL, Engine Keyword, read 10 Dec 2026, unversioned: HELP); the engine reads BRICK, SHELL and the
+    other kinds through RDELE (freform.F l.2455-2465 at cb760c2). Not the "erosion" switch, which stays with no card.
     """
     if not isinstance(model, dict):
         raise ValueError("the model is a JSON object")
@@ -7241,6 +7246,22 @@ def opencourant_deck(model):
         raise ValueError("the restart switch is on exactly when the times hold stops")
     if any(b <= a for a, b in zip(stops, stops[1:])) or any(t >= end for t in stops):
         raise ValueError("the stop times increase and lie inside (0, end)")
+    deletions = model.get("deletions") or []
+    kinds = {entry[0]: {"shell": "SHELL", "solid": "BRICK"}[part["kind"]]
+             for part in parts for entry in part["elements"]}
+    gone = set()
+    for deletion in deletions:
+        if not isinstance(deletion, dict) or set(deletion) != {"at", "elements"}:
+            raise ValueError("a deletion is {'at': a stop time, 'elements': element ids}")
+        if deletion["at"] not in stops:
+            raise ValueError(f"a deletion at t = {deletion['at']!r} s is not at a stop time: /DEL is read at an engine "
+                             f"file's start")
+        for eid in deletion["elements"]:
+            if eid not in kinds:
+                raise ValueError(f"a deletion names element {eid!r}, which the model does not hold")
+            if eid in gone:
+                raise ValueError(f"element {eid} is deleted twice")
+            gone.add(eid)
     history = model["history"]
     if set(history) - OPENCOURANT_HISTORY_KEYS:
         extra = sorted(set(history) - OPENCOURANT_HISTORY_KEYS)
@@ -7354,8 +7375,15 @@ def opencourant_deck(model):
             e += ["/PARITH/ON"]
         e += ["/TFILE/4", format(positive(times["history_every"]), ".17g"),
               "/ANIM/DT", "0 " + format(positive(times["fields_every"]), ".17g"), "/ANIM/VECT/DISP",
-              "/DT", format(positive(times.get("step_scale", 0.9)), ".17g") + " 0",
-              f"/PRINT/-{int(times.get('print_every', 1000))}/55", ""]
+              "/DT", format(positive(times.get("step_scale", 0.9)), ".17g") + " 0"]
+        for deletion in deletions if n > 1 else ():
+            if deletion["at"] == stops[n - 2]:
+                for word in ("BRICK", "SHELL"):
+                    ids = [eid for eid in deletion["elements"] if kinds[eid] == word]
+                    if ids:
+                        e += [f"/DEL/{word}"] + ["".join(_oc_id(i) for i in ids[k:k + 10])
+                                                 for k in range(0, len(ids), 10)]
+        e += [f"/PRINT/-{int(times.get('print_every', 1000))}/55", ""]
         engines.append("\n".join(e))
     return name, "\n".join(s), engines
 
@@ -7430,6 +7458,449 @@ def opencourant_history(csv_path, title, node_ids, expected_rows):
         if not all(math.isfinite(v) for v in values):
             raise ValueError(f"{Path(csv_path).name}: a value of {key} is not finite")
     return out
+
+
+# Stage 10, piece 4 (S10B_PLAN_8, its ERRATUM_1, Gate's R-922 to R-933): the engine's own ANIM files, read here at their
+# single precision, by the layout of the build's converter anim_to_vtk (OpenCourant/Tools at 4e52942e19,
+# output_converters/anim_to_vtk/src/anim_to_vtk.cpp, MIT; "the converter" below, each read by its line there).
+OPENCOURANT_ANIM_MAGIC = 21548          # 0x542c: the converter's FASTMAGI10 (l.56); genani.F l.1127 at cb760c2
+# How far outside a cell's reference square or cube a probe still counts as inside it, and how far from a shell's
+# surface, over the cell's diagonal, a place still counts as on it (R-926: the inverse map's tolerance, stated).
+OPENCOURANT_PROBE_INSIDE = 1e-9
+OPENCOURANT_PROBE_SURFACE = 1e-6
+# Corners in the reference square or cube, in the engine's corner order. The converter hands a brick's eight corners
+# to VTK's hexahedron in that order (l.1055-1063) and a facet's four to VTK's quad (l.1030-1034).
+_OC_QUAD = ((-1, -1), (1, -1), (1, 1), (-1, 1))
+_OC_BRICK = ((-1, -1, -1), (1, -1, -1), (1, 1, -1), (-1, 1, -1), (-1, -1, 1), (1, -1, 1), (1, 1, 1), (-1, 1, 1))
+# A whole face: a quad's edge, a brick's quadrilateral face (R-930).
+_OC_QUAD_FACES = ((0, 1), (1, 2), (2, 3), (3, 0))
+_OC_BRICK_FACES = ((0, 1, 2, 3), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7))
+
+
+def opencourant_anim(path):
+    """
+    One ANIM file of the engine, as far as piece 4 reads it: {"time", "node_ids", "points", "vectors", "facets",
+    "bricks"}, each kind of element {"ids", "parts", "cells", "active"}, cells by position in "points".
+
+    The engine writes one file per output time (genani.F at cb760c2), big-endian (the converter swaps every read,
+    l.121-139).
+    In the converter's order:
+    - magic (l.310); the time, a 4-byte real (l.316; genani.F l.1130); three 81-byte texts (l.317-319); ten flags
+      (l.331) and eight counts: nodes, facets, parts, nodal scalars, facet scalars, vectors, tensors, skews (l.335-342);
+    - 6 two-byte values a skew (l.344-349); 3 reals a node (l.358-359);
+    - a facet's 4 corners, positions into the nodes (l.361-365), then one byte a facet, the deleted flag (l.369-370);
+    - per part the index past its last facet (l.380-383, l.1213-1214) and a 50-byte text whose leading integer the
+      converter prints as the part id (l.386-391, l.1215);
+    - 3 two-byte normals a node (l.395-397); the scalars' 81-byte texts and values (l.404-422); the vectors' texts and
+      3 reals a node (l.427-439); the tensors' texts and 3 reals a facet (l.442-456); the masses if flagA[0] is 1
+      (l.460-466); the node and element ids if flagA[1] (l.470-476); 3 integers a part if flagA[4] (l.480-490);
+    - if flagA[2], the bricks: 4 counts (l.497-500), 8 corners a brick (l.512-513), one byte a brick (l.519-520),
+      parts as above (l.538-546), scalars (l.550-562), tensors of 6 reals (l.566-579), masses (l.582-585), ids
+      (l.588-591), 3 integers a part (l.595-607). Nothing after the bricks is read.
+    The deleted flag is the engine's NINT(MIN(OFF,1)): 1 an active element, 0 a deleted one (anioffc.F l.145, l.149,
+    l.176; bricks anioff6.F l.125, l.168). Where OFF is negative the engine writes a negative byte, and the converter
+    prints it as 0 (l.1239-1251, "== true"); here any byte but 0 and 1 is refused by element, byte and time (R-931). A
+    brick of material law 0 or 13 is always written 1 (anioff6.F l.116-120; R-932). The time is the engine's step at
+    the first cycle at or after each /ANIM/DT multiple, not the multiple (S10B_PLAN_8 (a)).
+    Refused besides: another magic; a file without ids (flagA[1]); 1D elements (flagA[3]) or SPH (flagA[7]), not read
+    here; a count that runs past the file's end; a node or element id given twice; a corner outside the nodes; a brick
+    whose corners repeat (the converter prints such a brick as a tetrahedron, l.1036-1050, a shape not read here).
+    """
+    import struct
+    path = Path(path)
+    data = path.read_bytes()
+    at = [0]
+
+    def take(fmt, count, what):
+        size = struct.calcsize(">" + fmt) * count
+        if count < 0 or at[0] + size > len(data):
+            raise ValueError(f"{path.name}: {what} runs past the file's end ({len(data)} B)")
+        values = struct.unpack(f">{count}{fmt}", data[at[0]:at[0] + size])
+        at[0] += size
+        return values
+
+    def text(width, what):
+        raw = bytes(take("B", width, what))
+        return raw.split(b"\0")[0].decode("ascii", "replace").strip()
+
+    magic, = take("i", 1, "the magic number")
+    if magic != OPENCOURANT_ANIM_MAGIC:
+        raise ValueError(f"{path.name}: magic {magic}, not an ANIM file's {OPENCOURANT_ANIM_MAGIC}")
+    time_, = take("f", 1, "the time")
+    for k in range(3):
+        text(81, "the head's texts")
+    flags = take("i", 10, "the flags")
+    nodes, facets, parts, funcs, efuncs, vects, tens, skews = take("i", 8, "the counts")
+    if not flags[1]:
+        raise ValueError(f"{path.name} holds no node or element ids (its second flag is 0)")
+    if flags[3] or flags[7]:
+        raise ValueError(f"{path.name} holds {'1D elements' if flags[3] else 'SPH particles'}, which are not read here")
+    take("H", 6 * skews, "the skews")
+    flat = take("f", 3 * nodes, "the coordinates")
+    points = [flat[3 * i:3 * i + 3] for i in range(nodes)]
+    facet_cells = take("i", 4 * facets, "the facets' corners")
+    facet_flags = take("b", facets, "the facets' deleted flags")
+    facet_ends = take("i", parts, "the facet parts")
+    facet_texts = [text(50, "the facet parts' texts") for _ in range(parts)]
+    take("H", 3 * nodes, "the normals")
+    for _ in range(funcs + efuncs):
+        text(81, "the scalars' texts")
+    take("f", nodes * funcs + facets * efuncs, "the scalars")
+    names = [text(81, "the vectors' texts") for _ in range(vects)]
+    flat = take("f", 3 * nodes * vects, "the vectors")
+    vectors = {name: [flat[3 * (k * nodes + i):3 * (k * nodes + i) + 3] for i in range(nodes)]
+               for k, name in enumerate(names)}
+    for _ in range(tens):
+        text(81, "the tensors' texts")
+    take("f", 3 * facets * tens, "the tensors")
+    if flags[0] == 1:
+        take("f", facets + nodes, "the masses")
+    node_ids = take("i", nodes, "the node ids")
+    facet_ids = take("i", facets, "the facet ids")
+    if flags[4]:
+        take("i", 3 * parts, "the facet parts' hierarchy")
+    bricks = {"ids": (), "parts": (), "cells": (), "flags": ()}
+    if flags[2]:
+        count, bparts, befuncs, btens = take("i", 4, "the brick counts")
+        cells = take("i", 8 * count, "the bricks' corners")
+        bflags = take("b", count, "the bricks' deleted flags")
+        ends = take("i", bparts, "the brick parts")
+        btexts = [text(50, "the brick parts' texts") for _ in range(bparts)]
+        for _ in range(befuncs):
+            text(81, "the brick scalars' texts")
+        take("f", befuncs * count, "the brick scalars")
+        for _ in range(btens):
+            text(81, "the brick tensors' texts")
+        take("f", 6 * btens * count, "the brick tensors")
+        if flags[0] == 1:
+            take("f", count, "the brick masses")
+        ids = take("i", count, "the brick ids")
+        if flags[4]:
+            take("i", 3 * bparts, "the brick parts' hierarchy")
+        bricks = {"ids": ids, "parts": _oc_parts(path, ends, btexts, count), "cells": cells, "flags": bflags}
+    out = {"time": float(time_), "node_ids": tuple(node_ids), "points": tuple(tuple(p) for p in points),
+           "vectors": vectors}
+    if len(set(node_ids)) != nodes:
+        raise ValueError(f"{path.name}: a node id is given twice")
+    for kind, corners, block in (("facets", 4, {"ids": facet_ids, "parts": _oc_parts(path, facet_ends, facet_texts,
+                                                                                     facets),
+                                                "cells": facet_cells, "flags": facet_flags}),
+                                 ("bricks", 8, bricks)):
+        ids = tuple(block["ids"])
+        if len(set(ids)) != len(ids):
+            raise ValueError(f"{path.name}: an element id among the {kind} is given twice")
+        cells = tuple(tuple(block["cells"][corners * k:corners * k + corners]) for k in range(len(ids)))
+        for eid, cell in zip(ids, cells):
+            if any(not 0 <= i < nodes for i in cell):
+                raise ValueError(f"{path.name}: element {eid} names a corner outside the file's {nodes} nodes")
+            if corners == 8 and len(set(cell)) != 8:
+                raise ValueError(f"{path.name}: brick {eid} repeats a corner, a shape not read here")
+        active = []
+        for eid, byte in zip(ids, block["flags"]):
+            if byte not in (0, 1):
+                raise ValueError(
+                    f"{path.name}: element {eid} at t = {time_!r} has the deleted flag byte {byte}, neither 1 "
+                    f"(active) nor 0 (deleted). The engine writes NINT(MIN(OFF,1)), negative where OFF is; the "
+                    f"converter prints such a byte as 0. Refused, not read as either (R-931)")
+            active.append(byte == 1)
+        out[kind] = {"ids": ids, "parts": tuple(block["parts"]), "cells": cells, "active": tuple(active)}
+    return out
+
+
+def _oc_parts(path, ends, texts, count):
+    """Each element's part id: the converter's rule, a part running to the index its entry holds (l.1211-1216), the
+    id the leading integer of its text (atoi). No parts: 0 for each, as the converter prints for 1D (l.1206-1208)."""
+    if not ends:
+        return (0,) * count
+    out, part = [], 0
+    for k in range(count):
+        while part < len(ends) and k >= ends[part]:
+            part += 1
+        if part >= len(ends):
+            raise ValueError(f"{Path(path).name}: element {k} lies past its parts' last index {ends[-1]}")
+        match = re.match(r"\s*[-+]?\d+", texts[part])
+        out.append(int(match.group()) if match else 0)
+    return tuple(out)
+
+
+def _oc_quad_area(p):
+    """Half the length of the cross product of a quad's diagonals (R-924): its area if its corners lie in one plane;
+    for a warped quad, the area of its projection on the plane both diagonals are parallel to."""
+    d1 = [p[2][k] - p[0][k] for k in range(3)]
+    d2 = [p[3][k] - p[1][k] for k in range(3)]
+    cross = (d1[1] * d2[2] - d1[2] * d2[1], d1[2] * d2[0] - d1[0] * d2[2], d1[0] * d2[1] - d1[1] * d2[0])
+    return 0.5 * math.sqrt(sum(c * c for c in cross))
+
+
+def _oc_brick_jacobian(p, xi):
+    """J of the trilinear brick at reference point xi: J[row][col] = d(x, y, z)[row] / d(xi, eta, zeta)[col]."""
+    j = [[0.0] * 3 for _ in range(3)]
+    for corner, s in zip(p, _OC_BRICK):
+        f = [1 + s[k] * xi[k] for k in range(3)]
+        grads = (s[0] * f[1] * f[2] / 8, s[1] * f[0] * f[2] / 8, s[2] * f[0] * f[1] / 8)
+        for row in range(3):
+            for col in range(3):
+                j[row][col] += corner[row] * grads[col]
+    return j
+
+
+def _oc_det(m):
+    return (m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
+            + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]))
+
+
+def _oc_brick_volume(p, points=2):
+    """
+    A trilinear brick's volume: det J integrated over the reference cube by Gauss points, 2 a direction (R-929).
+
+    Each entry of J's column d/dxi is of degree 0 in xi and at most 1 in eta and zeta, and so round the columns; a term
+    of det J takes one entry from each column, so det J is of degree at most 2 in each coordinate, and 2-point Gauss is
+    exact to degree 3: the volume is exact to rounding. `points` 3 is the test's second count, not a rule.
+    """
+    if points == 2:
+        rule = ((-1 / math.sqrt(3), 1.0), (1 / math.sqrt(3), 1.0))
+    else:
+        rule = ((-math.sqrt(0.6), 5 / 9), (0.0, 8 / 9), (math.sqrt(0.6), 5 / 9))
+    return math.fsum(wa * wb * wc * _oc_det(_oc_brick_jacobian(p, (a, b, c)))
+                     for a, wa in rule for b, wb in rule for c, wc in rule)
+
+
+def _oc_shape(kind, xi):
+    if kind == "quad":
+        return [(1 + s[0] * xi[0]) * (1 + s[1] * xi[1]) / 4 for s in _OC_QUAD]
+    return [(1 + s[0] * xi[0]) * (1 + s[1] * xi[1]) * (1 + s[2] * xi[2]) / 8 for s in _OC_BRICK]
+
+
+def _oc_solve(m, r):
+    """m x = r for a 2 x 2 or 3 x 3 m, by Cramer's rule; None where m is singular."""
+    if len(m) == 2:
+        det = m[0][0] * m[1][1] - m[0][1] * m[1][0]
+        if det == 0:
+            return None
+        return [(r[0] * m[1][1] - m[0][1] * r[1]) / det, (m[0][0] * r[1] - r[0] * m[1][0]) / det]
+    det = _oc_det(m)
+    if det == 0:
+        return None
+    out = []
+    for col in range(3):
+        swapped = [[r[row] if c == col else m[row][c] for c in range(3)] for row in range(3)]
+        out.append(_oc_det(swapped) / det)
+    return out
+
+
+def _oc_locate(kind, corners, place):
+    """The reference point of `place` in one cell, or None: Newton's method on the map (a brick) or on the squared
+    distance to the surface (a quad, Gauss-Newton), from the centre, to a step under 1e-12; inside if every reference
+    coordinate is within 1 + OPENCOURANT_PROBE_INSIDE and, for a brick, the map lands within that share of the cell's
+    diagonal of the place, for a quad within OPENCOURANT_PROBE_SURFACE of it."""
+    lo = [min(c[k] for c in corners) for k in range(3)]
+    hi = [max(c[k] for c in corners) for k in range(3)]
+    size = math.sqrt(sum((hi[k] - lo[k]) ** 2 for k in range(3)))
+    slack = OPENCOURANT_PROBE_SURFACE * size if kind == "quad" else OPENCOURANT_PROBE_INSIDE * size
+    if any(place[k] < lo[k] - slack or place[k] > hi[k] + slack for k in range(3)):
+        return None
+    xi = [0.0, 0.0] if kind == "quad" else [0.0, 0.0, 0.0]
+    for _ in range(50):
+        shape = _oc_shape(kind, xi)
+        at = [sum(n * c[k] for n, c in zip(shape, corners)) for k in range(3)]
+        r = [place[k] - at[k] for k in range(3)]
+        if kind == "quad":
+            ds = [[s[0] * (1 + s[1] * xi[1]) / 4 for s in _OC_QUAD], [s[1] * (1 + s[0] * xi[0]) / 4 for s in _OC_QUAD]]
+            cols = [[sum(d * c[k] for d, c in zip(ds[j], corners)) for k in range(3)] for j in range(2)]
+            m = [[sum(cols[a][k] * cols[b][k] for k in range(3)) for b in range(2)] for a in range(2)]
+            step = _oc_solve(m, [sum(cols[a][k] * r[k] for k in range(3)) for a in range(2)])
+        else:
+            step = _oc_solve(_oc_brick_jacobian(corners, xi), r)
+        if step is None:
+            return None
+        xi = [x + d for x, d in zip(xi, step)]
+        if max(abs(d) for d in step) < 1e-12:
+            break
+    else:
+        return None
+    shape = _oc_shape(kind, xi)
+    miss = math.sqrt(sum((place[k] - sum(n * c[k] for n, c in zip(shape, corners))) ** 2 for k in range(3)))
+    if miss > slack or any(abs(x) > 1 + OPENCOURANT_PROBE_INSIDE for x in xi):
+        return None
+    return xi
+
+
+class OpenCourantUnavailable:
+    """A probe's answer where the material is gone: the place lies in a deleted element, in no active one, at that
+    time (S10B_PLAN_8, R-926). Not a number, and not to be read as one."""
+
+    __slots__ = ("element", "time", "place")
+
+    def __init__(self, element, time, place):
+        self.element, self.time, self.place = element, time, tuple(place)
+
+    def __repr__(self):
+        return (f"unavailable: ({', '.join(format(c, '.6g') for c in self.place)}) m lies in element {self.element}, "
+                f"deleted at t = {self.time!r} s")
+
+    __str__ = __repr__
+
+
+def _oc_components(cells, keys):
+    """Components of `cells` ({element id: node ids}) joined where two share a key their `keys` give (union-find),
+    each {smallest element id: sorted element ids}."""
+    parent = {e: e for e in cells}
+
+    def root(e):
+        while parent[e] != e:
+            parent[e] = parent[parent[e]]
+            e = parent[e]
+        return e
+
+    seen = {}
+    for eid in sorted(cells):
+        for key in keys(cells[eid]):
+            other = seen.setdefault(key, eid)
+            a, b = root(eid), root(other)
+            if a != b:
+                parent[max(a, b)] = min(a, b)
+    out = {}
+    for eid in sorted(cells):
+        out.setdefault(root(eid), []).append(eid)
+    return {min(members): members for members in out.values()}
+
+
+class OpenCourantConfiguration:
+    """
+    The body at one output time of the engine (S10B_PLAN_8 (b), R-922 to R-926):
+
+    time        the file's own, single precision
+    kind        "quad" (facets) or "hexahedron" (bricks); one kind a configuration, as a Mesh holds one cell type
+    mesh        a g4meshfield.Mesh of the active cells and the points they use, measures stated by the rules of
+                _oc_quad_area and _oc_brick_volume (R-924); None where no cell is active
+    point_ids   the node id at each of the mesh's points; cell_ids, cell_parts the element and part id of each cell
+    corners     every element's corners by node id, active or deleted
+    places      every node's coordinates; displacement every node's, where the file holds the vector
+    deleted     the deleted elements' ids
+    unused      the node ids no active cell uses (R-922): not in the mesh, which refuses a point no cell uses
+                (g4meshfield.py l.482-497), and kept here with their places
+    fragments   the components of the active elements, two joined when they share a node (R-925), each named by its
+                smallest element id: {name: element ids}
+    pinches     where a fragment holds two or more components joined by whole faces (a quad's edge, a brick's face;
+                R-930): [{"fragment", "faces": the face-joined components' names, "nodes": the node ids shared across
+                them}]. A pinch does not split a fragment.
+    """
+
+    def __init__(self, anim, geometry, frame="body"):
+        from g4meshfield import Mesh
+        facets, bricks = anim["facets"], anim["bricks"]
+        if facets["ids"] and bricks["ids"]:
+            raise ValueError("the file holds both facets and bricks; a configuration holds one kind, as a mesh holds "
+                             "one cell type")
+        block = facets if facets["ids"] else bricks
+        if not block["ids"]:
+            raise ValueError("the file holds no element")
+        self.time = anim["time"]
+        self.kind = "quad" if block is facets else "hexahedron"
+        self.geometry, self.frame = geometry, frame
+        ids = anim["node_ids"]
+        self.places = dict(zip(ids, anim["points"]))
+        shift = anim["vectors"].get("Displacement")
+        self.displacement = dict(zip(ids, shift)) if shift is not None else {}
+        self.corners = {eid: tuple(ids[i] for i in cell) for eid, cell in zip(block["ids"], block["cells"])}
+        parts = dict(zip(block["ids"], block["parts"]))
+        active = [eid for eid, on in zip(block["ids"], block["active"]) if on]
+        self.deleted = tuple(eid for eid, on in zip(block["ids"], block["active"]) if not on)
+        held = {nid for eid in active for nid in self.corners[eid]}
+        used = [nid for nid in ids if nid in held]
+        self.unused = tuple(nid for nid in ids if nid not in held)
+        self.point_ids = tuple(used)
+        self.cell_ids = tuple(active)
+        self.cell_parts = tuple(parts[eid] for eid in active)
+        measure = _oc_quad_area if self.kind == "quad" else _oc_brick_volume
+        measures = []
+        for eid in active:
+            m = measure([self.places[n] for n in self.corners[eid]])
+            if not m > 0:
+                raise ValueError(f"element {eid} at t = {self.time!r} encloses {m!r}: its corners are flat or turned "
+                                 f"inside out")
+            measures.append(m)
+        self.mesh = None
+        if active:
+            position = {nid: k for k, nid in enumerate(used)}
+            self.mesh = Mesh(geometry, frame, [self.places[n] for n in used], self.kind,
+                             [[position[n] for n in self.corners[eid]] for eid in active], measures,
+                             "face" if self.kind == "quad" else "body", name=f"{geometry} at t = {self.time!r} s")
+            problems = self.mesh.problems(f"{geometry} at t = {self.time!r} s")
+            if problems:
+                raise ValueError("; ".join(problems))
+        live = {eid: self.corners[eid] for eid in active}
+        self.fragments = _oc_components(live, lambda nodes: nodes)
+        faces = _OC_QUAD_FACES if self.kind == "quad" else _OC_BRICK_FACES
+        joined = _oc_components(live, lambda nodes: [frozenset(nodes[i] for i in f) for f in faces])
+        self.pinches = []
+        for name, members in self.fragments.items():
+            inside = sorted(f for f, m in joined.items() if m[0] in set(members))
+            if len(inside) > 1:
+                owner = {}
+                for f in inside:
+                    for eid in joined[f]:
+                        for nid in live[eid]:
+                            owner.setdefault(nid, set()).add(f)
+                self.pinches.append({"fragment": name, "faces": inside,
+                                     "nodes": sorted(n for n, fs in owner.items() if len(fs) > 1)})
+
+    def probe(self, place, values):
+        """
+        The value at `place` (metres, this configuration's frame) of a field given at the nodes, `values`
+        {node id: number}, by the cell's own shape functions (bilinear on a quad, trilinear on a brick) at the
+        reference point the inverse map finds (_oc_locate, its tolerances stated there; R-926). An active cell holding
+        the place answers first. A place in a deleted element and in no active one answers OpenCourantUnavailable,
+        naming the element and the time. A place in no element is refused, as a probe outside a body is
+        (g4reduce._probe).
+        """
+        place = tuple(float(c) for c in place)
+        for eid in self.cell_ids:
+            xi = _oc_locate(self.kind, [self.places[n] for n in self.corners[eid]], place)
+            if xi is not None:
+                missing = [n for n in self.corners[eid] if n not in values]
+                if missing:
+                    raise ValueError(f"the field has no value at node {missing[0]}, a corner of element {eid}")
+                return math.fsum(s * float(values[n]) for s, n in zip(_oc_shape(self.kind, xi), self.corners[eid]))
+        for eid in self.deleted:
+            if _oc_locate(self.kind, [self.places[n] for n in self.corners[eid]], place) is not None:
+                return OpenCourantUnavailable(eid, self.time, place)
+        raise ValueError(f"({', '.join(format(c, '.6g') for c in place)}) m is in no element of {self.geometry} at "
+                         f"t = {self.time!r} s, so it is not in the body. A probe reads the field where it was "
+                         f"computed. Coordinates are in the {self.frame!r} frame, in metres.")
+
+
+def opencourant_series(paths, geometry, frame="body"):
+    """
+    The configurations of one run in time (S10B_PLAN_8, R-922 to R-926): {"configurations", "changes", "origins"}.
+
+    `paths` are the run's ANIM files (A001, A002, ... in the order given). Refused: a time that does not increase, a
+    node id set or an element's corners (by node id) that differ from the first file's - the ids are the engine's
+    own, and stable is checked, not assumed. "changes" per later time: the elements gone from active to deleted, and
+    from deleted to active, by id. "origins" per time: each fragment's name to the names of the first time's fragments
+    holding its elements, which is how a fragment at a later time is tied to the body it came from.
+    """
+    configurations = [OpenCourantConfiguration(opencourant_anim(p), geometry, frame) for p in paths]
+    if not configurations:
+        raise ValueError("no ANIM file was given")
+    first = configurations[0]
+    changes, origins = [], []
+    for k, c in enumerate(configurations):
+        if k and not c.time > configurations[k - 1].time:
+            raise ValueError(f"the time does not increase: t = {c.time!r} s after t = {configurations[k - 1].time!r} s")
+        if set(c.places) != set(first.places):
+            raise ValueError(f"the node ids at t = {c.time!r} s are not the first time's")
+        if c.corners != first.corners:
+            moved = next(e for e in sorted(set(c.corners) | set(first.corners))
+                         if c.corners.get(e) != first.corners.get(e))
+            raise ValueError(f"element {moved} at t = {c.time!r} s does not name the first time's corners")
+        if k:
+            before, now = set(configurations[k - 1].deleted), set(c.deleted)
+            changes.append({"time": c.time, "deleted": sorted(now - before), "restored": sorted(before - now)})
+        home = {e: name for name, members in first.fragments.items() for e in members}
+        origins.append({name: sorted({home[e] for e in members if e in home})
+                        for name, members in c.fragments.items()})
+    return {"configurations": configurations, "changes": changes, "origins": origins}
 
 
 @solver(OpenCourantAdapter)

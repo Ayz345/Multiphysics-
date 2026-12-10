@@ -331,6 +331,9 @@ CHECKS = [
     ("profile_door", "a body drawn as a profile, pulled or turned", None),
     ("read_krusty_sc2", "the SC-2 reader, on synthetic runs and on the smoke where its record is here", None),
     ("sibling_contact", "sibling bodies whose faces touch share an area", None),
+    # Stage 10, piece 4 (S10B_PLAN_8, Gate's R-922 to R-933): the engine's ANIM files read with their ids.
+    ("opencourant_topology", "the engine's output read as configurations: ids, active cells, fragments, unavailable",
+     "THE BODY'S TOPOLOGY IS CARRIED: IDS, ACTIVE CELLS, FRAGMENTS, AND A PROBE THAT SAYS UNAVAILABLE"),
 ]
 
 

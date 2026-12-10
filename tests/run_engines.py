@@ -246,6 +246,10 @@ CHECKS = [
     # stopped and restarted against the run whole (S10B_PLAN_7, Gate's R-851 to R-858); skipped where
     # OPENCOURANT_PATH names no build (the check's red 2).
     ("opencourant_contact", "OpenCourant", "app", [], [], 2),
+    # Stage 10, piece 4: the engine's output read as configurations, two bricks deleted by /DEL/BRICK at the stop,
+    # the converter as a second reading (S10B_PLAN_8, Gate's R-922 to R-933); skipped where OPENCOURANT_PATH names
+    # no build (the check's red 2).
+    ("opencourant_topology", "OpenCourant", "app", [], [], 2),
     # Stage 7b, M1a, last: the requests the checks above wrote, replayed
     # through each real solve with every body read recorded - a read no
     # adapter declares fails (Gate's ruling on the engine rows).
