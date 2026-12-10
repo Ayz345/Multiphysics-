@@ -7,12 +7,14 @@ Reds in order: 1 the writer writes no plastic law; 2 LAW131's card in a 2612 dec
 matl131_elasto_plastic.cfg l.104-114, matl131_elasto_plastic_support.cfg l.610-615, l.672-675, l.759-766, l.822-827,
 l.830-835, l.852-857); 3 LAW128's card whole in a 2026 deck (radioss2026/MAT/Law128_hill_visc_plast.cfg l.222-244);
 4 /FAIL/COCKCROFT (radioss2025/FAIL/fail_cockcroft.cfg l.53-55); 5 the switches; 6 a deck without LAW131 is the
-bytes c952fcc's writer gave (R-963); 7 the brick test's /IMPVEL (radioss120/LOADS/impvel.cfg l.222-242) and
-/TH/BRIC (radioss2025/OUTPUTBLOCK/th_bric.cfg l.270-278); then the planted refusals.
+bytes c952fcc's writer gave (R-963); 7 the brick test's constant-rate velocity table (R-966), its /IMPVEL
+(radioss120/LOADS/impvel.cfg l.222-242) and /TH/BRIC (radioss2025/OUTPUTBLOCK/th_bric.cfg l.270-278); then the
+planted refusals.
 
     python tests/test_opencourant_failure.py
 """
 import hashlib
+import math
 import sys
 import unittest
 from pathlib import Path
@@ -48,6 +50,8 @@ def elastic_brick():
     """The brick as pieces 2 to 4 could write it: elastic, no failure, no velocity, a node history."""
     model = brick_model()
     del model["velocities"]
+    # the times the pin below was made with by c952fcc's writer (dafe89d's brick; R-966 moved the brick's END)
+    model["times"] = {"end": 0.009, "history_every": 1e-5, "fields_every": 0.009 / 10}
     model["material"] = {"law": "elastic", "density": RHO, "E": E, "nu": NU}
     model["history"] = {"sets": ["top"], "vars": ["DZ"]}
     model["switches"] = dict(model["switches"], failure=False, plasticity=False)
@@ -126,8 +130,15 @@ class Failure(unittest.TestCase):
 
     def test_7_the_brick_tests_velocity_and_history_cards(self):
         lines = deck()[1].split("\n")
-        self.assertEqual(card(lines, "/FUNCT/401", 5), [
-            "/FUNCT/401", "velocity table 1", f20(0.0) + f20(0.0), f20(1e-4) + f20(0.05), f20(0.009) + f20(0.05)])
+        # R-966: v(t) = RATE H exp(RATE t), 681 samples every 1e-5 s from 0 to END 6.8e-3 s
+        table = card(lines, "/FUNCT/401", 2 + 681)
+        self.assertEqual(table[:2], ["/FUNCT/401", "velocity table 1"])
+        self.assertTrue(all(len(line) == 40 for line in table[2:]))
+        for k, line in enumerate(table[2:]):
+            t, v = float(line[:20]), float(line[20:40])
+            self.assertLess(abs(t - k * 1e-5), 1e-15)
+            self.assertLess(abs(v - 0.05 * math.exp(100 * k * 1e-5)) / v, 1e-14)
+        self.assertEqual(lines[lines.index("/FUNCT/401") + 2 + 681], "/IMPVEL/1")
         self.assertEqual(card(lines, "/IMPVEL/1", 4), [
             "/IMPVEL/1", "velocity top",
             "       401" + "         Z" + " " * 10 + "         0" + "       101",   # top is node set 101 (sorted)

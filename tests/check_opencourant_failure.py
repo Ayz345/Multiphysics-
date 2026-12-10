@@ -6,8 +6,11 @@
 The case (S10B_PLAN_9 (d) red 4, its ERRATUM_1, Gate's R-952 to R-964): one 0.5 mm brick of candidate 1's
 AA6016-T4 (Granum et al., EPJ Web of Conferences 183, 01032 (2018), Tables 3 and 4: C1_PDF_P3_5.txt l.311-316) as
 /MAT/LAW131 with /FAIL/COCKCROFT, its three faces at x = 0, y = 0 and z = 0 held in their normal, its top face pulled
-in z at RATE per second of the first length (the velocity ramped over RAMP s). The brick's own history (/TH/BRIC: the
-stress, PLAS, TEMP, PLSR, OFF, DAMA) is read against c1's model whole:
+in z at a true constant strain rate RATE (R-966): the engine integrates a logarithmic strain (Ismstr 0 reads as 4 for
+Isolid 24, hm_read_prop14.F l.283-284 at cb760c2), so the top face moves at v(t) = RATE H exp(RATE t), from t = 0, as
+the /IMPVEL function, sampled every TABLE_STEP (linear between samples: the rate's relative error at most
+(RATE TABLE_STEP)^2 / 8, 1.25e-7). The brick's own history (/TH/BRIC: the stress, PLAS, TEMP, PLSR, OFF, DAMA) is read
+against c1's model whole:
 - the starter's listing shows LAW131 and /FAIL/COCKCROFT read with each parameter as written, and no WARNING ID or
   ERROR ID line (R-964): if not, STOP: LAW128 with R-954's stated gap is Gate's next word, not a further version;
 - the stress: sigma_eq = [sigma0 + Q1 (1 - exp(-C1 p)) + Q2 (1 - exp(-C2 p))] (1 + pdot/pdot0)^c (1 - T*^m), Eq. (2),
@@ -25,8 +28,10 @@ the ANIM flag turns 0 up to 4 cycles after W reaches C0, 4 x 2.29e-7 s = 0.92 mi
 
 Reds, in order: 1 the writer writes no LAW131; 2 no build (run_engines' not-here words, so the tier skips it); 3 the
 writer's self-test, or the build not the pinned release's; 41 the starter's listing does not echo each parameter as
-written, or it holds a WARNING ID or ERROR ID line (R-964: a STOP), read first, whether or not the run went on; 4
-the run failed or a listing holds a WARNING ID or ERROR ID; 5 the history's columns;
+written, or it holds a WARNING ID or ERROR ID line (R-964: a STOP), read first, whether or not the run went on; on it
+each word's hit count and the listing's material block are printed first (R-968), so a refused card is told from a
+wording or a duplicate miss; 4 the run failed or a listing holds a WARNING ID or ERROR ID (the engine listing's tail
+is printed, R-967: what it prints once no element is active); 5 the history's columns;
 6 the stress against Eq. (2); 7 the temperature against Eq. (3); 8 the deletion against C0. Red 2 alone may carry a
 not-here word; every other message passes through say; any other exception prints "FAIL 0:" and its type name.
 """
@@ -51,10 +56,17 @@ from check_opencourant_contact import say  # noqa: E402
 SIGMA0, Q1, C1, Q2, C2, PDOT0, WC = 115.0e6, 97.5e6, 24.9, 240.9e6, 2.0, 5e-4, 199.0e6
 E, NU, RHO, CP, CHI, TR, TM, C, M = 70000e6, 0.3, 2700.0, 910.0, 0.9, 293.0, 923.0, 0.001, 1.0
 H = 0.5e-3                  # the brick's edge, c1's element size (C1_PDF_P3_5.txt l.444-448)
-RATE = 100.0                # 1/s of the first length: 0.05 m/s at the top face
-RAMP = 1e-4                 # s, the velocity's ramp from 0
-END = 0.009                 # s: Eq. (2) with Eq. (3) at 100/s fails near p = 0.665, about 0.0067 s
+RATE = 100.0                # 1/s, the true (logarithmic) strain rate, constant from t = 0 (R-966)
+# Eq. (2) with Eq. (3), integrated at a constant 100/s plastic rate to W = C0 (the Reviewer's integration in
+# LINE_S10B_P5_CODE, and mine, dp 1e-6, trapezoid): p 0.6648, a rise of 72.9 K, sigma 348.8 MPa; with the elastic
+# strain sigma/E 0.0050, a total logarithmic strain 0.6698, at t = 0.6698 / RATE = 6.698e-3 s. Yield near 1.66e-5 s.
+FAILURE_T = 6.698e-3        # s, that estimate
 HISTORY_EVERY = 1e-5        # s
+# END is 10 output rows past the estimate (R-967, stated): a stress 1 percent under Eq. (2), red 6's band, moves W's
+# crossing by about 0.01 W / sigma = 0.0057 in p, 5.7e-5 s, under 6 rows; the run then goes on with no active
+# element for at most about 10 rows.
+END = 6.8e-3                # s
+TABLE_STEP = 1e-5           # s, the velocity table's sampling
 RUN_SECONDS = 1800
 STRESS_BAND = 0.01          # of Eq. (2)'s value, proposed
 TEMP_BAND = 0.01            # of the temperature rise, proposed
@@ -88,6 +100,14 @@ def material():
             "failure": {"kind": "cockcroft", "C0": WC, "ALPHA": 1.0, "FAILIP": 1}}
 
 
+def velocity_table():
+    """v(t) = RATE H exp(RATE t), the top face's velocity for a constant logarithmic strain rate, every TABLE_STEP from
+    0 to END (R-966)."""
+    count = round(END / TABLE_STEP)
+    times = [round(k * TABLE_STEP, 12) for k in range(count + 1)]
+    return [[t, RATE * H * math.exp(RATE * t)] for t in times]
+
+
 def brick_model():
     """One brick, nodes 1 to 8 at the corners of [0, H]^3, held on three faces, its top face pulled in z."""
     corners = [(x, y, z) for z in (0.0, H) for y in (0.0, H) for x in (0.0, H)]
@@ -99,7 +119,7 @@ def brick_model():
                        "elements": [[BRICK, 1, 2, 4, 3, 5, 6, 8, 7]]}],
             "material": material(), "node_sets": on,
             "supports": [{"set": "x0", "fix": "x"}, {"set": "y0", "fix": "y"}, {"set": "z0", "fix": "z"}],
-            "velocities": [{"set": "top", "dir": "z", "table": [[0.0, 0.0], [RAMP, RATE * H], [END, RATE * H]]}],
+            "velocities": [{"set": "top", "dir": "z", "table": velocity_table()}],
             "times": {"end": END, "history_every": HISTORY_EVERY, "fields_every": END / 10},
             "history": {"bricks": [BRICK], "brick_vars": VARS},
             "switches": {"contact": False, "erosion": False, "failure": True, "plasticity": True, "restart": False}}
@@ -131,6 +151,41 @@ ECHO = [("INITIAL DENSITY", RHO, 1e-12),                                       #
         ("NUMBER OF FAILED INTG. POINTS PRIOR TO ELEM DELETION", 1, 0.0)]
 ECHO_WORDS = ["MATERIAL MODEL: ELASTO-PLASTIC", "VON MISES YIELD CRITERION", "JOHNSON-COOK THERMAL SOFTENING",
               "COCKROFT-LATHAM FAILURE CRITERIA", "PLASTIC STRAIN INCTEMENT USED"]
+
+
+def echo_report(lines):
+    """R-968: each ECHO word's hit count and the listing's lines from MATERIAL MODEL: ELASTO-PLASTIC to the Cockcroft
+    block's end, printed before red 41, so a refused card is told from a wording or a duplicate miss."""
+    say(f"  the starter's listing: {len(lines)} lines")
+    for words in ECHO_WORDS:
+        say(f"  {sum(words in line for line in lines)} line(s) hold {words!r}")
+    for words, _value, _bound in ECHO:
+        starts = [line for line in lines if line.strip().startswith(words)]
+        say(f"  {len(starts)} line(s) start with {words!r}, {sum('=' in line for line in starts)} with '='")
+    start = next((k for k, line in enumerate(lines) if "MATERIAL MODEL: ELASTO-PLASTIC" in line), None)
+    if start is None:
+        say("  no line holds 'MATERIAL MODEL: ELASTO-PLASTIC'; the listing's last 40 lines:")
+        for line in lines[-40:]:
+            say("    " + line.rstrip())
+        return
+    ends = [k for k, line in enumerate(lines) if k > start and ("NUMBER OF FAILED INTG. POINTS" in line
+                                                                 or "PLASTIC STRAIN INCTEMENT USED" in line)]
+    end = min(max(ends) + 3 if ends else start + 150, start + 300, len(lines))
+    say(f"  the listing's l.{start + 1} to l.{end}:")
+    for line in lines[start:end]:
+        say("    " + line.rstrip())
+
+
+def engine_tail(folder, count=25):
+    """R-967: each engine listing's last lines, so the record shows what the engine prints once no element is
+    active; red 40 is judged on the WARNING ID and ERROR ID lines printed with their text."""
+    for listing in sorted(Path(folder).glob("*_[0-9][0-9][0-9][0-9].out")):
+        if listing.name.endswith("_0000.out"):
+            continue
+        lines = listing.read_text(encoding="utf-8", errors="replace").splitlines()
+        say(f"  {listing.name}, its last {min(count, len(lines))} of {len(lines)} lines:")
+        for line in lines[-count:]:
+            say("    " + line.rstrip())
 
 
 def read_echo(lines):
@@ -171,8 +226,18 @@ def self_test():
     if flow_stress(0.0, 0.0, TR) != SIGMA0:
         raise Red(RED[3].format(what="Eq. (2) at p = 0, no rate, T = Tr is not sigma0"))
     checks += 1
+    table = velocity_table()
+    lift, worst = 0.0, 0.0                  # the top face's lift, the trapezoid of the table's velocities
+    for (t0, v0), (t1, v1) in zip(table, table[1:]):
+        lift += 0.5 * (v0 + v1) * (t1 - t0)
+        worst = max(worst, abs(math.log(1 + lift / H) - RATE * t1))
+    if table[0] != [0.0, RATE * H] or table[-1][0] != END or len(table) != round(END / TABLE_STEP) + 1 \
+            or worst > 1e-6 or FAILURE_T + 5 * HISTORY_EVERY > END:
+        raise Red(RED[3].format(what="the velocity table is not RATE H exp(RATE t) from 0 to END, or END is not past "
+                                     "the failure's estimate"))
+    checks += 1
     say(f"PASS: self-test, {checks} checks: the brick's 2612 deck with LAW131 and /FAIL/COCKCROFT, its /IMPVEL and "
-        f"/TH/BRIC lines, the listing reader on planted lines, Eq. (2) at rest")
+        f"/TH/BRIC lines, the listing reader on planted lines, Eq. (2) at rest, the constant-rate velocity table")
     return 0
 
 
@@ -208,21 +273,23 @@ def run(build):
     # refused the card is this STOP, not a bare failed run
     listing = Path(folder) / f"{case['name']}_0000.out"
     lines = listing.read_text(encoding="utf-8", errors="replace").splitlines() if listing.is_file() else []
-    for words in ECHO_WORDS:
-        if not any(words in line for line in lines):
-            raise Red(RED[41].format(what=repr(words), folder=folder))
+    misses = [repr(words) for words in ECHO_WORDS if not any(words in line for line in lines)]
     got = read_echo(lines)
-    for words, value, bound in ECHO:
-        if got[words] is None or abs(got[words] - value) > bound * abs(value):
-            raise Red(RED[41].format(what=f"{words} = {value!r} (it prints {got[words]!r})", folder=folder))
+    misses += [f"{words} = {value!r} (it prints {got[words]!r})" for words, value, bound in ECHO
+               if got[words] is None or abs(got[words] - value) > bound * abs(value)]
     warned = [f"{listing.name} l.{k + 1}: {line.rstrip()}" for k, line in enumerate(lines)
               if "WARNING ID" in line or "ERROR ID" in line]
-    for line in warned:
-        say("    " + line)
     if warned:
-        raise Red(RED[41].format(what=f"a read with no warning or error ({len(warned)} WARNING ID or ERROR ID "
-                                      f"line(s), each above)", folder=folder))
+        misses.append(f"a read with no warning or error ({len(warned)} WARNING ID or ERROR ID line(s), each above)")
+    if misses:
+        echo_report(lines)
+        for line in warned:
+            say("    " + line)
+        for miss in misses[1:]:
+            say(f"  also not shown: {miss}")
+        raise Red(RED[41].format(what=misses[0], folder=folder))
     if isinstance(result, Exception):
+        engine_tail(folder)
         raise Red(RED[4].format(kind=type(result).__name__, folder=folder))
     warned = []
     for listing in sorted(Path(folder).glob("*_[0-9][0-9][0-9][0-9].out")):
@@ -230,6 +297,7 @@ def run(build):
         warned += [f"{listing.name} l.{k + 1}: {line.rstrip()}" for k, line in enumerate(lines)
                    if "WARNING ID" in line or "ERROR ID" in line]
     if warned:
+        engine_tail(folder)
         for line in warned:
             say("    " + line)
         raise Red(RED[40].format(count=len(warned), folder=folder))
@@ -240,8 +308,8 @@ def run(build):
     rows = len(t)
     failed = next((k for k in range(rows) if off[k] < 1.0), None)
     if failed is None or failed < 2:
-        raise Red(RED[5].format(what=f"OFF never leaves 1 in {rows} rows to t = {t[-1]!r} s, or at once",
-                                folder=folder))
+        raise Red(RED[5].format(what=f"OFF never leaves 1 in {rows} rows to t = {t[-1]!r} s, or at once (the "
+                                     f"estimate {FAILURE_T!r} s)", folder=folder))
 
     def eq(k):
         sx, sy, sz, sxy, syz, sxz = (s[k] for s in stress)
@@ -287,8 +355,10 @@ def run(build):
         raise Red(RED[8].format(what=f"OFF leaves 1 at t = {t[failed]!r} s with W {w_rows[failed - 1]:.6g} Pa at the "
                                      f"row before and {w_rows[failed]:.6g} Pa at it (one row's increment {step:.4g} "
                                      f"Pa), C0 {WC:.6g} Pa", folder=folder))
-    say(f"  run: {seconds:.1f} s; {rows} rows; yield to failure {len(yielded)} rows; failure row t = {t[failed]!r} s, "
-        f"p = {plas[failed]:.5f}, T = {temp[failed]:.3f} K, OFF {off[failed]!r}, DAMA {dama[failed]!r}; W at the rows "
+    engine_tail(folder)
+    say(f"  run: {seconds:.1f} s; {rows} rows; yield to failure {len(yielded)} rows; failure row t = {t[failed]!r} s "
+        f"(the estimate {FAILURE_T!r} s), p = {plas[failed]:.5f}, T = {temp[failed]:.3f} K, OFF {off[failed]!r}, "
+        f"DAMA {dama[failed]!r}; W at the rows "
         f"{w_rows[failed - 1]:.6g} and {w_rows[failed]:.6g} Pa against C0 {WC:.6g}; stress worst {stress_off:.4%} at "
         f"t = {t[worst]!r} s; temperature worst {temp_off:.4%}; folder {folder}")
     say(f"PASS: OpenCourant {smoke.RELEASE} ({smoke.COMMIT[:7]}); one 0.5 mm brick of c1's AA6016-T4 as LAW131 in a "
