@@ -7176,6 +7176,10 @@ def opencourant_deck(model):
             eid, *ids = entry
             if len(ids) != corners:
                 raise ValueError(f"element {eid} of part {pid} has {len(ids)} nodes; a {kind} part writes {word}")
+            if len(set(ids)) != corners:
+                # R-935: a repeated corner would make a triangle or a tetrahedron under the quad's or brick's card
+                raise ValueError(f"element {eid} of part {pid} repeats a corner (nodes {', '.join(map(str, ids))}); "
+                                 f"a {kind} part writes {word} with distinct corners")
             _oc_id(eid)
             if eid in seen:
                 raise ValueError(f"element {eid} is given twice")
@@ -7503,8 +7507,9 @@ def opencourant_anim(path):
     brick of material law 0 or 13 is always written 1 (anioff6.F l.116-120; R-932). The time is the engine's step at
     the first cycle at or after each /ANIM/DT multiple, not the multiple (S10B_PLAN_8 (a)).
     Refused besides: another magic; a file without ids (flagA[1]); 1D elements (flagA[3]) or SPH (flagA[7]), not read
-    here; a count that runs past the file's end; a node or element id given twice; a corner outside the nodes; a brick
-    whose corners repeat (the converter prints such a brick as a tetrahedron, l.1036-1050, a shape not read here).
+    here; a count that runs past the file's end; a node or element id given twice; a corner outside the nodes; a facet
+    or a brick whose corners repeat, named by element and corner node ids (the converter prints such a facet as a
+    triangle, VTK type 5, l.1084-1086, and such a brick as a tetrahedron, l.1036-1050: shapes not read here; R-935).
     """
     import struct
     path = Path(path)
@@ -7593,8 +7598,9 @@ def opencourant_anim(path):
         for eid, cell in zip(ids, cells):
             if any(not 0 <= i < nodes for i in cell):
                 raise ValueError(f"{path.name}: element {eid} names a corner outside the file's {nodes} nodes")
-            if corners == 8 and len(set(cell)) != 8:
-                raise ValueError(f"{path.name}: brick {eid} repeats a corner, a shape not read here")
+            if len(set(cell)) != corners:
+                raise ValueError(f"{path.name}: {kind[:-1]} {eid} repeats a corner (nodes "
+                                 f"{', '.join(str(node_ids[i]) for i in cell)}), a shape not read here")
         active = []
         for eid, byte in zip(ids, block["flags"]):
             if byte not in (0, 1):

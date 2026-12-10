@@ -281,6 +281,10 @@ class Topology(unittest.TestCase):
                            ("deleted twice", [{"at": stop, "elements": [10001, 10001]}])):
             with self.assertRaisesRegex(ValueError, words):
                 g4native.opencourant_deck(dict(plain, deletions=bad))
+        twisted = [dict(p, elements=[list(p["elements"][0][:2]) + [p["elements"][0][1]] + list(p["elements"][0][3:])]
+                        + p["elements"][1:]) for p in plain["parts"]]
+        with self.assertRaisesRegex(ValueError, r"element 10001 of part 1 repeats a corner"):
+            g4native.opencourant_deck(dict(plain, parts=twisted))          # R-935: the writer refuses it too
         with self.assertRaisesRegex(ValueError, "this bridge writes no card"):
             g4native.opencourant_deck(dict(plain, switches=dict(plain["switches"], erosion=True)))
 
@@ -301,6 +305,14 @@ class Topology(unittest.TestCase):
         short = write_anim(self.path("N4"), 0.0, ids, points, facets=[(1, cells[0], 1), (2, cells[1], 1)], cut=300)
         with self.assertRaisesRegex(ValueError, "runs past the file's end"):
             g4native.opencourant_anim(short)
+        # R-935: a facet whose corners repeat (a 3-node shell) is refused, as a brick's are, by element and corners
+        tri = write_anim(self.path("N5"), 0.0, ids, points, facets=[(1, cells[0], 1), (2, (1, 2, 5, 5), 1)])
+        with self.assertRaisesRegex(ValueError, r"facet 2 repeats a corner \(nodes 102, 103, 106, 106\)"):
+            g4native.opencourant_anim(tri)
+        bids, bpoints, bcells = grid_bricks(1, 1, 1)
+        tet = write_anim(self.path("N6"), 0.0, bids, bpoints, bricks=[(7, (0, 1, 2, 2, 4, 4, 4, 4), 1)])
+        with self.assertRaisesRegex(ValueError, r"brick 7 repeats a corner \(nodes 1001, 1002, 1003, 1003"):
+            g4native.opencourant_anim(tet)
 
 
 if __name__ == "__main__":
