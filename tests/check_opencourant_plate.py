@@ -162,6 +162,8 @@ def measure(times, values, expected_peak, period):
     / 2, and the period is the mean of the two up-crossings' interval and the two down-crossings'. At T/4, 3T/4,
     5T/4 and 7T/4 every mode term of the reference is zero with one slope sign, so the centre crosses steeply there,
     where the peaks are where every mode crowds. The peak-to-peak period is kept beside it, with no band.
+    On a hump with two maxima the peak and its time are the higher shoulder's, so a ripple reads as red 9, not as a
+    pass (R-843 NOTE B; LATER_ITEMS_PLAN_2 section 9).
     """
     maxima = [p for p in extrema(times, values, +1) if p[1] > 0.5 * expected_peak]
     firsts = [p for p in maxima if period / 4 <= p[0] <= 3 * period / 4]
