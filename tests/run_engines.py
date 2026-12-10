@@ -252,6 +252,10 @@ CHECKS = [
     # the converter as a second reading (S10B_PLAN_8, Gate's R-922 to R-933); skipped where OPENCOURANT_PATH names
     # no build (the check's red 2).
     ("opencourant_topology", "OpenCourant", "app", [], [], 2),
+    # Stage 10, piece 5: one brick of candidate 1's alloy as LAW131 with /FAIL/COCKCROFT pulled to failure: the
+    # starter's echo, Eq. (2) whole, Eq. (3), W against C0 (S10B_PLAN_9, its ERRATUM_1, Gate's R-952 to R-964);
+    # skipped where OPENCOURANT_PATH names no build (the check's red 2). Minutes estimated, not yet measured.
+    ("opencourant_failure", "OpenCourant", "app", [], [], 2),
     # Stage 7b, M1a, last: the requests the checks above wrote, replayed
     # through each real solve with every body read recorded - a read no
     # adapter declares fails (Gate's ruling on the engine rows).

@@ -1,0 +1,344 @@
+"""Stage 10, piece 5: plasticity and failure, a single brick pulled to its Cockcroft-Latham failure.
+
+    OPENCOURANT_PATH=<the unpacked release's OpenCourant folder> python tests/check_opencourant_failure.py
+    python tests/check_opencourant_failure.py --self-test     the writer's cards, no solver
+
+The case (S10B_PLAN_9 (d) red 4, its ERRATUM_1, Gate's R-952 to R-964): one 0.5 mm brick of candidate 1's
+AA6016-T4 (Granum et al., EPJ Web of Conferences 183, 01032 (2018), Tables 3 and 4: C1_PDF_P3_5.txt l.311-316) as
+/MAT/LAW131 with /FAIL/COCKCROFT, its three faces at x = 0, y = 0 and z = 0 held in their normal, its top face pulled
+in z at RATE per second of the first length (the velocity ramped over RAMP s). The brick's own history (/TH/BRIC: the
+stress, PLAS, TEMP, PLSR, OFF, DAMA) is read against c1's model whole:
+- the starter's listing shows LAW131 and /FAIL/COCKCROFT read with each parameter as written, and no WARNING ID or
+  ERROR ID line (R-964): if not, STOP: LAW128 with R-954's stated gap is Gate's next word, not a further version;
+- the stress: sigma_eq = [sigma0 + Q1 (1 - exp(-C1 p)) + Q2 (1 - exp(-C2 p))] (1 + pdot/pdot0)^c (1 - T*^m), Eq. (2),
+  with the engine's own p (PLAS), pdot (PLSR) and T (TEMP), on every row from yield to the failure;
+- the temperature: T = T0 + chi / (rho cp) times the integral of sigma_eq dp, Eq. (3), adiabatic at every rate
+  (DEIS and DEAD blank: DEAD reads as minus infinity, below this brick's 100/s as below the plate's rates, the
+  Reviewer's NOTE B, R-962), from the rows; the stress is read against Eq. (2) whole, its rate and thermal terms on;
+- the deletion: W, the integral of max(sigma1, 0) dp from the rows (Eq. (4)), reaches C0 at the row where OFF first
+  leaves 1, within that row's own increment of W.
+The band on the stress and on the temperature is STRESS_BAND and TEMP_BAND of the value (proposed, stated; the
+engine's iterative return mapping's tolerance is NOT READ). The plate at three sizes (S10B_PLAN_9 (b), R-952,
+R-958) is not here yet: its runs come after the brick's (R-960). Its deletion times will be stated with their lag:
+the ANIM flag turns 0 up to 4 cycles after W reaches C0, 4 x 2.29e-7 s = 0.92 microseconds at 1.5 mm (0.46 at
+0.75 mm), plus one output interval (the Reviewer's NOTE C, R-962).
+
+Reds, in order: 1 the writer writes no LAW131; 2 no build (run_engines' not-here words, so the tier skips it); 3 the
+writer's self-test, or the build not the pinned release's; 41 the starter's listing does not echo each parameter as
+written, or it holds a WARNING ID or ERROR ID line (R-964: a STOP), read first, whether or not the run went on; 4
+the run failed or a listing holds a WARNING ID or ERROR ID; 5 the history's columns;
+6 the stress against Eq. (2); 7 the temperature against Eq. (3); 8 the deletion against C0. Red 2 alone may carry a
+not-here word; every other message passes through say; any other exception prints "FAIL 0:" and its type name.
+"""
+
+import json
+import math
+import os
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
+for folder in (str(ROOT), str(HERE)):
+    if folder not in sys.path:
+        sys.path.insert(0, folder)
+
+from check_opencourant_contact import say  # noqa: E402
+
+# c1's Tables 3 and 4 (C1_PDF_P3_5.txt l.311-316), SI
+SIGMA0, Q1, C1, Q2, C2, PDOT0, WC = 115.0e6, 97.5e6, 24.9, 240.9e6, 2.0, 5e-4, 199.0e6
+E, NU, RHO, CP, CHI, TR, TM, C, M = 70000e6, 0.3, 2700.0, 910.0, 0.9, 293.0, 923.0, 0.001, 1.0
+H = 0.5e-3                  # the brick's edge, c1's element size (C1_PDF_P3_5.txt l.444-448)
+RATE = 100.0                # 1/s of the first length: 0.05 m/s at the top face
+RAMP = 1e-4                 # s, the velocity's ramp from 0
+END = 0.009                 # s: Eq. (2) with Eq. (3) at 100/s fails near p = 0.665, about 0.0067 s
+HISTORY_EVERY = 1e-5        # s
+RUN_SECONDS = 1800
+STRESS_BAND = 0.01          # of Eq. (2)'s value, proposed
+TEMP_BAND = 0.01            # of the temperature rise, proposed
+VARS = ["OFF", "SX", "SY", "SZ", "SXY", "SYZ", "SXZ", "PLAS", "TEMP", "PLSR", "DAMA"]
+BRICK = 1
+
+RED = {
+    1: "FAIL 1: no plasticity in the writer: g4native's OpenCourant writer refuses LAW131 or /FAIL/COCKCROFT",
+    3: "FAIL 3: the writer's self-test failed: {what}",
+    4: "FAIL 4: the run failed ({kind}); its folder is kept: {folder}",
+    40: "FAIL 4: the solver's listings hold {count} WARNING ID or ERROR ID line(s), each above; its folder is kept: "
+        "{folder}",
+    41: "FAIL 41: STOP (R-964): the starter's listing does not show {what}; LAW128 with R-954's stated gap is Gate's "
+        "word; its folder is kept: {folder}",
+    5: "FAIL 5: the brick's history: {what}; its folder is kept: {folder}",
+    6: "FAIL 6: the stress against Eq. (2): {what}; its folder is kept: {folder}",
+    7: "FAIL 7: the temperature against Eq. (3): {what}; its folder is kept: {folder}",
+    8: "FAIL 8: the deletion against C0: {what}; its folder is kept: {folder}",
+}
+
+
+class Red(Exception):
+    """A red with its fixed message already formatted."""
+
+
+def material():
+    """c1's model as LAW131 with /FAIL/COCKCROFT (ERRATUM_1, R-963)."""
+    return {"law": "elasto_plastic", "density": RHO, "E": E, "nu": NU,
+            "voce": [SIGMA0, Q1, C1, Q2, C2], "rate": {"C": C, "reference": PDOT0},
+            "thermal": {"Tref": TR, "Tmelt": TM, "m": M}, "heating": {"T0": TR, "eta": CHI, "cp": CP},
+            "failure": {"kind": "cockcroft", "C0": WC, "ALPHA": 1.0, "FAILIP": 1}}
+
+
+def brick_model():
+    """One brick, nodes 1 to 8 at the corners of [0, H]^3, held on three faces, its top face pulled in z."""
+    corners = [(x, y, z) for z in (0.0, H) for y in (0.0, H) for x in (0.0, H)]
+    nodes = [[k + 1, *p] for k, p in enumerate(corners)]
+    on = {key: sorted(k + 1 for k, p in enumerate(corners) if p[axis] == value)
+          for key, axis, value in (("x0", 0, 0.0), ("y0", 1, 0.0), ("z0", 2, 0.0), ("top", 2, H))}
+    return {"name": "BRICK1", "units": "SI", "frame": "body", "nodes": nodes,
+            "parts": [{"id": 1, "name": "brick", "kind": "solid", "property": {"Isolid": 24, "Ismstr": 0},
+                       "elements": [[BRICK, 1, 2, 4, 3, 5, 6, 8, 7]]}],
+            "material": material(), "node_sets": on,
+            "supports": [{"set": "x0", "fix": "x"}, {"set": "y0", "fix": "y"}, {"set": "z0", "fix": "z"}],
+            "velocities": [{"set": "top", "dir": "z", "table": [[0.0, 0.0], [RAMP, RATE * H], [END, RATE * H]]}],
+            "times": {"end": END, "history_every": HISTORY_EVERY, "fields_every": END / 10},
+            "history": {"bricks": [BRICK], "brick_vars": VARS},
+            "switches": {"contact": False, "erosion": False, "failure": True, "plasticity": True, "restart": False}}
+
+
+def flow_stress(p, pdot, temp):
+    """Eq. (2) (C1_PDF_P3_5.txt l.233-242)."""
+    star = max(temp - TR, 0.0) / (TM - TR)
+    return ((SIGMA0 + Q1 * (1 - math.exp(-C1 * p)) + Q2 * (1 - math.exp(-C2 * p)))
+            * (1 + max(pdot, 0.0) / PDOT0) ** C * (1 - star ** M))
+
+
+# The starter's echo of each parameter (OpenCourant at cb760c2): its words, the value written, the relative bound of
+# its print. 1PG20.13 prints 14 digits; Cockcroft's C0 prints E12.4 (hm_read_fail_cockcroft.F l.118).
+ECHO = [("INITIAL DENSITY", RHO, 1e-12),                                       # hm_read_elasto_plastic.F90 l.665
+        ("YOUNG MODULUS (E)", E, 1e-12), ("POISSON RATIO (NU)", NU, 1e-12),     # hm_read_elasticity_isotropic l.137-138
+        ("INITIAL YIELD STRESS (R0)", SIGMA0, 1e-12),                           # hm_read_work_hardening_voce l.108-114
+        ("VOCE 1 SATURATION STRESS (Q1)", Q1, 1e-12), ("VOCE 1 SATURATION RATE (B1)", C1, 1e-12),
+        ("VOCE 2 SATURATION STRESS (Q2)", Q2, 1e-12), ("VOCE 2 SATURATION RATE (B2)", C2, 1e-12),
+        ("VOCE 3 SATURATION STRESS (Q3)", 0.0, 0.0), ("VOCE 3 SATURATION RATE (B3)", 0.0, 0.0),
+        ("NON-LINEAR STRAIN-RATE DEPENDENCY EXPONENT (CS)", C, 1e-12),          # ..._srate_dependency_nonlinear l.113-120
+        ("REFERENCE STRAIN RATE (DPS)", PDOT0, 1e-12), ("VISCOPLASTIC FLAG (VP)", 1, 0.0),
+        ("STRAIN RATE FILTERING FREQUENCY (FCUT)", 10000.0, 1e-12),               # FCUT blank: 10000 Hz (l.98)
+        ("REFERENCE TEMPERATURE (TREF)", TR, 1e-12),                            # ..._therm_softening_johnsoncook l.101-103
+        ("MELTING TEMPERATURE (TMELT)", TM, 1e-12), ("SOFTENING EXPONENT (M)", M, 1e-12),
+        ("INITIAL TEMPERATURE (T0)", TR, 1e-12),                                # ..._self_heating_taylor l.109-113
+        ("TAYLOR-QUINNEY COEFFICIENT (ETA)", CHI, 1e-12), ("THERMAL MASSIC CAPACITY (CP)", CP, 1e-12),
+        ("COEFFICIENT C0", WC, 5e-4), ("FILTER COEFFICIENT EMA", 1.0, 5e-4),    # hm_read_fail_cockcroft.F l.118-121
+        ("NUMBER OF FAILED INTG. POINTS PRIOR TO ELEM DELETION", 1, 0.0)]
+ECHO_WORDS = ["MATERIAL MODEL: ELASTO-PLASTIC", "VON MISES YIELD CRITERION", "JOHNSON-COOK THERMAL SOFTENING",
+              "COCKROFT-LATHAM FAILURE CRITERIA", "PLASTIC STRAIN INCTEMENT USED"]
+
+
+def read_echo(lines):
+    """Each ECHO parameter's printed value, by its words, from the starter's listing lines; missing or twice: None."""
+    found = {}
+    for words, _value, _bound in ECHO:
+        hits = [line.split("=", 1)[1] for line in lines if line.strip().startswith(words) and "=" in line]
+        try:
+            found[words] = float(hits[0]) if len(hits) == 1 else None
+        except ValueError:
+            found[words] = None
+    return found
+
+
+def self_test():
+    import g4native
+    checks = 0
+    name, starter, engines = g4native.opencourant_deck(brick_model())
+    lines = starter.split("\n")
+    if lines[4] != "2612".rjust(10) or "/MAT/LAW131/1" not in lines or "/FAIL/COCKCROFT/1" not in lines:
+        raise Red(RED[3].format(what="the brick's deck is not a 2612 deck with /MAT/LAW131/1 and /FAIL/COCKCROFT/1"))
+    checks += 1
+    k = lines.index("/IMPVEL/1")
+    if lines[k + 2] != "401".rjust(10) + "Z".rjust(10) + " " * 10 + "0".rjust(10) + str(101).rjust(10):
+        raise Red(RED[3].format(what=f"the /IMPVEL line {lines[k + 2]!r}"))
+    k = lines.index("/TH/BRIC/4")
+    if lines[k + 2] != "".join(v.ljust(10) for v in VARS[:10]) or lines[k + 3] != VARS[10].ljust(10) \
+            or lines[k + 4] != str(BRICK).rjust(10):
+        raise Red(RED[3].format(what="the /TH/BRIC variables or brick id"))
+    checks += 2
+    listing = ["     INITIAL DENSITY. . . . . . . =   2700.000000000000",
+               "     COEFFICIENT C0. . . . . . . . . . . . .=  0.1990E+09", "     YOUNG MODULUS (E). . . =   7.0E10"]
+    got = read_echo(listing)
+    if got["INITIAL DENSITY"] != 2700.0 or got["COEFFICIENT C0"] != 199e6 or got["YOUNG MODULUS (E)"] != 7e10 \
+            or got["POISSON RATIO (NU)"] is not None:
+        raise Red(RED[3].format(what="the listing reader on planted lines"))
+    checks += 1
+    if flow_stress(0.0, 0.0, TR) != SIGMA0:
+        raise Red(RED[3].format(what="Eq. (2) at p = 0, no rate, T = Tr is not sigma0"))
+    checks += 1
+    say(f"PASS: self-test, {checks} checks: the brick's 2612 deck with LAW131 and /FAIL/COCKCROFT, its /IMPVEL and "
+        f"/TH/BRIC lines, the listing reader on planted lines, Eq. (2) at rest")
+    return 0
+
+
+def column(history, var, folder):
+    hits = [label for label in history if label.split()[-1:] == [var]]
+    if len(hits) != 1:
+        raise Red(RED[5].format(what=f"{len(hits)} columns end in {var!r} (labels {sorted(history)[:20]})",
+                                folder=folder))
+    return history[hits[0]]
+
+
+def run(build):
+    import g4native
+    import check_opencourant_smoke as smoke
+    self_test()
+    try:
+        smoke.check_build(build)
+    except smoke.Red as red:
+        raise Red(RED[3].format(what=f"the build is not the pinned release's ({red})"))
+    folder = tempfile.mkdtemp(prefix="opencourant_failure_brick_")
+    case = brick_model()
+    path = os.path.join(folder, "model.json")
+    with open(path, "x", encoding="utf-8") as handle:
+        json.dump(case, handle)
+    started = time.monotonic()
+    try:
+        result = g4native.NATIVE["opencourant"].SOLVE(None, {"model": path, "build": build, "timeout": RUN_SECONDS},
+                                                      folder)
+    except Exception as error:
+        result = error
+    seconds = time.monotonic() - started
+    # R-964 first: the listing is the proof the starter read LAW131 and each parameter as written; a starter that
+    # refused the card is this STOP, not a bare failed run
+    listing = Path(folder) / f"{case['name']}_0000.out"
+    lines = listing.read_text(encoding="utf-8", errors="replace").splitlines() if listing.is_file() else []
+    for words in ECHO_WORDS:
+        if not any(words in line for line in lines):
+            raise Red(RED[41].format(what=repr(words), folder=folder))
+    got = read_echo(lines)
+    for words, value, bound in ECHO:
+        if got[words] is None or abs(got[words] - value) > bound * abs(value):
+            raise Red(RED[41].format(what=f"{words} = {value!r} (it prints {got[words]!r})", folder=folder))
+    warned = [f"{listing.name} l.{k + 1}: {line.rstrip()}" for k, line in enumerate(lines)
+              if "WARNING ID" in line or "ERROR ID" in line]
+    for line in warned:
+        say("    " + line)
+    if warned:
+        raise Red(RED[41].format(what=f"a read with no warning or error ({len(warned)} WARNING ID or ERROR ID "
+                                      f"line(s), each above)", folder=folder))
+    if isinstance(result, Exception):
+        raise Red(RED[4].format(kind=type(result).__name__, folder=folder))
+    warned = []
+    for listing in sorted(Path(folder).glob("*_[0-9][0-9][0-9][0-9].out")):
+        lines = listing.read_text(encoding="utf-8", errors="replace").splitlines()
+        warned += [f"{listing.name} l.{k + 1}: {line.rstrip()}" for k, line in enumerate(lines)
+                   if "WARNING ID" in line or "ERROR ID" in line]
+    if warned:
+        for line in warned:
+            say("    " + line)
+        raise Red(RED[40].format(count=len(warned), folder=folder))
+    history = {k: v for k, v in result["history"].items()}
+    t = history["time"]
+    off, plas, temp, plsr, dama = (column(history, v, folder) for v in ("OFF", "PLAS", "TEMP", "PLSR", "DAMA"))
+    stress = [column(history, v, folder) for v in ("SX", "SY", "SZ", "SXY", "SYZ", "SXZ")]
+    rows = len(t)
+    failed = next((k for k in range(rows) if off[k] < 1.0), None)
+    if failed is None or failed < 2:
+        raise Red(RED[5].format(what=f"OFF never leaves 1 in {rows} rows to t = {t[-1]!r} s, or at once",
+                                folder=folder))
+
+    def eq(k):
+        sx, sy, sz, sxy, syz, sxz = (s[k] for s in stress)
+        return math.sqrt(0.5 * ((sx - sy) ** 2 + (sy - sz) ** 2 + (sz - sx) ** 2) + 3 * (sxy ** 2 + syz ** 2 + sxz ** 2))
+
+    def principal_max(k):
+        sx, sy, sz, sxy, syz, sxz = (s[k] for s in stress)
+        mean = (sx + sy + sz) / 3
+        a, b, c = sx - mean, sy - mean, sz - mean
+        j2 = (a * a + b * b + c * c) / 2 + sxy ** 2 + syz ** 2 + sxz ** 2
+        if j2 <= 0:
+            return mean
+        j3 = a * b * c + 2 * sxy * syz * sxz - a * syz ** 2 - b * sxz ** 2 - c * sxy ** 2
+        theta = math.acos(max(-1.0, min(1.0, j3 / 2 * (3 / j2) ** 1.5))) / 3
+        return mean + 2 * math.sqrt(j2 / 3) * math.cos(theta)
+
+    yielded = [k for k in range(failed) if plas[k] > 0]
+    if len(yielded) < 10:
+        raise Red(RED[5].format(what=f"{len(yielded)} rows between yield and failure", folder=folder))
+    worst = max(yielded, key=lambda k: abs(eq(k) - flow_stress(plas[k], plsr[k], temp[k]))
+                / flow_stress(plas[k], plsr[k], temp[k]))
+    stress_off = abs(eq(worst) - flow_stress(plas[worst], plsr[worst], temp[worst])) \
+        / flow_stress(plas[worst], plsr[worst], temp[worst])
+    if stress_off > STRESS_BAND:
+        raise Red(RED[6].format(what=f"at t = {t[worst]!r} s (p = {plas[worst]:.5f}, pdot = {plsr[worst]:.4g}, T = "
+                                     f"{temp[worst]:.3f} K) the stress is {eq(worst):.6g} Pa, Eq. (2) "
+                                     f"{flow_stress(plas[worst], plsr[worst], temp[worst]):.6g} Pa: "
+                                     f"{stress_off:.4%} over {STRESS_BAND:.0%}", folder=folder))
+    heat, work, w_rows, temp_off = 0.0, 0.0, [0.0], 0.0
+    for k in range(1, failed + 1):
+        dp = plas[k] - plas[k - 1]
+        heat += 0.5 * (eq(k) + eq(k - 1)) * dp
+        work += 0.5 * (max(principal_max(k), 0.0) + max(principal_max(k - 1), 0.0)) * dp
+        w_rows.append(work)
+        if k < failed and heat > 0:
+            rise = CHI * heat / (RHO * CP)
+            temp_off = max(temp_off, abs((temp[k] - TR) - rise) / rise)
+    if temp_off > TEMP_BAND:
+        raise Red(RED[7].format(what=f"the rise differs by {temp_off:.4%} of chi/(rho cp) times the integral of "
+                                     f"sigma_eq dp, over {TEMP_BAND:.0%}", folder=folder))
+    step = w_rows[failed] - w_rows[failed - 1]
+    if not w_rows[failed - 1] - step <= WC <= w_rows[failed] + step:
+        raise Red(RED[8].format(what=f"OFF leaves 1 at t = {t[failed]!r} s with W {w_rows[failed - 1]:.6g} Pa at the "
+                                     f"row before and {w_rows[failed]:.6g} Pa at it (one row's increment {step:.4g} "
+                                     f"Pa), C0 {WC:.6g} Pa", folder=folder))
+    say(f"  run: {seconds:.1f} s; {rows} rows; yield to failure {len(yielded)} rows; failure row t = {t[failed]!r} s, "
+        f"p = {plas[failed]:.5f}, T = {temp[failed]:.3f} K, OFF {off[failed]!r}, DAMA {dama[failed]!r}; W at the rows "
+        f"{w_rows[failed - 1]:.6g} and {w_rows[failed]:.6g} Pa against C0 {WC:.6g}; stress worst {stress_off:.4%} at "
+        f"t = {t[worst]!r} s; temperature worst {temp_off:.4%}; folder {folder}")
+    say(f"PASS: OpenCourant {smoke.RELEASE} ({smoke.COMMIT[:7]}); one 0.5 mm brick of c1's AA6016-T4 as LAW131 in a "
+        f"2612 deck, read by the starter as written; the stress on Eq. (2) whole within {STRESS_BAND:.0%}, the "
+        f"temperature on Eq. (3) within {TEMP_BAND:.0%}, OFF leaving 1 where W reaches C0; {seconds:.0f} s of solver")
+    return 0
+
+
+def main(argv):
+    try:
+        import g4native
+        bridge = g4native.NATIVE.get("opencourant")
+        if bridge is None or bridge.SOLVE is None:
+            say(RED[1])
+            return 1
+        try:
+            g4native.opencourant_deck(brick_model())
+        except ValueError:
+            say(RED[1])
+            return 1
+    except Exception as error:
+        print(f"FAIL 0: {type(error).__name__}", flush=True)
+        return 1
+    if "--self-test" in argv:
+        try:
+            return self_test()
+        except Red as red:
+            say(str(red))
+            return 1
+        except Exception as error:
+            print(f"FAIL 0: {type(error).__name__}", flush=True)
+            return 1
+    build = (argv[0] if argv and not argv[0].startswith("-") else "") or os.environ.get("OPENCOURANT_PATH", "")
+    if not build or not os.path.isdir(build):
+        # Red 2, the one message that may read as not here (Gate's R-778, R-780), outside the guard.
+        print(f"FAIL 2: OpenCourant is not runnable here: no build folder at {build or '<OPENCOURANT_PATH unset>'}",
+              flush=True)
+        return 1
+    try:
+        return run(os.path.abspath(build))
+    except Red as red:
+        try:
+            say(str(red))
+        except Exception as error:
+            print(f"FAIL 0: {type(error).__name__}", flush=True)
+        return 1
+    except Exception as error:
+        print(f"FAIL 0: {type(error).__name__}", flush=True)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -334,6 +334,9 @@ CHECKS = [
     # Stage 10, piece 4 (S10B_PLAN_8, Gate's R-922 to R-933): the engine's ANIM files read with their ids.
     ("opencourant_topology", "the engine's output read as configurations: ids, active cells, fragments, unavailable",
      "THE BODY'S TOPOLOGY IS CARRIED: IDS, ACTIVE CELLS, FRAGMENTS, AND A PROBE THAT SAYS UNAVAILABLE"),
+    # Stage 10, piece 5 (S10B_PLAN_9, its ERRATUM_1, Gate's R-952 to R-964): plasticity and failure written.
+    ("opencourant_failure", "LAW131, LAW128 and /FAIL/COCKCROFT written as the build reads them; old decks unmoved",
+     "PLASTICITY AND FAILURE ARE WRITTEN AS THE BUILD READS THEM, AND THE OLD DECKS DO NOT MOVE"),
 ]
 
 

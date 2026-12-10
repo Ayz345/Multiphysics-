@@ -7076,12 +7076,18 @@ OPENCOURANT_TH_TO_CSV = "exec/th_to_csv_win64.exe"
 # when on, never written without it (S10B_PLAN_6 (c), red 4). Piece 3 (S10B_PLAN_7, Gate's R-855): the model in one
 # form, its parts in "parts"; contact and restart have cards.
 OPENCOURANT_MODEL_KEYS = {"name", "units", "frame", "nodes", "parts", "material", "node_sets", "supports", "load",
-                          "contacts", "times", "history", "switches", "opencourant", "deletions"}
+                          "contacts", "times", "history", "switches", "opencourant", "deletions", "velocities"}
 OPENCOURANT_SWITCHES = ("contact", "erosion", "failure", "plasticity", "restart")
-OPENCOURANT_NO_CARD = ("erosion", "failure", "plasticity")
+# Piece 5 (S10B_PLAN_9, its ERRATUM_1, Gate's R-952 to R-964): plasticity and failure have cards; erosion has none.
+OPENCOURANT_NO_CARD = ("erosion",)
+# The material laws written, by the model's "law": elastic /MAT/ELAST, "elasto_plastic" /MAT/LAW131 (written in a
+# /BEGIN 2612 deck, R-963), "hill_voce" /MAT/LAW128 (the stated fallback, R-961).
+OPENCOURANT_LAWS = {"elastic": {"density", "E", "nu"},
+                    "elasto_plastic": {"density", "E", "nu", "voce", "rate", "thermal", "heating"},
+                    "hill_voce": {"density", "E", "nu", "SIGY", "QR1", "CR1", "QR2", "CR2", "EPSP0", "CP"}}
 # The solver's own numbers for a contact (/INTER/TYPE7, R-855), apart from the pair itself, which is physics.
 OPENCOURANT_CONTACT_KEYS = ("Istf", "Stfac", "Igap", "Gapmin", "Idel", "Inacti", "VIS_S")
-OPENCOURANT_HISTORY_KEYS = {"sets", "vars", "parts", "part_vars", "contacts", "contact_vars"}
+OPENCOURANT_HISTORY_KEYS = {"sets", "vars", "parts", "part_vars", "contacts", "contact_vars", "bricks", "brick_vars"}
 
 
 def opencourant_env(build):
@@ -7114,6 +7120,119 @@ def _oc_title(text):
     if not re.fullmatch(r"[A-Za-z0-9_ .-]{1,100}", text):
         raise ValueError(f"a title holds letters, digits, '_', '.', '-' and spaces only, up to 100: {text!r}")
     return text
+
+
+def _oc_material(material, plastic, failing):
+    """
+    The material's cards and the deck's version, (lines, version), for piece 5 (S10B_PLAN_9, its ERRATUM_1, Gate's
+    R-952 to R-964). One material, id 1, every part's. CFG names the build's hm_cfg_files/config/CFG, read as data;
+    the starter's and engine's lines are OpenCourant's at cb760c2.
+    - "elastic": /MAT/ELAST, as pieces 2 to 4 wrote it, in a /BEGIN 2026 deck.
+    - "elasto_plastic": /MAT/LAW131 (radioss2612/MAT/matl131_elasto_plastic.cfg l.104-114: RHO, then keyed clauses,
+      matl131_elasto_plastic_support.cfg FORMAT radioss2612, l.603 on). Its CFG holds only that format and the reader
+      takes a card's highest format at or below the deck's version, so the deck says 2612 (R-963); every other card
+      the writer writes reads as under 2026 but /PART, whose Irigid (columns 61-70) is left blank. The clauses:
+      ELAS_ISOTROPIC E, NU (l.610-615); CRIT_VONMISES (l.672-675; written, since a missing criterion is a warning,
+      hm_read_elasto_plastic.F90 l.408-414); HARD_VOCE R0, Q1, B1, Q2, B2 (l.759-766), the model's "voce" (a third
+      Voce term, Q3 and B3, is written blank and refused when given); and, when given, SRATE_NLINEAR C, DPS
+      (l.822-827: (1 + epsd/DPS)^C, srate_dependency_nonlinear.F90 l.75; VP blank is the plastic strain rate and FCUT
+      blank a 10000 Hz filter, hm_read_srate_dependency_nonlinear.F90 l.95-98), THERM_JOHNSONCOOK TREF, TMELT, M
+      (l.830-835: 1 - T*^m, therm_softening_johnsoncook.F90 l.78-90) and HEAT_TAYLOR T0, ETA, CP (l.852-857:
+      dT/dp = ETA sigy / (rho CP); DEIS and DEAD blank make every rate adiabatic, hm_read_self_heating_taylor.F90
+      l.89-90). The thermal clause and the heating clause are given together or not at all.
+    - "hill_voce": /MAT/LAW128 (radioss2026/MAT/Law128_hill_visc_plast.cfg l.222-244), the stated fallback (R-961),
+      in a /BEGIN 2026 deck: the card's own fields SIGY, QR1, CR1, QR2, CR2, EPSP0, CP as the model gives them;
+      tab_ID, the kinematic terms and R00 to R90 blank; F, G, H 0.5 and L, M, N 1.5, von Mises for bricks (the
+      R-values given would leave L and M as read, hm_read_mat128.F90 l.159-171; R-957).
+    - "failure" {"kind": "cockcroft", "C0", "ALPHA", "FAILIP"}: /FAIL/COCKCROFT/1 (radioss2025/FAIL/
+      fail_cockcroft.cfg l.53-55). C0 is positive: a positive C0 integrates the plastic strain increment, c1's dp
+      (fail_cockroft_s.F l.178-181); a negative one a total strain (l.162-177). A plastic law only. Both plastic
+      laws reach it: mulaw.F90 calls LAW128 at l.2093-2094 (sigeps128s) and LAW131 at l.2128-2139, and its failure
+      loop calls fail_cockroft_s with dpla at l.2571-2578 (the Reviewer's NOTE D, R-962).
+    """
+    law = material.get("law")
+    if law not in OPENCOURANT_LAWS:
+        raise ValueError(f"material law {law!r}: this bridge writes the elastic law, 'elasto_plastic' (LAW131) and "
+                         f"'hill_voce' (LAW128) only")
+    given = set(material) - {"law", "failure"}
+    if given != OPENCOURANT_LAWS[law] and (law != "elasto_plastic"
+                                          or not {"density", "E", "nu", "voce"} <= given <= OPENCOURANT_LAWS[law]):
+        extra, missing = sorted(given - OPENCOURANT_LAWS[law]), sorted(OPENCOURANT_LAWS[law] - given)
+        raise ValueError(f"material law {law!r}: keys with no card here {extra}, keys missing {missing}")
+    if plastic != (law != "elastic"):
+        raise ValueError("the plasticity switch is on exactly when the material law is a plastic one")
+    if failing != ("failure" in material):
+        raise ValueError("the failure switch is on exactly when the material holds a failure")
+    rho, young, nu = positive(material["density"]), positive(material["E"]), finite(float(material["nu"]))
+    version = 2026
+    if law == "elastic":
+        lines = ["/MAT/ELAST/1", "elastic", _oc_number(rho), _oc_number(young) + _oc_number(nu)]
+    elif law == "elasto_plastic":
+        version = 2612
+        voce = material["voce"]
+        if not isinstance(voce, list) or len(voce) == 7:
+            raise ValueError("material voce: a third Voce term (Q3, B3) is not written; voce is R0, Q1, B1, Q2, B2")
+        if len(voce) != 5:
+            raise ValueError(f"material voce is R0, Q1, B1, Q2, B2, five numbers, not {len(voce)}")
+        r0, q1, b1, q2, b2 = (finite(float(v)) for v in voce)
+        if r0 <= 0 or min(q1, b1, q2, b2) < 0:
+            raise ValueError("material voce: R0 is positive and Q1, B1, Q2, B2 are 0 or more")
+        lines = ["/MAT/LAW131/1", "elasto_plastic", _oc_number(rho),
+                 "ELAS_ISOTROPIC".ljust(20), _oc_number(young) + _oc_number(nu),
+                 "CRIT_VONMISES".ljust(20),
+                 "HARD_VOCE".ljust(20), "".join(_oc_number(v) for v in (r0, q1, b1, q2, b2)), ""]
+        rate = material.get("rate")
+        if rate is not None:
+            if not isinstance(rate, dict) or set(rate) != {"C", "reference"}:
+                raise ValueError("material rate is {'C': the exponent, 'reference': the reference rate, 1/s}")
+            c = finite(float(rate["C"]))
+            if c < 0:
+                raise ValueError("material rate: the exponent C is 0 or more")
+            lines += ["SRATE_NLINEAR".ljust(20), _oc_number(c) + _oc_number(positive(rate["reference"]))]
+        thermal, heating = material.get("thermal"), material.get("heating")
+        if (thermal is None) != (heating is None):
+            raise ValueError("material thermal and heating are given together: softening needs the heating's "
+                             "temperature")
+        if thermal is not None:
+            if not isinstance(thermal, dict) or set(thermal) != {"Tref", "Tmelt", "m"}:
+                raise ValueError("material thermal is {'Tref': K, 'Tmelt': K, 'm'}")
+            if not isinstance(heating, dict) or set(heating) != {"T0", "eta", "cp"}:
+                raise ValueError("material heating is {'T0': K, 'eta', 'cp': J/kg K}")
+            tref, tmelt, m = positive(thermal["Tref"]), positive(thermal["Tmelt"]), positive(thermal["m"])
+            if tmelt <= tref:
+                raise ValueError("material thermal: Tmelt is above Tref")
+            eta = finite(float(heating["eta"]))
+            if not 0 < eta <= 1:
+                raise ValueError("material heating: eta, the Taylor-Quinney coefficient, lies in (0, 1]")
+            lines += ["THERM_JOHNSONCOOK".ljust(20), "".join(_oc_number(v) for v in (tref, tmelt, m)),
+                      "HEAT_TAYLOR".ljust(20), _oc_number(positive(heating["T0"])) + _oc_number(eta)
+                      + _oc_number(positive(heating["cp"]))]
+    else:
+        fields = {k: finite(float(material[k])) for k in ("SIGY", "QR1", "CR1", "QR2", "CR2", "EPSP0", "CP")}
+        if fields["SIGY"] <= 0 or min(fields.values()) < 0:
+            raise ValueError("material hill_voce: SIGY is positive and QR1, CR1, QR2, CR2, EPSP0, CP are 0 or more")
+        lines = ["/MAT/LAW128/1", "hill_voce", _oc_number(rho),
+                 _oc_number(young) + _oc_number(nu) + _oc_number(fields["SIGY"]), "",
+                 "".join(_oc_number(fields[k]) for k in ("QR1", "CR1", "QR2", "CR2")), "",
+                 _oc_number(fields["EPSP0"]) + _oc_number(fields["CP"]), "",
+                 "".join(_oc_number(0.5) for _ in range(3)), "".join(_oc_number(1.5) for _ in range(3))]
+    failure = material.get("failure")
+    if failure is not None:
+        if law == "elastic":
+            raise ValueError("a failure needs a plastic law: Cockcroft-Latham integrates the plastic strain")
+        if not isinstance(failure, dict) or failure.get("kind") != "cockcroft" \
+                or set(failure) != {"kind", "C0", "ALPHA", "FAILIP"}:
+            raise ValueError("a failure is {'kind': 'cockcroft', 'C0': Pa, 'ALPHA', 'FAILIP'}")
+        c0, alpha, failip = finite(float(failure["C0"])), finite(float(failure["ALPHA"])), failure["FAILIP"]
+        if c0 <= 0:
+            raise ValueError("the failure's C0 is positive: a negative C0 integrates a total strain, not the "
+                             "plastic strain")
+        if not 0 < alpha <= 1:
+            raise ValueError("the failure's ALPHA, the filter on the first principal stress, lies in (0, 1]")
+        if isinstance(failip, bool) or not isinstance(failip, int) or failip < 1:
+            raise ValueError("the failure's FAILIP, the failed integration points before deletion, is 1 or more")
+        lines += ["/FAIL/COCKCROFT/1", _oc_number(c0) + _oc_number(alpha) + str(failip).rjust(10)]
+    return lines, version
 
 
 def opencourant_deck(model):
@@ -7191,9 +7310,8 @@ def opencourant_deck(model):
         velocity = part.get("initial_velocity")
         if velocity is not None and (len(velocity) != 3 or not all(math.isfinite(float(v)) for v in velocity)):
             raise ValueError(f"part {pid}'s initial velocity is three finite numbers, m/s")
-    material = model["material"]
-    if material.get("law") != "elastic":
-        raise ValueError(f"material law {material.get('law')!r}: this bridge writes the elastic law only")
+    material_lines, version = _oc_material(model["material"], bool(switches.get("plasticity")),
+                                           bool(switches.get("failure")))
     sets = model.get("node_sets") or {}
     set_ids = {}
     for k, key in enumerate(sorted(sets), start=1):
@@ -7279,9 +7397,22 @@ def opencourant_deck(model):
     for key in history.get("contacts") or []:
         if key not in [c["name"] for c in contacts]:
             raise ValueError(f"the history names contact {key!r}, which the model does not hold")
+    bricks = [entry[0] for part in parts if part["kind"] == "solid" for entry in part["elements"]]
+    for eid in history.get("bricks") or []:
+        if eid not in bricks:
+            raise ValueError(f"the history names brick {eid!r}, which the model does not hold")
+    velocities = model.get("velocities") or []
+    for v in velocities:
+        # piece 5's brick test (S10B_PLAN_9 (d), red 4): a node set's velocity in one direction from a table
+        if not isinstance(v, dict) or set(v) != {"set", "dir", "table"} or v["set"] not in sets \
+                or v["dir"] not in ("x", "y", "z"):
+            raise ValueError("an imposed velocity is {'set': a node set, 'dir': 'x', 'y' or 'z', 'table': [t, m/s]}")
+        rows = [(finite(float(t)), finite(float(u))) for t, u in v["table"]]
+        if len(rows) < 2 or any(b[0] <= a[0] for a, b in zip(rows, rows[1:])) or rows[0][0] != 0.0:
+            raise ValueError("an imposed velocity's table starts at t = 0 and its times increase")
 
     s = ["#RADIOSS STARTER", "# written by the app's OpenCourant bridge (stage 10, piece 2)", "/BEGIN", name,
-         str(2026).rjust(10), "kg".rjust(20) + "m".rjust(20) + "s".rjust(20),
+         str(version).rjust(10), "kg".rjust(20) + "m".rjust(20) + "s".rjust(20),
          "kg".rjust(20) + "m".rjust(20) + "s".rjust(20), "/NODE"]
     s += [_oc_id(nid) + "".join(_oc_number(v) for v in nodes[nid]) for nid in sorted(nodes)]
     for part in parts:
@@ -7306,8 +7437,7 @@ def opencourant_deck(model):
             s += [f"/PROP/SOLID/{k}", "solid",
                   str(int(prop["Isolid"])).rjust(10) + str(int(prop.get("Ismstr", 0))).rjust(10),
                   "", "", ""]
-    s += ["/MAT/ELAST/1", "elastic", _oc_number(positive(material["density"])),
-          _oc_number(positive(material["E"])) + _oc_number(material["nu"])]
+    s += material_lines
     for key in sorted(sets):
         s += [f"/GRNOD/NODE/{set_ids[key]}", _oc_title(key)]
         ids = sorted(sets[key])
@@ -7330,6 +7460,14 @@ def opencourant_deck(model):
         s += ["/FUNCT/1", "load table"] + [_oc_number(t) + _oc_number(p) for t, p in table]
         s += ["/PLOAD/1", "pressure",
               _oc_id(1) + _oc_id(1) + "".join("0".rjust(10) for _ in range(4)) + _oc_number(1.0) + _oc_number(1.0)]
+    for k, v in enumerate(velocities, start=1):
+        # radioss120/LOADS/impvel.cfg, FORMAT radioss120 (l.222-242): funct_IDT, Dir, skew_ID blank, sensor_ID 0,
+        # grnod_ID; then Scale_x and Scale_y 1, so v(t) = f(t); Tstart and Tstop blank, the solver's default
+        s += [f"/FUNCT/{400 + k}", _oc_title(f"velocity table {k}")]
+        s += [_oc_number(t) + _oc_number(u) for t, u in v["table"]]
+        s += [f"/IMPVEL/{k}", _oc_title(f"velocity {v['set']}"),
+              _oc_id(400 + k) + v["dir"].upper().rjust(10) + " " * 10 + "0".rjust(10) + _oc_id(set_ids[v["set"]]),
+              _oc_number(1.0) + _oc_number(1.0)]
     for k, part in moving:
         # radioss2025/LOADS/inivel.cfg, FORMAT radioss2025: Vx, Vy, Vz, Gnod_id, Skew_id; then Tstart, sens_ID
         s += [f"/INIVEL/TRA/{k}", _oc_title(f"{part['name']} velocity"),
@@ -7369,6 +7507,16 @@ def opencourant_deck(model):
         s += [f"/TH/{kind}/{k}", "parts" if kind == "PART" else "contacts"]
         s += ["".join(v.ljust(10) for v in found[i:i + 10]) for i in range(0, len(found), 10)]
         s += ["".join(_oc_id(n) for n in ids[i:i + 10]) for i in range(0, len(ids), 10)]
+    if history.get("bricks"):
+        # radioss2025/OUTPUTBLOCK/th_bric.cfg, FORMAT radioss51 (l.231, l.270-278): a title, the variables ten to a
+        # line in 10-wide cells, then one brick id a line. The names are the starter's (hm_read_thgrou.F l.416-420
+        # at cb760c2: OFF, SX to SXZ, PLAS, TEMP, PLSR, DAMA among them)
+        found = history.get("brick_vars") or []
+        if not found or any(not re.fullmatch(r"[A-Z0-9]{1,10}", v) for v in found):
+            raise ValueError("the brick history names its variables, up to 10 capitals or digits each")
+        s += ["/TH/BRIC/4", "bricks"]
+        s += ["".join(v.ljust(10) for v in found[i:i + 10]) for i in range(0, len(found), 10)]
+        s += [_oc_id(eid) for eid in history["bricks"]]
     s += ["/END", ""]
 
     engines = []
@@ -7944,8 +8092,8 @@ def solve_opencourant(request, options, folder):
     every = positive(model["times"]["history_every"])
     expected = int(math.floor(positive(model["times"]["end"]) / every + 1e-9)) + 1
     ids = [nid for key in model["history"].get("sets") or [] for nid in sorted(model["node_sets"][key])]
-    if model["history"].get("parts") or model["history"].get("contacts"):
-        # piece 3: every column of every engine file's table, by its label (opencourant_tables)
+    if model["history"].get("parts") or model["history"].get("contacts") or model["history"].get("bricks"):
+        # piece 3 (piece 5's bricks too): every column of every engine file's table, by its label (opencourant_tables)
         history = opencourant_tables([folder / f"{name}T{n:02d}.csv" for n in range(1, len(engine_texts) + 1)])
         expected = len(history["time"])
     else:

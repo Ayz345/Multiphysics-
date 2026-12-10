@@ -1,0 +1,172 @@
+"""
+Stage 10, piece 5: plasticity and failure in the OpenCourant writer (S10B_PLAN_9, its ERRATUM_1, Gate's R-952 to
+R-964). No solver: the cards' bytes against the build's own keyword definitions (hm_cfg_files/config/CFG, read as
+data), the switches, the refusals, and the decks pieces 2 to 4 write left byte for byte as they were (R-963).
+
+Reds in order: 1 the writer writes no plastic law; 2 LAW131's card in a 2612 deck (radioss2612/MAT/
+matl131_elasto_plastic.cfg l.104-114, matl131_elasto_plastic_support.cfg l.610-615, l.672-675, l.759-766, l.822-827,
+l.830-835, l.852-857); 3 LAW128's card whole in a 2026 deck (radioss2026/MAT/Law128_hill_visc_plast.cfg l.222-244);
+4 /FAIL/COCKCROFT (radioss2025/FAIL/fail_cockcroft.cfg l.53-55); 5 the switches; 6 a deck without LAW131 is the
+bytes c952fcc's writer gave (R-963); 7 the brick test's /IMPVEL (radioss120/LOADS/impvel.cfg l.222-242) and
+/TH/BRIC (radioss2025/OUTPUTBLOCK/th_bric.cfg l.270-278); then the planted refusals.
+
+    python tests/test_opencourant_failure.py
+"""
+import hashlib
+import sys
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+for folder in (str(ROOT), str(ROOT / "tests")):
+    if folder not in sys.path:
+        sys.path.insert(0, folder)
+
+import g4native  # noqa: E402
+from check_opencourant_failure import brick_model, material, RHO, E, NU  # noqa: E402
+
+
+def f20(value):
+    """A 20-wide field as the CFG's %20lg reads it, by the writer's stated rule: 17 significant digits, or 13 in
+    exponent form where those do not fit in 20 (g4native._oc_number)."""
+    text = format(float(value), ".17g")
+    return (text if len(text) <= 20 else format(float(value), ".12e")).rjust(20)
+
+
+def deck(**changes):
+    model = brick_model()
+    model.update(changes)
+    return g4native.opencourant_deck(model)
+
+
+def card(lines, head, count):
+    k = lines.index(head)
+    return lines[k:k + count]
+
+
+def elastic_brick():
+    """The brick as pieces 2 to 4 could write it: elastic, no failure, no velocity, a node history."""
+    model = brick_model()
+    del model["velocities"]
+    model["material"] = {"law": "elastic", "density": RHO, "E": E, "nu": NU}
+    model["history"] = {"sets": ["top"], "vars": ["DZ"]}
+    model["switches"] = dict(model["switches"], failure=False, plasticity=False)
+    return model
+
+
+LAW128 = {"law": "hill_voce", "density": RHO, "E": E, "nu": NU, "SIGY": 115e6, "QR1": 97.5e6, "CR1": 24.9,
+          "QR2": 240.9e6, "CR2": 2.0, "EPSP0": 5e-4, "CP": 0.0,
+          "failure": {"kind": "cockcroft", "C0": 199e6, "ALPHA": 1.0, "FAILIP": 1}}
+
+
+class Failure(unittest.TestCase):
+
+    def test_1_the_writer_writes_a_plastic_law(self):
+        name, starter, engines = deck()
+        self.assertIn("/MAT/LAW131/1", starter.split("\n"))
+
+    def test_2_law131_card_in_a_2612_deck(self):
+        lines = deck()[1].split("\n")
+        self.assertEqual(lines[4], "      2612")          # /BEGIN's version line (R-963)
+        self.assertEqual(card(lines, "/MAT/LAW131/1", 17), [
+            "/MAT/LAW131/1", "elasto_plastic", f20(2700.0),
+            "ELAS_ISOTROPIC      ", f20(70e9) + f20(0.3),
+            "CRIT_VONMISES       ",
+            "HARD_VOCE           ", f20(115e6) + f20(97.5e6) + f20(24.9) + f20(240.9e6) + f20(2.0), "",
+            "SRATE_NLINEAR       ", f20(0.001) + f20(5e-4),
+            "THERM_JOHNSONCOOK   ", f20(293.0) + f20(923.0) + f20(1.0),
+            "HEAT_TAYLOR         ", f20(293.0) + f20(0.9) + f20(910.0),
+            "/FAIL/COCKCROFT/1", f20(199e6) + f20(1.0) + "1".rjust(10)])
+        for line in card(lines, "/MAT/LAW131/1", 15)[3:]:
+            self.assertLessEqual(len(line), 100)
+
+    def test_3_law128_card_whole_in_a_2026_deck(self):
+        lines = deck(material=LAW128)[1].split("\n")
+        self.assertEqual(lines[4], "      2026")
+        self.assertEqual(card(lines, "/MAT/LAW128/1", 13), [
+            "/MAT/LAW128/1", "hill_voce", f20(2700.0),
+            f20(70e9) + f20(0.3) + f20(115e6),          # E, NU, SIGY; CHARD blank (l.224-225)
+            "",                                          # tab_ID, Fscale, Xscale blank (l.227-228)
+            f20(97.5e6) + f20(24.9) + f20(240.9e6) + f20(2.0),
+            "",                                          # QX1 to CX2 blank (l.232-233)
+            f20(5e-4) + f20(0.0),           # EPSP0, CP (l.235-236)
+            "",                                          # R00, R45, R90 blank (l.238-239): the Hill F to N are taken
+            f20(0.5) * 3, f20(1.5) * 3,                  # F, G, H; L, M, N: von Mises for bricks (R-957)
+            "/FAIL/COCKCROFT/1", f20(199e6) + f20(1.0) + "1".rjust(10)])
+
+    def test_4_cockcroft_card(self):
+        lines = deck()[1].split("\n")
+        k = lines.index("/FAIL/COCKCROFT/1")
+        self.assertEqual(lines[k + 1][:20], f20(199e6))        # C0, %20lg
+        self.assertEqual(lines[k + 1][20:40], f20(1.0))        # ALPHA, %20lg
+        self.assertEqual(lines[k + 1][40:], "         1")      # FAILIP, %10d
+        self.assertEqual(lines.count("/FAIL/COCKCROFT/1"), 1)
+
+    def test_5_switches(self):
+        self.assertEqual(g4native.OPENCOURANT_NO_CARD, ("erosion",))
+        model = brick_model()
+        with self.assertRaisesRegex(ValueError, "plasticity switch is on exactly"):
+            g4native.opencourant_deck(dict(model, switches=dict(model["switches"], plasticity=False)))
+        with self.assertRaisesRegex(ValueError, "failure switch is on exactly"):
+            g4native.opencourant_deck(dict(model, switches=dict(model["switches"], failure=False)))
+        with self.assertRaisesRegex(ValueError, "switch 'erosion' is on, and this bridge writes no card"):
+            g4native.opencourant_deck(dict(model, switches=dict(model["switches"], erosion=True)))
+        plain = dict(model, material={k: v for k, v in material().items() if k != "failure"},
+                     switches=dict(model["switches"], failure=False))
+        self.assertNotIn("/FAIL/COCKCROFT/1", g4native.opencourant_deck(plain)[1])
+
+    def test_6_a_deck_without_law131_is_the_bytes_c952fcc_gave(self):
+        # sha256 of the starter and of the engine file by c952fcc's writer on this model (10 Dec, before the change)
+        _name, starter, engines = g4native.opencourant_deck(elastic_brick())
+        self.assertEqual(len(engines), 1)
+        self.assertEqual(hashlib.sha256(starter.encode()).hexdigest(),
+                         "672bab8a82d3559fbcc551426d3ed147c9f4a912f5f3e827647a7d0289b56785")
+        self.assertEqual(hashlib.sha256(engines[0].encode()).hexdigest(),
+                         "471fc001c887769272766706c7fd557329cbee3e7f7e3f959cfb40a5c9e71413")
+
+    def test_7_the_brick_tests_velocity_and_history_cards(self):
+        lines = deck()[1].split("\n")
+        self.assertEqual(card(lines, "/FUNCT/401", 5), [
+            "/FUNCT/401", "velocity table 1", f20(0.0) + f20(0.0), f20(1e-4) + f20(0.05), f20(0.009) + f20(0.05)])
+        self.assertEqual(card(lines, "/IMPVEL/1", 4), [
+            "/IMPVEL/1", "velocity top",
+            "       401" + "         Z" + " " * 10 + "         0" + "       101",   # top is node set 101 (sorted)
+            f20(1.0) + f20(1.0)])
+        self.assertEqual(card(lines, "/TH/BRIC/4", 5), [
+            "/TH/BRIC/4", "bricks", "OFF       SX        SY        SZ        SXY       SYZ       SXZ       PLAS      "
+            "TEMP      PLSR      ", "DAMA      ", "         1"])
+
+    def test_negatives(self):
+        model = brick_model()
+        law = material()
+        planted = [
+            ("a third Voce term", dict(law, voce=law["voce"] + [1e6, 1.0])),
+            ("C0 is positive", dict(law, failure=dict(law["failure"], C0=-199e6))),
+            ("FAILIP", dict(law, failure=dict(law["failure"], FAILIP=0))),
+            ("ALPHA", dict(law, failure=dict(law["failure"], ALPHA=0.0))),
+            ("thermal and heating are given together", {k: v for k, v in law.items() if k != "heating"}),
+            ("eta", dict(law, heating=dict(law["heating"], eta=1.5))),
+            ("Tmelt is above Tref", dict(law, thermal=dict(law["thermal"], Tmelt=200.0))),
+            ("keys with no card", dict(law, Q3=1e6)),
+            ("elastic law", dict(law, law="plastic")),
+        ]
+        for words, bad in planted:
+            with self.subTest(words=words):
+                with self.assertRaisesRegex(ValueError, words):
+                    g4native.opencourant_deck(dict(model, material=bad))
+        elastic = elastic_brick()
+        with self.assertRaisesRegex(ValueError, "a failure needs a plastic law"):
+            g4native.opencourant_deck(dict(elastic, material=dict(elastic["material"], failure=law["failure"]),
+                                           switches=dict(elastic["switches"], failure=True)))
+        with self.assertRaisesRegex(ValueError, "history names brick 9"):
+            g4native.opencourant_deck(dict(model, history={"bricks": [9], "brick_vars": ["SZ"]}))
+        with self.assertRaisesRegex(ValueError, "an imposed velocity is"):
+            g4native.opencourant_deck(dict(model, velocities=[dict(model["velocities"][0], dir="w")]))
+        with self.assertRaisesRegex(ValueError, "starts at t = 0"):
+            g4native.opencourant_deck(dict(model, velocities=[dict(model["velocities"][0],
+                                                                    table=[[1e-5, 0.0], [1e-4, 0.05]])]))
+
+
+if __name__ == "__main__":
+    print("PLASTICITY AND FAILURE ARE WRITTEN AS THE BUILD READS THEM, AND THE OLD DECKS DO NOT MOVE")
+    unittest.main(verbosity=1)
