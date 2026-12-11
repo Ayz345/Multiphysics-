@@ -443,7 +443,8 @@ def run(build):
     w_rows = flow_rows(plas[:failed + 1], firsts, [y * f for y, f in zip(yields, factors)])[0]
     for k in (k for k in range(1, failed + 1) if plas[k - 1] <= 0 < plas[k]):
         say(f"  start of flow, row {k}, t = {t[k]!r} s: Eq. (2) at p = 0 with PLSR {plsr[k]:.6g} and TEMP "
-            f"{temp[k]:.6g} K is {yields[k]:.6g} Pa; W's factor sigma1 / sigma_eq {factors[k]:.9g}")
+            f"{temp[k]:.6g} K is {yields[k]:.6g} Pa; W's factor sigma1 / sigma_eq {factors[k]:.9g}, W's integrand at "
+            f"yield {yields[k] * factors[k]:.6g} Pa (the row's end {firsts[k]:.6g} Pa)")
     heat, ended, plain = flow_rows(plas[:failed + 1], eqs, yields)
     flowing = [k for k in range(1, failed) if heat[k] > 0]
     off_at = {k: abs((temp[k] - TR) - CHI * heat[k] / (RHO * CP)) / (CHI * heat[k] / (RHO * CP)) for k in flowing}
