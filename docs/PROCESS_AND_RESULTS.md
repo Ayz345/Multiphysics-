@@ -649,9 +649,10 @@ It sets out to assess how a structural part responds to, and breaks up
 under, a documented blast-pressure history, with its own verification and
 validation gates; earlier thermal or static validation does not qualify
 dynamic fracture. The explicit-dynamics solver is not written in the app.
-The candidate first named, OpenRadioss, was withdrawn by its owner; the
-stage uses its community fork OpenCourant (AGPL-3.0-or-later), pinned to the
-build latest-20261011 (commit cb760c2), as the catalogue's eighth engine,
+The candidate first named, OpenRadioss, had its public site and repositories
+withdrawn by their owner in 2026; this stage uses OpenCourant, a public fork
+of its code (AGPL-3.0-or-later), pinned to the build latest-20261011 (commit
+cb760c2), as one of the catalogue's eight engines,
 `opencourant` ("explicit dynamics of structures"). The build runs on the
 developer's machine and is not shipped; the smoke check holds the hash of
 the build's zip and of each QA file it reads.

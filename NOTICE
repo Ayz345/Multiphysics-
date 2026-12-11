@@ -9,8 +9,9 @@ Programs the app starts (each installed separately):
   installed copy holds no license file.
 - OpenMC 0.16.0: MIT. On Linux it runs as installed with DAGMC 3.2.4
   (BSD-2-Clause) and MOAB 5.6.0 (LGPL-3.0-or-later).
-- CalculiX 2.23 (ccx): the GNU GPL, as the program states. Its package
-  holds no license file.
+- CalculiX 2.23 (ccx): the GNU GPL, as tools/solvers/PROVENANCE.md and the
+  program's own text state it. The repository holds no CalculiX binary; the
+  user installs it.
 - OpenFOAM v2506: GPL-3.0-or-later.
 - OpenCourant, build latest-20261011 (commit cb760c2): AGPL-3.0-or-later.
   Its starter, engine and result converter run as separate programs.
