@@ -63,8 +63,9 @@ THICK = 1.5e-3              # m (l.19)
 ARM_FROM, ARM_TO, ARM_AT = 0.03, 0.09, 0.06     # m, the cross's arms (S10B_PLAN_11_ERRATUM_1, R-1025)
 SIZES = {"1.5": 1.5e-3, "0.75": 0.75e-3, "0.5": 0.5e-3}
 BRICKS = {"1.5": 10000, "0.75": 80000, "0.5": 270000}        # R-952's table; c1's 270 000 at 0.5 mm (l.444-448)
-RUN_SECONDS = {"1.5": 7200}                                   # P-9; the others after the 1.5 mm time (R-953)
-LAUNCH_FREE = 42e9          # B free on the run's drive at the start (P-9)
+RUN_SECONDS = {"1.5": 7200, "0.75": 3600, "0.5": 14400}       # P-9; 0.75 and 0.5 mm by R-1044 from the 1.5 mm time
+LAUNCH_FREE = {"1.5": 42e9, "0.75": 42e9, "0.5": 45e9}        # B free on the run's drive at the start (P-9, R-1044)
+MEMORY_STOP = 8e9           # B: the 0.75 mm peak working set x 27 / 8 over this is a STOP before 0.5 mm (R-1045)
 PMAX, TD, B = 446.2e3, 35.4e-3, 1.571       # R-1's fit (Table 2)
 IR_TABLE2 = 4904.5          # Pa s (kPa ms), Table 2's ir+
 END = 2.0e-3                # s, c1's last frame (l.437)
@@ -107,6 +108,18 @@ def load_table():
     count = round(END / TABLE_STEP)
     return [[t, friedlander(t)] for t in (round(k * TABLE_STEP, 12) for k in range(count + 1))] \
         + [[RUN_END, friedlander(RUN_END)]]
+
+
+def peak_memory():
+    """R-1045, R-1047: this process's peak working set by psutil as the engines' venv holds it, nothing installed:
+    (psutil's version, the peak in B), or None if psutil does not import. The engine is a child process: its memory
+    is not in this peak, which holds the model, the deck's writing (the face guard, NOTE A of LINE_S10B_P5_CODE_9)
+    and the reading."""
+    try:
+        import psutil
+    except ImportError:
+        return None
+    return psutil.__version__, psutil.Process().memory_info().peak_wset
 
 
 def frames_by_sample(times):
@@ -283,6 +296,10 @@ def self_test():
             or not 0.4 * every < RUN_END - END < 0.6 * every:
         raise Red(RED[3].format(what=f"the self-test: the run's end {RUN_END!r} s does not give the schedule's "
                                      f"{round(END / every) + 1} rows"))
+    # R-1047: the run tables hold each size
+    if not set(RUN_SECONDS) == set(LAUNCH_FREE) == set(SIZES) == set(BRICKS):
+        raise Red(RED[3].format(what="the self-test: RUN_SECONDS, LAUNCH_FREE and SIZES do not name the same sizes"))
+    checks += 1
     # R-1041: frames by sample on planted times: a frame a cycle past each sample but sample 40 (none: a red), a
     # second frame after sample 41's (listed, not taken: one frame a sample), and one past the last sample's half
     # (listed, not taken); R-1042: sample 79's frame 1e-10 s below it, as a float32 time can read, taken for it
@@ -402,9 +419,10 @@ def run(size, build):
     if size not in RUN_SECONDS:
         raise Red(RED[3].format(what=f"no timeout is ruled for {size} mm yet (R-953: after the 1.5 mm time)"))
     free = shutil.disk_usage(tempfile.gettempdir()).free
-    say(f"  {tempfile.gettempdir()}: {free} B free at the start, the launch line {LAUNCH_FREE:.0f} B")
-    if free < LAUNCH_FREE:
-        raise Red(RED[3].format(what=f"STOP: {free} B free, under the launch line {LAUNCH_FREE:.0f} B"))
+    say(f"  {tempfile.gettempdir()}: {free} B free at the start, the launch line {LAUNCH_FREE[size]:.0f} B; the "
+        f"solver's timeout {RUN_SECONDS[size]} s")
+    if free < LAUNCH_FREE[size]:
+        raise Red(RED[3].format(what=f"STOP: {free} B free, under the launch line {LAUNCH_FREE[size]:.0f} B"))
     model, grid = plate_model(size)
     folder = tempfile.mkdtemp(prefix=f"opencourant_slit_plate_{size}_")
     path = os.path.join(folder, "model.json")
@@ -461,6 +479,15 @@ def run(size, build):
     got = reports(dict(series, configurations=[written[i] for _k, i in taken]), model, grid)
     size_bytes = sum(p.stat().st_size for p in Path(folder).rglob("*") if p.is_file())
     say(f"  run: {seconds:.1f} s of solver; {len(history['time'])} history rows; folder {folder}, {size_bytes} B")
+    peak = peak_memory()
+    if peak is None:
+        say("  peak working set of this process: NOT READ (psutil does not import)")
+    else:
+        say(f"  peak working set of this process (psutil {peak[0]}, memory_info().peak_wset): {peak[1]} B")
+        if size == "0.75":
+            scaled = peak[1] * 27 / 8
+            say(f"  R-1045: that peak x 27 / 8 = {scaled:.0f} B against {MEMORY_STOP:.0f} B: "
+                f"{'over: a STOP before 0.5 mm, for Gate' if scaled > MEMORY_STOP else 'under'}")
     if warned:
         raise Red(RED[40].format(count=len(warned), folder=folder))
     say(f"PASS: OpenCourant {smoke.RELEASE} ({smoke.COMMIT[:7]}); c1's slit plate, the quarter at {size} mm "
