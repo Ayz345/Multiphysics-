@@ -56,7 +56,7 @@ for folder in (str(ROOT), str(HERE)):
     if folder not in sys.path:
         sys.path.insert(0, folder)
 
-from check_opencourant_contact import say  # noqa: E402
+from check_opencourant_contact import NOT_HERE, say  # noqa: E402
 
 # c1's Tables 3 and 4 (C1_PDF_P3_5.txt l.311-316), SI
 SIGMA0, Q1, C1, Q2, C2, PDOT0, WC = 115.0e6, 97.5e6, 24.9, 240.9e6, 2.0, 5e-4, 199.0e6
@@ -298,6 +298,20 @@ def self_test():
             and verdicts == [True, True, False, False, False]):
         raise Red(RED[3].format(what=f"the deletion band on a planted deletion row ({w_rows}, {band}, {verdicts})"))
     checks += 1
+    # R-1036: red 4's text on a planted failure: the message with its not-here words replaced, and the innermost
+    # file:line, here this file's raise
+    def planted():
+        raise ValueError(f"OpenCourant is {NOT_HERE[0]}: T01.csv holds 200 rows, not the schedule's 201")
+    try:
+        planted()
+    except ValueError as error:
+        text = failure_text(error)
+    line = planted.__code__.co_firstlineno + 1
+    if text != (f"ValueError: OpenCourant is [a not-here word]: T01.csv holds 200 rows, not the schedule's 201 at "
+                f"{os.path.basename(__file__)}:{line}") or any(word in text for word in NOT_HERE) \
+            or failure_text(KeyError("x")) != "KeyError: 'x'":
+        raise Red(RED[3].format(what=f"red 4's text on a planted failure ({text})"))
+    checks += 1
     table = velocity_table()
     lift, worst = 0.0, 0.0                  # the top face's lift, the trapezoid of the table's velocities
     for (t0, v0), (t1, v1) in zip(table, table[1:]):
@@ -311,7 +325,7 @@ def self_test():
     say(f"PASS: self-test, {checks} checks: the brick's 2612 deck with LAW131 and /FAIL/COCKCROFT, its /IMPVEL and "
         f"/TH/BRIC lines, the brick's unnamed columns laid by their codes and six planted refusals, the listing "
         f"reader on planted lines, Eq. (2) at rest, the flow integral on a planted yield crossing, the deletion "
-        f"band on a planted deletion row, the constant-rate velocity table")
+        f"band on a planted deletion row, red 4's text on a planted failure, the constant-rate velocity table")
     return 0
 
 
@@ -334,6 +348,19 @@ def flow_rows(plas, ends, at_yield):
         end.append(end[-1] + (ends[k] * dp if crossing else trapezoid))
         form.append(form[-1] + (0.5 * (at_yield[k] + ends[k]) * dp if crossing else trapezoid))
     return form, end, plain
+
+
+def failure_text(error):
+    """R-1036: red 4's kind with the exception's own message and its innermost file:line (P5_PLATE_15_DIAG.txt: the
+    kind alone hid g4native.py:7639's row guard). A not-here word in the message is replaced, so the line still
+    passes through say (red 2's rule, R-778)."""
+    import traceback
+    message = str(error)
+    for word in NOT_HERE:
+        message = message.replace(word, "[a not-here word]")
+    frames = traceback.extract_tb(error.__traceback__) if error.__traceback__ is not None else []
+    where = f" at {os.path.basename(frames[-1].filename)}:{frames[-1].lineno}" if frames else ""
+    return f"{type(error).__name__}: {message}{where}"
 
 
 def deletion_band(w_rows, plas, ends, failed):
@@ -413,7 +440,7 @@ def run(build):
         raise Red(RED[41].format(what=misses[0], folder=folder))
     if isinstance(result, Exception):
         engine_tail(folder)
-        raise Red(RED[4].format(kind=type(result).__name__, folder=folder))
+        raise Red(RED[4].format(kind=failure_text(result), folder=folder))
     warned = []
     for listing in sorted(Path(folder).glob("*_[0-9][0-9][0-9][0-9].out")):
         lines = listing.read_text(encoding="utf-8", errors="replace").splitlines()

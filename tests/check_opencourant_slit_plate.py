@@ -16,7 +16,10 @@ al., EPJ Web of Conferences 183, 01032 (2018); C1_PDF_P3_5.txt l.82-84), 1.5 mm 
   grid's (R-1021, NOTE B), and no contact is written between the cut's faces;
 - P-1's load as c1 applies it: Eq. (1), Pr(t) = Pmax (1 - t/td) exp(-b t/td) with R-1's printed fit (Table 2:
   446.2 kPa, 35.4 ms, 1.571; C1_PDF_P3_5.txt l.229), the shock's arrival at t = 0 (l.459-460), sampled every
-  TABLE_STEP to END, as a pressure on the z = 0 faces (/SURF/SEG, P-4) pushing toward +z. Recorded, not mended
+  TABLE_STEP to END and one point more at RUN_END, as a pressure on the z = 0 faces (/SURF/SEG, P-4) pushing toward
+  +z. The run ends at RUN_END = END + HISTORY_EVERY / 2 (R-1038, piece 1's form): the engine stops at its end time
+  before writing a history row there (P5_PLATE_15_DIAG.txt, Gate's read: the last of 200 rows at 1.990179e-3 s), so
+  the schedule's 201 rows reach END itself. Recorded, not mended
   (R-1021, NOTE C): the fit's own impulse to td+ is 4984.6 kPa ms against Table 2's 4904.5 (1.6 %), and P-1's
   incident peak is 6.0 % above R-1's (l.229-230), which c1 assumes negligible (l.177-181);
 - /ANIM/MASS on, the ANIM every FIELDS_EVERY (R-958), the plate centre's DZ every HISTORY_EVERY.
@@ -53,7 +56,7 @@ for folder in (str(ROOT), str(HERE)):
         sys.path.insert(0, folder)
 
 from check_opencourant_contact import say  # noqa: E402
-from check_opencourant_failure import engine_tail, material  # noqa: E402
+from check_opencourant_failure import engine_tail, failure_text, material  # noqa: E402
 
 QUARTER = 0.15              # m, half the exposed side (C1_PDF_P3_5.txt l.82-84)
 THICK = 1.5e-3              # m (l.19)
@@ -65,6 +68,8 @@ LAUNCH_FREE = 42e9          # B free on the run's drive at the start (P-9)
 PMAX, TD, B = 446.2e3, 35.4e-3, 1.571       # R-1's fit (Table 2)
 IR_TABLE2 = 4904.5          # Pa s (kPa ms), Table 2's ir+
 END = 2.0e-3                # s, c1's last frame (l.437)
+RUN_END = END + 0.5e-5      # s, END + HISTORY_EVERY / 2 (R-1038): no history row on the run's end time
+FRAME_SLACK = 1e-6          # of FIELDS_EVERY: a frame's single-precision time still "at" its sample (R-1041)
 TABLE_STEP = 1e-5           # s
 HISTORY_EVERY = 1e-5        # s
 FIELDS_EVERY = 2.5e-5       # s, 81 ANIM times to END (R-958)
@@ -95,8 +100,29 @@ def impulse(t):
 
 
 def load_table():
+    """Eq. (1) every TABLE_STEP from 0 to END, then one point at RUN_END, so the table reaches the run's end."""
     count = round(END / TABLE_STEP)
-    return [[t, friedlander(t)] for t in (round(k * TABLE_STEP, 12) for k in range(count + 1))]
+    return [[t, friedlander(t)] for t in (round(k * TABLE_STEP, 12) for k in range(count + 1))] \
+        + [[RUN_END, friedlander(RUN_END)]]
+
+
+def frames_by_sample(times):
+    """R-1041: one frame per ANIM sample k x FIELDS_EVERY, k = 0 to END / FIELDS_EVERY: the first frame at or past
+    the sample (FRAME_SLACK of an interval below it, the times being single precision) and before the sample plus
+    half an interval. Returns (taken, (sample index, frame index) pairs; missing, the samples with no frame; left,
+    the frame indexes not taken)."""
+    count = round(END / FIELDS_EVERY)
+    taken, missing = [], []
+    for k in range(count + 1):
+        sample = k * FIELDS_EVERY
+        hit = next((i for i, t in enumerate(times)
+                    if sample - FRAME_SLACK * FIELDS_EVERY <= t < sample + 0.5 * FIELDS_EVERY), None)
+        if hit is None:
+            missing.append(k)
+        else:
+            taken.append((k, hit))
+    used = {i for _k, i in taken}
+    return taken, missing, [i for i in range(len(times)) if i not in used]
 
 
 def cuts_for(h):
@@ -165,7 +191,7 @@ def plate_model(size, cuts=None, split_ends=False):
              "supports": [{"set": "axis", "fix": "xy"}, {"set": "sym_x", "fix": "x"}, {"set": "sym_y", "fix": "y"},
                           {"set": "clamp", "fix": "xyz"}],
              "load": {"kind": "pressure", "faces": faces, "table": load_table()},
-             "times": {"end": END, "history_every": HISTORY_EVERY, "fields_every": FIELDS_EVERY, "anim_mass": True},
+             "times": {"end": RUN_END, "history_every": HISTORY_EVERY, "fields_every": FIELDS_EVERY, "anim_mass": True},
              "history": {"sets": ["centre"], "vars": ["DZ"]},
              "switches": {"contact": False, "erosion": False, "failure": True, "plasticity": True, "restart": False}}
     return model, {"h": h, "n": n, "layers": layers, "cuts": cuts, "copies": len(extra)}
@@ -239,15 +265,36 @@ def self_test():
             raise Red(RED[3].format(what=f"the self-test: a planted cut {word} is not caught ({problems})"))
     checks += 2
     table = load_table()
-    trapezoid = sum(0.5 * (a[1] + b[1]) * (b[0] - a[0]) for a, b in zip(table, table[1:]))
+    to_end = table[:-1]
+    trapezoid = sum(0.5 * (a[1] + b[1]) * (b[0] - a[0]) for a, b in zip(to_end, to_end[1:]))
     exact = impulse(END)
     fit = impulse(TD)
-    if table[0] != [0.0, PMAX] or table[-1][0] != END or len(table) != round(END / TABLE_STEP) + 1 \
-            or abs(trapezoid - exact) > 1e-7 * exact:
-        raise Red(RED[3].format(what="the self-test: the load table is not Eq. (1) from 0 to END, or its impulse is "
-                                     "off the closed form"))
-    checks += 1
-    say(f"  the load: {len(table)} points, Pr(0) {table[0][1]:.6g} Pa, Pr(END) {table[-1][1]:.6g} Pa; impulse to "
+    if table[0] != [0.0, PMAX] or to_end[-1][0] != END or len(to_end) != round(END / TABLE_STEP) + 1 \
+            or table[-1] != [RUN_END, friedlander(RUN_END)] or abs(trapezoid - exact) > 1e-7 * exact:
+        raise Red(RED[3].format(what="the self-test: the load table is not Eq. (1) from 0 to END and one point at "
+                                     "RUN_END, or its impulse is off the closed form"))
+    # R-1038: the run's end is half a history interval past END, so SOLVE's schedule asks END's row and no row lies
+    # on the end
+    every = HISTORY_EVERY
+    if int(math.floor(RUN_END / every + 1e-9)) + 1 != round(END / every) + 1 \
+            or not 0.4 * every < RUN_END - END < 0.6 * every:
+        raise Red(RED[3].format(what=f"the self-test: the run's end {RUN_END!r} s does not give the schedule's "
+                                     f"{round(END / every) + 1} rows"))
+    # R-1041: frames by sample on planted times: a frame a cycle past each sample but sample 40 (none: a red), a
+    # second frame after sample 41's (listed, not taken: one frame a sample), and one past the last sample's half
+    # (listed, not taken)
+    step = 1.9e-7
+    planted = [0.0] + [k * FIELDS_EVERY + step for k in range(1, 81) if k != 40] + [41 * FIELDS_EVERY + 2 * step,
+                                                                                   END + 0.6 * FIELDS_EVERY]
+    planted.sort()
+    taken, missing, left = frames_by_sample(planted)
+    if missing != [40] or len(taken) != 80 or [planted[i] for i in left] != [41 * FIELDS_EVERY + 2 * step,
+                                                                              END + 0.6 * FIELDS_EVERY] \
+            or taken[-1] != (80, planted.index(80 * FIELDS_EVERY + step)) or taken[0] != (0, 0):
+        raise Red(RED[3].format(what=f"the self-test: frames by sample on planted times ({missing}, {left})"))
+    checks += 3
+    say(f"  the load: {len(table)} points, Pr(0) {table[0][1]:.6g} Pa, Pr(END) {to_end[-1][1]:.6g} Pa, the last at "
+        f"RUN_END {RUN_END!r} s {table[-1][1]:.6g} Pa; the run to RUN_END, 201 history rows to END; impulse to "
         f"END {trapezoid:.8g} Pa s by the table's trapezoid, {exact:.8g} closed form ({(trapezoid - exact) / exact:.2e}"
         f"); the fit's ir+ to td+ {fit:.6g} Pa s against Table 2's {IR_TABLE2:g} ({(fit - IR_TABLE2) / IR_TABLE2:+.2%}"
         f"), recorded, not mended")
@@ -263,8 +310,12 @@ def self_test():
             or [line for line in lines if line.startswith("/BCS/")] != ["/BCS/1", "/BCS/2", "/BCS/3", "/BCS/4"]:
         raise Red(RED[3].format(what="the self-test: the 1.5 mm deck is not a 2612 deck with LAW131, Cockcroft, the "
                                      "z = 0 faces as /SURF/SEG/1 under /PLOAD/1, and four supports"))
-    if len(engines) != 1 or "/ANIM/MASS" not in engines[0].split("\n"):
+    engine = engines[0].split("\n") if len(engines) == 1 else []
+    if "/ANIM/MASS" not in engine:
         raise Red(RED[3].format(what="the self-test: the engine file holds no /ANIM/MASS"))
+    runs = [engine[k + 1] for k, line in enumerate(engine) if line.startswith("/RUN/")]
+    if runs != [format(RUN_END, ".17g")]:
+        raise Red(RED[3].format(what=f"the self-test: the engine file runs to {runs}, not RUN_END {RUN_END!r} s"))
     # R-1031: the first loaded face crossed (N1 N3 N2 N4, a bow-tie segment) is refused by the writer
     crossed = [first[0], first[2], first[1], first[3]]
     try:
@@ -274,11 +325,12 @@ def self_test():
             raise Red(RED[3].format(what=f"the self-test: a crossed face is refused for another reason ({refused})"))
     else:
         raise Red(RED[3].format(what=f"the self-test: the crossed face {crossed} is written"))
-    checks += 3
+    checks += 4
     say(f"PASS: self-test, {checks} checks: the quarter at 1.5, 0.75 and 0.5 mm (R-952's brick counts, the cut's node "
         f"copies, one fragment, no face shared across the cross's arms and the faces past their ends shared); a "
         f"planted cut not made and a planted detaching cut, each caught; the load table on Eq. (1)'s closed form; the "
-        f"1.5 mm deck's cards and /ANIM/MASS; a planted crossed face, refused")
+        f"1.5 mm deck's cards, /ANIM/MASS and its run to RUN_END; a planted crossed face, refused; the run's end "
+        f"against the schedule's rows; frames by sample on planted times")
     return 0
 
 
@@ -359,7 +411,7 @@ def run(size, build):
             None, {"model": path, "build": build, "timeout": RUN_SECONDS[size]}, folder)
     except Exception as error:
         engine_tail(folder)
-        raise Red(RED[4].format(kind=type(error).__name__, folder=folder))
+        raise Red(RED[4].format(kind=failure_text(error), folder=folder))
     seconds = time.monotonic() - started
     engine_tail(folder)
     warned = []
@@ -391,7 +443,17 @@ def run(size, build):
         raise Red(RED[5].format(what="the ids or the corners by id are not the model's", folder=folder))
     say(f"  {len(paths)} ANIM files read in {read_seconds:.1f} s, times {series['configurations'][0].time!r} to "
         f"{series['configurations'][-1].time!r} s")
-    got = reports(series, model, grid)
+    written = series["configurations"]
+    taken, missing, left = frames_by_sample([c.time for c in written])
+    say(f"  frames by sample (R-1041): {len(written)} written, {len(taken)} taken for {round(END / FIELDS_EVERY) + 1} "
+        f"samples to END, {len(left)} not taken")
+    for k, i in taken:
+        say(f"    sample {k}: {k * FIELDS_EVERY!r} s, frame {i + 1} at {written[i].time!r} s")
+    for i in left:
+        say(f"    not taken: frame {i + 1} at {written[i].time!r} s")
+    if missing:
+        raise Red(RED[5].format(what=f"no frame for the sample(s) {missing} (R-1041)", folder=folder))
+    got = reports(dict(series, configurations=[written[i] for _k, i in taken]), model, grid)
     size_bytes = sum(p.stat().st_size for p in Path(folder).rglob("*") if p.is_file())
     say(f"  run: {seconds:.1f} s of solver; {len(history['time'])} history rows; folder {folder}, {size_bytes} B")
     if warned:
