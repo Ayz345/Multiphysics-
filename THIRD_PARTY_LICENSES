@@ -342,14 +342,12 @@ express Statement of Purpose.
 ==============================================================================
 
 The files below state no license in the FMU, and OpenModelica's sources at
-v1.27.1 hold no license file for them. Their license texts are not held
+v1.27.1 hold no license file for them. Their license text is not held
 here.
-- CLAPACK (sources/external_solvers/: the LAPACK and BLAS routines
-  translated by f2c, clapack.h, blaswrap.h).
 - f2c's support code (sources/external_solvers/: f2c.h, F77_aloc.c,
   exit_.c, i_nint.c, pow_di.c, s_cat.c, s_cmp.c, s_copy.c).
-MINPACK (cminpack) and libcsv state no license in the FMU either; their
-license texts, from OpenModelica's sources, are in sections 9 and 10.
+MINPACK (cminpack), libcsv and CLAPACK state no license in the FMU either;
+their license texts are in sections 9, 10 and 11.
 
 ==============================================================================
 8. libwinpthread-1.dll
@@ -1016,3 +1014,64 @@ necessary.  Here is a sample; alter the names:
   Ty Coon, President of Vice
 
 That's all there is to it!
+
+==============================================================================
+11. CLAPACK
+==============================================================================
+
+sources/external_solvers/: the LAPACK and BLAS routines translated by f2c,
+clapack.h, blaswrap.h. OpenModelica's own list of the code it links
+(OMCompiler/COPYING at v1.27.1, l.313-315) names LAPACK under a BSD license;
+CLAPACK 3.2.1 (clapack.h: "header file for clapack 3.2.1") is LAPACK
+translated to C by f2c; the text below is LAPACK's, as SciPy 1.18.1's
+license file holds it for the LAPACK it bundles (its LICENSE.txt, the
+LAPACK entry, "License: BSD-3-Clause-Open-MPI"):
+
+Copyright (c) 1992-2013 The University of Tennessee and The University
+                        of Tennessee Research Foundation.  All rights
+                        reserved.
+Copyright (c) 2000-2013 The University of California Berkeley. All
+                        rights reserved.
+Copyright (c) 2006-2013 The University of Colorado Denver.  All rights
+                        reserved.
+
+$COPYRIGHT$
+
+Additional copyrights may follow
+
+$HEADER$
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+- Redistributions of source code must retain the above copyright
+  notice, this list of conditions and the following disclaimer.
+
+- Redistributions in binary form must reproduce the above copyright
+  notice, this list of conditions and the following disclaimer listed
+  in this license in the documentation and/or other materials
+  provided with the distribution.
+
+- Neither the name of the copyright holders nor the names of its
+  contributors may be used to endorse or promote products derived from
+  this software without specific prior written permission.
+
+The copyright holders provide no reassurances that the source code
+provided does not infringe any patent, copyright, or any other
+intellectual property rights of third parties.  The copyright holders
+disclaim any liability to any recipient for claims brought against
+recipient by any third party for infringement of that parties
+intellectual property rights.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.

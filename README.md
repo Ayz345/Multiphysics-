@@ -1132,3 +1132,6 @@ which carry OpenModelica's run-time system and other code (see
 [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES)), and the conjugate heat case in
 `examples/engines/cht`, adapted from a preCICE tutorial under the LGPL-3.0
 (see its [NOTICE](examples/engines/cht/NOTICE)).
+
+The FMU files hold MINPACK's code: This product includes software developed
+by the University of Chicago, as Operator of Argonne National Laboratory.
