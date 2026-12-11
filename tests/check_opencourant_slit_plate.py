@@ -69,7 +69,10 @@ PMAX, TD, B = 446.2e3, 35.4e-3, 1.571       # R-1's fit (Table 2)
 IR_TABLE2 = 4904.5          # Pa s (kPa ms), Table 2's ir+
 END = 2.0e-3                # s, c1's last frame (l.437)
 RUN_END = END + 0.5e-5      # s, END + HISTORY_EVERY / 2 (R-1038): no history row on the run's end time
-FRAME_SLACK = 1e-6          # of FIELDS_EVERY: a frame's single-precision time still "at" its sample (R-1041)
+FRAME_SLACK = 1e-4          # of FIELDS_EVERY, 2.5e-9 s: a frame's time below its sample still "at" it (R-1042)
+# R-1042: the ANIM time is float32; its spacing near 2e-3 s is 2.33e-10 s, so a frame a little past its sample can
+# read up to half of that, 1.16e-10 s, below it. 1e-4 of an interval is some ten spacings there, far inside half
+# an interval (LINE_S10B_P5_CODE_10 MUST-1; 1e-6, 2.5e-11 s, was below the rounding)
 TABLE_STEP = 1e-5           # s
 HISTORY_EVERY = 1e-5        # s
 FIELDS_EVERY = 2.5e-5       # s, 81 ANIM times to END (R-958)
@@ -282,17 +285,19 @@ def self_test():
                                      f"{round(END / every) + 1} rows"))
     # R-1041: frames by sample on planted times: a frame a cycle past each sample but sample 40 (none: a red), a
     # second frame after sample 41's (listed, not taken: one frame a sample), and one past the last sample's half
-    # (listed, not taken)
+    # (listed, not taken); R-1042: sample 79's frame 1e-10 s below it, as a float32 time can read, taken for it
     step = 1.9e-7
-    planted = [0.0] + [k * FIELDS_EVERY + step for k in range(1, 81) if k != 40] + [41 * FIELDS_EVERY + 2 * step,
-                                                                                   END + 0.6 * FIELDS_EVERY]
+    below = 79 * FIELDS_EVERY - 1e-10
+    planted = [0.0] + [k * FIELDS_EVERY + step for k in range(1, 81) if k not in (40, 79)] \
+        + [below, 41 * FIELDS_EVERY + 2 * step, END + 0.6 * FIELDS_EVERY]
     planted.sort()
     taken, missing, left = frames_by_sample(planted)
     if missing != [40] or len(taken) != 80 or [planted[i] for i in left] != [41 * FIELDS_EVERY + 2 * step,
                                                                               END + 0.6 * FIELDS_EVERY] \
-            or taken[-1] != (80, planted.index(80 * FIELDS_EVERY + step)) or taken[0] != (0, 0):
+            or taken[-1] != (80, planted.index(80 * FIELDS_EVERY + step)) or taken[0] != (0, 0) \
+            or (79, planted.index(below)) not in taken:
         raise Red(RED[3].format(what=f"the self-test: frames by sample on planted times ({missing}, {left})"))
-    checks += 3
+    checks += 4
     say(f"  the load: {len(table)} points, Pr(0) {table[0][1]:.6g} Pa, Pr(END) {to_end[-1][1]:.6g} Pa, the last at "
         f"RUN_END {RUN_END!r} s {table[-1][1]:.6g} Pa; the run to RUN_END, 201 history rows to END; impulse to "
         f"END {trapezoid:.8g} Pa s by the table's trapezoid, {exact:.8g} closed form ({(trapezoid - exact) / exact:.2e}"
