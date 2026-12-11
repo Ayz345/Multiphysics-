@@ -164,10 +164,14 @@ class Failure(unittest.TestCase):
         self.assertNotIn("/ANIM/MASS", deck()[2][0].split("\n"))
         planted = [
             ("not a face of one of the model's bricks", [[1, 2, 8, 7]]),
+            ("not a face of one of the model's bricks in its cyclic order", [[1, 4, 2, 3]]),
             ("names node 99", [[1, 2, 4, 99]]),
             ("4 distinct nodes", [[1, 2, 4]]),
             ("at least one face", []),
         ]
+        for taken in ([[3, 4, 2, 1]], [[2, 4, 3, 1]], [[4, 3, 1, 2]]):
+            with self.subTest(taken=taken):
+                g4native.opencourant_deck(dict(model, load=dict(model["load"], faces=taken)))
         for words, faces in planted:
             with self.subTest(words=words):
                 with self.assertRaisesRegex(ValueError, words):

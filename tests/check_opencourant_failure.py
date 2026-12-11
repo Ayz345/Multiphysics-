@@ -21,9 +21,10 @@ come unnamed and are named by the engine's codes, BRIC_CODES, R-1004) is read ag
   end stress and the trapezoid after it (R-1011, flow_rows, W's integral too, R-1012); the stress is read against
   Eq. (2) whole, its rate and thermal terms on;
 - the deletion: W, the integral of max(sigma1, 0) dp from the rows (Eq. (4)), reaches C0 in the row where OFF first
-  leaves 1: C0 in (W at the row before, W at that row], where in that interval W's integrand is the row before's
-  value (R-1016: the element carried that stress until its deletion inside the interval; the deleted row's zero
-  stress is the deletion, not the flow).
+  leaves 1. In that interval W's integrand is the row before's value (R-1016: the element carried that stress until
+  its deletion inside the interval; the deleted row's zero stress is the deletion, not the flow), and PLAS stops at
+  the deletion, so W at that row by this form is C0 by the engine's own rule (R-1030): W at the row before is below
+  C0, and W at the row is within DELETION_BAND of C0, both margins printed.
 The band on the stress and on the temperature is STRESS_BAND and TEMP_BAND of the value (proposed, stated; the
 engine's iterative return mapping's tolerance is NOT READ). The plate at three sizes (S10B_PLAN_9 (b), R-952,
 R-958) is check_opencourant_slit_plate.py (S10B_PLAN_11, R-1020 to R-1028). Its deletion times are stated with their lag:
@@ -35,8 +36,8 @@ writer's self-test, or the build not the pinned release's; 41 the starter's list
 written, or it holds a WARNING ID or ERROR ID line (R-964: a STOP), read first, whether or not the run went on; on it
 each word's hit count and the listing's material block are printed first (R-968), so a refused card is told from a
 wording or a duplicate miss; 4 the run failed or a listing holds a WARNING ID or ERROR ID (the engine listing's tail
-is printed, R-967: what it prints once no element is active); 5 the history's columns;
-6 the stress against Eq. (2); 7 the temperature against Eq. (3); 8 the deletion against C0 (R-1016's band).
+is printed, R-967: what it prints once no element is active); 5 the history's columns; 6 the stress against
+Eq. (2); 7 the temperature against Eq. (3); 8 the deletion against C0 (R-1016's form, R-1030's band).
 Red 2 alone may carry a not-here word; every other message passes through say; any other exception prints
 "FAIL 0:" and its type name.
 """
@@ -75,6 +76,7 @@ TABLE_STEP = 1e-5           # s, the velocity table's sampling
 RUN_SECONDS = 1800
 STRESS_BAND = 0.01          # of Eq. (2)'s value, proposed
 TEMP_BAND = 0.01            # of the temperature rise, proposed
+DELETION_BAND = 1e-3        # of C0, |W at the failure row - C0| (R-1030); the run prints red 7's ratio beside it
 VARS = ["OFF", "SX", "SY", "SZ", "SXY", "SYZ", "SXZ", "PLAS", "TEMP", "PLSR"]
 BRICK = 1
 # The /TH/BRIC variables' codes: their places in the starter's table VARS (hm_read_thgrou.F l.416-420, VARS1 first,
@@ -284,15 +286,17 @@ def self_test():
                zip(sum(forms, []), [0.0, 0.0, 2.75, 8.85] + [0.0, 0.0, 3.0, 9.1] + [0.0, 0.0, 2.5, 8.6])):
         raise Red(RED[3].format(what=f"the flow integral's forms on a planted yield crossing ({forms})"))
     checks += 1
-    # R-1016: a planted deletion row: PLAS 0, 0.1, 0.2, 0.25 under max(sigma1, 0) of 0, 100, 100 and the deleted
-    # row's 0; the trapezoid gives W 0, 5, 15, 17.5, R-1016's form at the failure row 15 + 100 x 0.05 = 20; C0 19 is
-    # in (15, 20], 21 and 15 are not
+    # R-1016, R-1030: a planted deletion row: PLAS 0, 0.1, 0.2, 0.25 under max(sigma1, 0) of 0, 100, 100 and the
+    # deleted row's 0; the trapezoid gives W 0, 5, 15, 17.5, R-1016's form at the failure row 15 + 100 x 0.05 = 20.
+    # C0 at 20 holds, just inside the band (20.019: |20 - C0| = 0.019 <= 0.020019) holds, just outside on either side
+    # (20.03 and 19.97: 0.03 over 0.02003 and 0.01997) does not, and 15 (W at the row before not below it) does not
     plas, firsts = [0.0, 0.1, 0.2, 0.25], [0.0, 100.0, 100.0, 0.0]
     w_rows = flow_rows(plas, firsts, [None, 0.0, None, None])[0]
     band = deletion_band(w_rows, plas, firsts, 3)
+    verdicts = [deletion_holds(*band, c0) for c0 in (20.0, 20.019, 20.03, 19.97, 15.0)]
     if not (math.isclose(w_rows[3], 17.5) and math.isclose(band[0], 15.0) and math.isclose(band[1], 20.0)
-            and band[0] < 19.0 <= band[1] and not band[0] < 21.0 <= band[1] and not band[0] < 15.0 <= band[1]):
-        raise Red(RED[3].format(what=f"the deletion band on a planted deletion row ({w_rows}, {band})"))
+            and verdicts == [True, True, False, False, False]):
+        raise Red(RED[3].format(what=f"the deletion band on a planted deletion row ({w_rows}, {band}, {verdicts})"))
     checks += 1
     table = velocity_table()
     lift, worst = 0.0, 0.0                  # the top face's lift, the trapezoid of the table's velocities
@@ -336,8 +340,14 @@ def deletion_band(w_rows, plas, ends, failed):
     """R-1016: (W at the row before the failure row, W at the failure row) where, in the interval where OFF leaves 1,
     W's integrand is the row before's value ends[failed - 1]: the element carried that stress until its deletion
     inside the interval, and the failure row's zero stress is the deletion, not the flow (p5_brick_3.txt's 0 margin:
-    the trapezoid there took half the increment, LINE_S10B_P5_BRICK_RUN_3 NOTE B). Red 8 asks C0 in (before, at]."""
+    the trapezoid there took half the increment, LINE_S10B_P5_BRICK_RUN_3 NOTE B). Red 8 asks deletion_holds."""
     return w_rows[failed - 1], w_rows[failed - 1] + ends[failed - 1] * (plas[failed] - plas[failed - 1])
+
+
+def deletion_holds(before, at, c0):
+    """R-1030: PLAS stops at the deletion, so W at the failure row by R-1016's form is C0 by the engine's own rule:
+    W at the row before is below C0 (OFF was still 1 there), and |W at the row - C0| is at most DELETION_BAND of C0."""
+    return before < c0 and abs(at - c0) <= DELETION_BAND * c0
 
 
 def brick_columns(history, names, folder):
@@ -486,13 +496,17 @@ def run(build):
                                      f"{(temp[hot] - TR) / heat[hot]:.6g}, chi/(rho cp) "
                                      f"{CHI / (RHO * CP):.6g}): {temp_off:.4%} over {TEMP_BAND:.0%}", folder=folder))
     before, at = deletion_band(w_rows, plas, firsts, failed)
-    say(f"  deletion, row {failed}, t = {t[failed]!r} s: W at the row before {before:.9g} Pa (C0 - W {WC - before:.6g} "
-        f"Pa), at the row by R-1016's form {at:.9g} Pa (W - C0 {at - WC:.6g} Pa); the trapezoid with the deleted "
-        f"row's zero stress gave {w_rows[failed]:.9g} Pa")
-    if not before < WC <= at:
+    last = flowing[-1]
+    ratio = (temp[last] - TR) / heat[last]
+    say(f"  deletion, row {failed}, t = {t[failed]!r} s: W at the row before {before:.9g} Pa (C0 - W {WC - before:.9g} "
+        f"Pa), at the row by R-1016's form {at:.9g} Pa (W - C0 {at - WC:.9g} Pa, {(at - WC) / WC:.4e} of C0 against "
+        f"the band {DELETION_BAND:.1e}); the trapezoid with the deleted row's zero stress gave {w_rows[failed]:.9g} Pa")
+    say(f"  beside the band (R-1030, R-1034): red 7's rise / integral at row {last}, the last before failure, "
+        f"{ratio:.9g} against chi/(rho cp) {CHI / (RHO * CP):.9g}, {ratio / (CHI / (RHO * CP)) - 1:.4e} relative")
+    if not deletion_holds(before, at, WC):
         raise Red(RED[8].format(what=f"OFF leaves 1 at t = {t[failed]!r} s with W {before:.9g} Pa at the row before "
-                                     f"and {at:.9g} Pa at it by R-1016's form: C0 {WC:.6g} Pa is not in (W before, "
-                                     f"W at]", folder=folder))
+                                     f"and {at:.9g} Pa at it by R-1016's form: C0 {WC:.9g} Pa asks W before below it "
+                                     f"and W at within {DELETION_BAND:.1e} of it (R-1030)", folder=folder))
     engine_tail(folder)
     say(f"  run: {seconds:.1f} s; {rows} rows; yield to failure {len(yielded)} rows; failure row t = {t[failed]!r} s "
         f"(the estimate {FAILURE_T!r} s), p = {plas[failed]:.5f}, T = {temp[failed]:.3f} K, OFF {off[failed]!r}; "

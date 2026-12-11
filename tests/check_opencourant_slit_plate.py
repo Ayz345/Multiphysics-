@@ -265,11 +265,20 @@ def self_test():
                                      "z = 0 faces as /SURF/SEG/1 under /PLOAD/1, and four supports"))
     if len(engines) != 1 or "/ANIM/MASS" not in engines[0].split("\n"):
         raise Red(RED[3].format(what="the self-test: the engine file holds no /ANIM/MASS"))
-    checks += 2
+    # R-1031: the first loaded face crossed (N1 N3 N2 N4, a bow-tie segment) is refused by the writer
+    crossed = [first[0], first[2], first[1], first[3]]
+    try:
+        g4native.opencourant_deck(dict(model, load=dict(model["load"], faces=[crossed, *model["load"]["faces"][1:]])))
+    except ValueError as refused:
+        if "cyclic order" not in str(refused):
+            raise Red(RED[3].format(what=f"the self-test: a crossed face is refused for another reason ({refused})"))
+    else:
+        raise Red(RED[3].format(what=f"the self-test: the crossed face {crossed} is written"))
+    checks += 3
     say(f"PASS: self-test, {checks} checks: the quarter at 1.5, 0.75 and 0.5 mm (R-952's brick counts, the cut's node "
         f"copies, one fragment, no face shared across the cross's arms and the faces past their ends shared); a "
         f"planted cut not made and a planted detaching cut, each caught; the load table on Eq. (1)'s closed form; the "
-        f"1.5 mm deck's cards and /ANIM/MASS")
+        f"1.5 mm deck's cards and /ANIM/MASS; a planted crossed face, refused")
     return 0
 
 

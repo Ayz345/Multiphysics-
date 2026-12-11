@@ -7337,16 +7337,21 @@ def opencourant_deck(model):
                 raise ValueError("a load is on a part or on faces, not both")
             if not load["faces"]:
                 raise ValueError("a load on faces lists at least one face")
-            bricks_faces = {frozenset(ids[i] for i in face) for part in parts if part["kind"] == "solid"
-                            for _eid, *ids in part["elements"] for face in _OC_BRICK_FACES}
+            # a face is taken only in its cyclic order, either direction: its 4 starts and 2 senses (R-1031); the
+            # same 4 nodes crossed (N1 N3 N2 N4) would be a bow-tie segment, not the brick's face
+            bricks_faces = {cycle[k:] + cycle[:k] for part in parts if part["kind"] == "solid"
+                            for _eid, *ids in part["elements"] for face in _OC_BRICK_FACES
+                            for ring in [tuple(ids[i] for i in face)] for cycle in (ring, ring[::-1])
+                            for k in range(4)}
             for seg in load["faces"]:
                 if len(seg) != 4 or len(set(seg)) != 4:
                     raise ValueError(f"a loaded face is 4 distinct nodes, not {seg!r}")
                 for nid in seg:
                     if nid not in nodes:
                         raise ValueError(f"a loaded face names node {nid}, which the model does not hold")
-                if frozenset(seg) not in bricks_faces:
-                    raise ValueError(f"the loaded face {seg!r} is not a face of one of the model's bricks")
+                if tuple(seg) not in bricks_faces:
+                    raise ValueError(f"the loaded face {seg!r} is not a face of one of the model's bricks in its "
+                                     f"cyclic order")
         table = [(finite(float(t)), finite(float(p))) for t, p in load["table"]]
         if len(table) < 2 or any(b[0] <= a[0] for a, b in zip(table, table[1:])) or table[0][0] != 0.0:
             raise ValueError("the load table starts at t = 0 and its times increase")
