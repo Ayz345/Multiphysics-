@@ -262,6 +262,27 @@ class Topology(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "the time does not increase"):
             g4native.opencourant_series([one, late], "plate")
 
+    def test_9_frames_one_at_a_time_are_the_series(self):
+        # R-1051: opencourant_frames yields the series' configurations one at a time, checking each as it comes, so a
+        # refusal comes at the file refused, after the ones before it
+        ids, points, cells = grid_bricks(3, 1, 1)
+        one = self.configuration("A001", 0.0, ids, points, "hexahedron", cells)
+        two = self.configuration("A002", 1e-5, ids, points, "hexahedron", cells, flags=[1, 0, 1])
+        three = self.configuration("A003", 2e-5, ids, points, "hexahedron", cells, flags=[1, 0, 0])
+        series = g4native.opencourant_series([one, two, three], "bar")["configurations"]
+        frames = g4native.opencourant_frames([one, two, three], "bar")
+        self.assertEqual(iter(frames), frames, "opencourant_frames is not a generator")
+        for want, got in zip(series, frames, strict=True):
+            self.assertEqual((got.time, got.deleted, got.fragments, got.places, got.corners),
+                             (want.time, want.deleted, want.fragments, want.places, want.corners))
+        late = self.configuration("A004", 1e-5, ids, points, "hexahedron", cells)
+        frames = g4native.opencourant_frames([one, two, late], "bar")
+        self.assertEqual([next(frames).time, next(frames).time], [f32(0.0), f32(1e-5)])
+        with self.assertRaisesRegex(ValueError, "the time does not increase"):
+            next(frames)
+        with self.assertRaisesRegex(ValueError, "no ANIM file was given"):
+            next(g4native.opencourant_frames([], "bar"))
+
     # -- the writer's deletion key (the engine check's red 1, R-926) -------------------------------------------
     def test_10_the_writer_deletes_at_a_stop(self):
         sys.path.insert(0, str(ROOT / "tests"))

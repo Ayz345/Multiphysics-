@@ -8061,6 +8061,33 @@ class OpenCourantConfiguration:
                          f"computed. Coordinates are in the {self.frame!r} frame, in metres.")
 
 
+def opencourant_frames(paths, geometry, frame="body"):
+    """
+    The configurations of one run in time, one at a time (S10B_PLAN_11; Gate's R-1051): each ANIM file in `paths` is
+    read, checked and yielded before the next is read, so a caller that keeps only what it reports holds the first
+    configuration and the one before, not the run (the 0.75 mm plate's 81 frames held 8.29e9 B, P5_PLATE_MEM_DIAG.txt).
+    Refused, as opencourant_series refuses: no file; a time that does not increase; a node id set or an element's
+    corners (by node id) that differ from the first file's.
+    """
+    if not paths:
+        raise ValueError("no ANIM file was given")
+    first = before = None
+    for p in paths:
+        c = OpenCourantConfiguration(opencourant_anim(p), geometry, frame)
+        if first is None:
+            first = c
+        if before is not None and not c.time > before.time:
+            raise ValueError(f"the time does not increase: t = {c.time!r} s after t = {before.time!r} s")
+        if set(c.places) != set(first.places):
+            raise ValueError(f"the node ids at t = {c.time!r} s are not the first time's")
+        if c.corners != first.corners:
+            moved = next(e for e in sorted(set(c.corners) | set(first.corners))
+                         if c.corners.get(e) != first.corners.get(e))
+            raise ValueError(f"element {moved} at t = {c.time!r} s does not name the first time's corners")
+        yield c
+        before = c
+
+
 def opencourant_series(paths, geometry, frame="body"):
     """
     The configurations of one run in time (S10B_PLAN_8, R-922 to R-926): {"configurations", "changes", "origins"}.
@@ -8069,22 +8096,13 @@ def opencourant_series(paths, geometry, frame="body"):
     node id set or an element's corners (by node id) that differ from the first file's - the ids are the engine's
     own, and stable is checked, not assumed. "changes" per later time: the elements gone from active to deleted, and
     from deleted to active, by id. "origins" per time: each fragment's name to the names of the first time's fragments
-    holding its elements, which is how a fragment at a later time is tied to the body it came from.
+    holding its elements, which is how a fragment at a later time is tied to the body it came from. The list over
+    opencourant_frames, which reads and checks each file (R-1051); its result is the one it was before.
     """
-    configurations = [OpenCourantConfiguration(opencourant_anim(p), geometry, frame) for p in paths]
-    if not configurations:
-        raise ValueError("no ANIM file was given")
+    configurations = list(opencourant_frames(paths, geometry, frame))
     first = configurations[0]
     changes, origins = [], []
     for k, c in enumerate(configurations):
-        if k and not c.time > configurations[k - 1].time:
-            raise ValueError(f"the time does not increase: t = {c.time!r} s after t = {configurations[k - 1].time!r} s")
-        if set(c.places) != set(first.places):
-            raise ValueError(f"the node ids at t = {c.time!r} s are not the first time's")
-        if c.corners != first.corners:
-            moved = next(e for e in sorted(set(c.corners) | set(first.corners))
-                         if c.corners.get(e) != first.corners.get(e))
-            raise ValueError(f"element {moved} at t = {c.time!r} s does not name the first time's corners")
         if k:
             before, now = set(configurations[k - 1].deleted), set(c.deleted)
             changes.append({"time": c.time, "deleted": sorted(now - before), "restored": sorted(before - now)})

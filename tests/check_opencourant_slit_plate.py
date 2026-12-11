@@ -46,6 +46,7 @@ import os
 import shutil
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 
@@ -70,6 +71,7 @@ PMAX, TD, B = 446.2e3, 35.4e-3, 1.571       # R-1's fit (Table 2)
 IR_TABLE2 = 4904.5          # Pa s (kPa ms), Table 2's ir+
 END = 2.0e-3                # s, c1's last frame (l.437)
 RUN_END = END + 0.5e-5      # s, END + HISTORY_EVERY / 2 (R-1038): no history row on the run's end time
+POLL_SECONDS = 2.0          # s: the engine's memory read this often while SOLVE runs (R-1054 (B))
 FRAME_SLACK = 1e-4          # of FIELDS_EVERY, 2.5e-9 s: a frame's time below its sample still "at" it (R-1042)
 # R-1042: the ANIM time is float32; its spacing near 2e-3 s is 2.33e-10 s, so a frame a little past its sample can
 # read up to half of that, 1.16e-10 s, below it. 1e-4 of an interval is some ten spacings there, far inside half
@@ -139,6 +141,81 @@ def frames_by_sample(times):
             taken.append((k, hit))
     used = {i for _k, i in taken}
     return taken, missing, [i for i in range(len(times)) if i not in used]
+
+
+def sample_of(t):
+    """R-1051: the sample whose frames_by_sample window holds the time t, or None; the same inequality, so a stream
+    that takes a frame when its sample has none yet takes what frames_by_sample takes (the windows do not overlap)."""
+    count = round(END / FIELDS_EVERY)
+    near = math.floor(t / FIELDS_EVERY + FRAME_SLACK)
+    for k in (near - 1, near, near + 1):
+        sample = k * FIELDS_EVERY
+        if 0 <= k <= count and sample - FRAME_SLACK * FIELDS_EVERY <= t < sample + 0.5 * FIELDS_EVERY:
+            return k
+    return None
+
+
+class EnginePeak:
+    """R-1050, R-1054 (B): a thread polling this process's children by psutil every `every` s while SOLVE runs
+    (run_command unchanged), keeping the largest memory_info().peak_wset seen, its process's name and pid. A peak is
+    monotone in its process, so the last poll misses only growth in the final interval. `polls` counts the polls
+    that read a child; 0 of them is NOT READ."""
+
+    def __init__(self, every=POLL_SECONDS):
+        self.every, self.version, self.error = every, None, None
+        self.peak, self.polls, self.tries, self.last = None, 0, 0, None
+        self._stop, self._thread = threading.Event(), None
+
+    def __enter__(self):
+        try:
+            import psutil
+        except ImportError:
+            return self
+        self.version = psutil.__version__
+        me, started = psutil.Process(), time.monotonic()
+
+        def poll():
+            try:
+                while True:
+                    self.tries += 1
+                    seen = False
+                    for child in me.children(recursive=True):
+                        try:
+                            peak, name = child.memory_info().peak_wset, child.name()
+                        except (psutil.NoSuchProcess, psutil.AccessDenied):
+                            continue
+                        seen = True
+                        if self.peak is None or peak > self.peak[0]:
+                            self.peak = (peak, name, child.pid)
+                    if seen:
+                        self.polls += 1
+                        self.last = time.monotonic() - started
+                    if self._stop.wait(self.every):
+                        return
+            except Exception as error:      # the thread's failure is printed, not lost
+                self.error = repr(error)
+
+        self._thread = threading.Thread(target=poll, daemon=True)
+        self._thread.start()
+        return self
+
+    def __exit__(self, *_exc):
+        self._stop.set()
+        if self._thread is not None:
+            self._thread.join()
+        return False
+
+    def line(self):
+        if self.version is None:
+            return "  the engine's peak working set: NOT READ (psutil does not import)"
+        tail = f"; the poll thread failed: {self.error}" if self.error else ""
+        if not self.polls or self.peak is None:
+            return (f"  the engine's peak working set: NOT READ (psutil {self.version}: 0 of {self.tries} polls every "
+                    f"{self.every:g} s read a child){tail}")
+        return (f"  the engine's peak working set (psutil {self.version}, this process's children polled every "
+                f"{self.every:g} s while SOLVE ran, the largest memory_info().peak_wset seen): {self.peak[0]} B, "
+                f"{self.peak[1]} pid {self.peak[2]}; {self.polls} of {self.tries} polls read a child, the last at "
+                f"{self.last:.1f} s of SOLVE{tail}")
 
 
 def cuts_for(h):
@@ -314,7 +391,23 @@ def self_test():
             or taken[-1] != (80, planted.index(80 * FIELDS_EVERY + step)) or taken[0] != (0, 0) \
             or (79, planted.index(below)) not in taken:
         raise Red(RED[3].format(what=f"the self-test: frames by sample on planted times ({missing}, {left})"))
-    checks += 4
+    # R-1051: the stream's choice on the same planted times, one frame at a time, is frames_by_sample's
+    streamed = {}
+    for i, t in enumerate(planted):
+        k = sample_of(t)
+        if k is not None and k not in streamed:
+            streamed[k] = i
+    if sorted(streamed.items()) != taken:
+        raise Red(RED[3].format(what="the self-test: the stream's frames by sample are not frames_by_sample's"))
+    # R-1054 (B): the poller reads a child that lives a second
+    import subprocess
+    with EnginePeak(every=0.1) as polled:
+        subprocess.run([sys.executable, "-I", "-B", "-c", "import time; time.sleep(1.0)"], check=True)
+    if not polled.polls or polled.peak is None or polled.peak[0] <= 0 or polled.error:
+        if polled.version is not None:
+            raise Red(RED[3].format(what=f"the self-test: the engine's poller read no child ({polled.line()})"))
+    say(f"  the poller on a 1 s child, every 0.1 s:{polled.line()[len('  the engine' + chr(39) + 's'):]}")
+    checks += 5 + (polled.version is not None)     # the poller counted where psutil imports
     say(f"  the load: {len(table)} points, Pr(0) {table[0][1]:.6g} Pa, Pr(END) {to_end[-1][1]:.6g} Pa, the last at "
         f"RUN_END {RUN_END!r} s {table[-1][1]:.6g} Pa; the run to RUN_END, 201 history rows to END; impulse to "
         f"END {trapezoid:.8g} Pa s by the table's trapezoid, {exact:.8g} closed form ({(trapezoid - exact) / exact:.2e}"
@@ -352,60 +445,129 @@ def self_test():
         f"copies, one fragment, no face shared across the cross's arms and the faces past their ends shared); a "
         f"planted cut not made and a planted detaching cut, each caught; the load table on Eq. (1)'s closed form; the "
         f"1.5 mm deck's cards, /ANIM/MASS and its run to RUN_END; a planted crossed face, refused; the run's end "
-        f"against the schedule's rows; frames by sample on planted times")
+        f"against the schedule's rows; frames by sample on planted times, and the stream's the same; the engine's "
+        f"poller on a child")
     return 0
 
 
 def reports(series, model, grid):
-    """P-7: the onset, the separation, the deleted area and the class, from piece 4's configurations."""
+    """P-7: the onset, the separation, the deleted area and the class, from piece 4's configurations; the reducer
+    run() streams, fed the list."""
+    kept = PlateReports(grid)
+    for c in series["configurations"]:
+        kept.add(c)
+    return kept.finish()
+
+
+class PlateReports:
+    """R-1051: P-7's reports kept per frame, never the frames: the first configuration (its places and corners), the
+    onset's time and count, the separation's time and pinches, the last frame's time and deleted ids. add() takes the
+    taken frames in time order; finish() prints and returns what reports() did before."""
+
+    def __init__(self, grid):
+        n, layers = grid["n"], grid["layers"]
+        self.grid = grid
+        self.clamped = {brick_id(grid, bi, bj, bk) for bk in range(layers) for bj in range(n) for bi in range(n)
+                        if bi == n - 1 or bj == n - 1}
+        self.origin = brick_id(grid, 0, 0, 0)
+        self.first = self.onset = self.separation = self.last = None
+
+    def add(self, c):
+        if self.first is None:
+            self.first = c
+        if self.onset is None and c.deleted:
+            self.onset = (c.time, len(c.deleted))
+        if self.separation is None:
+            holding = next((members for members in c.fragments.values() if self.origin in members), None)
+            if holding is not None and not self.clamped & set(holding):
+                self.separation = (c.time, c.pinches)
+        self.last = (c.time, tuple(c.deleted))
+
+    def finish(self):
+        import g4native
+        grid, first, origin = self.grid, self.first, self.origin
+        n, layers, h = grid["n"], grid["layers"], grid["h"]
+        onset, separation = self.onset, self.separation
+        last_time, last_deleted = self.last
+        say(f"  onset: {'none to END' if onset is None else f't = {onset[0]!r} s, {onset[1]} brick(s)'} "
+            f"(the failure itself up to 4 cycles plus one interval, {FIELDS_EVERY:g} s, earlier)")
+        say(f"  separation: {'none to END' if separation is None else f't = {separation[0]!r} s'} (the fragment "
+            f"holding brick {origin} at the origin holds no brick of the clamped edges)")
+        volume = math.fsum(g4native._oc_brick_volume([first.places[nid] for nid in first.corners[eid]])
+                           for eid in last_deleted)
+        say(f"  deleted at t = {last_time!r} s: {len(last_deleted)} bricks, {volume * 1e9:.6g} mm^3 at the first "
+            f"time, "
+            f"{volume / THICK * 1e6:.6g} mm^2 over the thickness (the quarter); a deleted brick's face load ends with "
+            f"it (hm_read_pload.F l.170-176, chkload.F; R-1021, NOTE A)")
+        if separation is not None:
+            say(f"  pinches at the separation: {separation[1]}")
+        gone = {eid: first.corners[eid] for eid in last_deleted}
+        groups = g4native._oc_components(gone, lambda nodes: nodes)
+        _axis, at, lo, hi = grid["cuts"][0]
+        ends = {"arm end x 30": (lo, at), "arm end x 90": (hi, at), "arm end y 30": (at, lo), "arm end y 90": (at, hi)}
+        end_nodes = {word: {1 + i + (n + 1) * j + (n + 1) ** 2 * k for k in range(layers + 1)}
+                     for word, (i, j) in ends.items()}
+        for word, wanted in end_nodes.items():
+            reached = set()
+            for members in groups.values():
+                if not any(set(first.corners[e]) & wanted for e in members):
+                    continue
+                for e in members:
+                    bi, bj = (e - 1) % n, ((e - 1) // n) % n
+                    reached |= {b for b, hit in (("x = 0", bi == 0), ("y = 0", bj == 0), ("x = 150 mm", bi == n - 1),
+                                                 ("y = 150 mm", bj == n - 1)) if hit}
+                    reached |= {other for other, nodes in end_nodes.items()
+                                if other != word and set(first.corners[e]) & nodes}
+            say(f"  class: from the {word} mm, the deleted bricks reach {sorted(reached) or 'nothing'}")
+        say(f"  class: {'the centre torn out' if separation is not None else 'the centre not torn out'} by "
+            f"t = {last_time!r} s (h = {h * 1e3:g} mm)")
+        return {"onset": None if onset is None else onset[0], "separation": None if separation is None
+                else separation[0], "deleted": len(last_deleted), "area_mm2": volume / THICK * 1e6}
+
+
+def read_frames(folder, model, grid):
+    """R-1051: the run's ANIM files read one at a time by g4native.opencourant_frames, each frame's reports kept
+    (PlateReports) and the frame dropped; the frames by sample chosen in the stream and checked against
+    frames_by_sample on all the times. Returns (the reports, the seconds of reading). run() calls it after SOLVE;
+    a record may call it on a kept folder, with no solver (R-1052)."""
     import g4native
-    configurations = series["configurations"]
-    first = configurations[0]
-    n, layers, h = grid["n"], grid["layers"], grid["h"]
-    clamped = {brick_id(grid, bi, bj, bk) for bk in range(layers) for bj in range(n) for bi in range(n)
-               if bi == n - 1 or bj == n - 1}
-    origin = brick_id(grid, 0, 0, 0)
-    onset = next((c for c in configurations if c.deleted), None)
-    say(f"  onset: {'none to END' if onset is None else f't = {onset.time!r} s, {len(onset.deleted)} brick(s)'} "
-        f"(the failure itself up to 4 cycles plus one interval, {FIELDS_EVERY:g} s, earlier)")
-    separation = None
-    for c in configurations:
-        holding = next((members for members in c.fragments.values() if origin in members), None)
-        if holding is not None and not clamped & set(holding):
-            separation = c
-            break
-    say(f"  separation: {'none to END' if separation is None else f't = {separation.time!r} s'} (the fragment "
-        f"holding brick {origin} at the origin holds no brick of the clamped edges)")
-    last = configurations[-1]
-    volume = math.fsum(g4native._oc_brick_volume([first.places[nid] for nid in first.corners[eid]])
-                       for eid in last.deleted)
-    say(f"  deleted at t = {last.time!r} s: {len(last.deleted)} bricks, {volume * 1e9:.6g} mm^3 at the first time, "
-        f"{volume / THICK * 1e6:.6g} mm^2 over the thickness (the quarter); a deleted brick's face load ends with "
-        f"it (hm_read_pload.F l.170-176, chkload.F; R-1021, NOTE A)")
-    if separation is not None:
-        say(f"  pinches at the separation: {separation.pinches}")
-    gone = {eid: first.corners[eid] for eid in last.deleted}
-    groups = g4native._oc_components(gone, lambda nodes: nodes)
-    _axis, at, lo, hi = grid["cuts"][0]
-    ends = {"arm end x 30": (lo, at), "arm end x 90": (hi, at), "arm end y 30": (at, lo), "arm end y 90": (at, hi)}
-    end_nodes = {word: {1 + i + (n + 1) * j + (n + 1) ** 2 * k for k in range(layers + 1)}
-                 for word, (i, j) in ends.items()}
-    for word, wanted in end_nodes.items():
-        reached = set()
-        for members in groups.values():
-            if not any(set(first.corners[e]) & wanted for e in members):
-                continue
-            for e in members:
-                bi, bj = (e - 1) % n, ((e - 1) // n) % n
-                reached |= {b for b, hit in (("x = 0", bi == 0), ("y = 0", bj == 0), ("x = 150 mm", bi == n - 1),
-                                             ("y = 150 mm", bj == n - 1)) if hit}
-                reached |= {other for other, nodes in end_nodes.items()
-                            if other != word and set(first.corners[e]) & nodes}
-        say(f"  class: from the {word} mm, the deleted bricks reach {sorted(reached) or 'nothing'}")
-    say(f"  class: {'the centre torn out' if separation is not None else 'the centre not torn out'} by "
-        f"t = {last.time!r} s (h = {h * 1e3:g} mm)")
-    return {"onset": None if onset is None else onset.time, "separation": None if separation is None
-            else separation.time, "deleted": len(last.deleted), "area_mm2": volume / THICK * 1e6}
+    paths = sorted(Path(folder).glob(f"{model['name']}A[0-9][0-9][0-9]"))
+    reading = time.monotonic()
+    corners = {e[0]: tuple(e[1:]) for e in model["parts"][0]["elements"]}
+    nodes = {row[0] for row in model["nodes"]}
+    kept = PlateReports(grid)
+    times, streamed, unlike = [], {}, False
+    try:
+        for i, c in enumerate(g4native.opencourant_frames(paths, "slit plate")):
+            if i == 0:
+                unlike = set(c.places) != nodes or c.corners != corners
+            times.append(c.time)
+            k = sample_of(c.time)
+            if k is not None and k not in streamed:
+                streamed[k] = i
+                kept.add(c)
+            if unlike:
+                break
+    except ValueError as error:
+        raise Red(RED[5].format(what=str(error), folder=folder))
+    if unlike:
+        raise Red(RED[5].format(what="the ids or the corners by id are not the model's", folder=folder))
+    read_seconds = time.monotonic() - reading
+    say(f"  {len(paths)} ANIM files read one at a time in {read_seconds:.1f} s (R-1051: each frame's reports kept, "
+        f"the frame dropped), times {times[0]!r} to {times[-1]!r} s")
+    taken, missing, left = frames_by_sample(times)
+    if sorted(streamed.items()) != taken:
+        raise Red(RED[5].format(what="the stream's frames by sample are not frames_by_sample's", folder=folder))
+    say(f"  frames by sample (R-1041): {len(times)} written, {len(taken)} taken for {round(END / FIELDS_EVERY) + 1} "
+        f"samples to END, {len(left)} not taken")
+    for k, i in taken:
+        say(f"    sample {k}: {k * FIELDS_EVERY!r} s, frame {i + 1} at {times[i]!r} s")
+    for i in left:
+        say(f"    not taken: frame {i + 1} at {times[i]!r} s")
+    if missing:
+        raise Red(RED[5].format(what=f"no frame for the sample(s) {missing} (R-1041)", folder=folder))
+    got = kept.finish()
+    return got, read_seconds
 
 
 def run(size, build):
@@ -429,13 +591,17 @@ def run(size, build):
     with open(path, "x", encoding="utf-8") as handle:
         json.dump(model, handle)
     started = time.monotonic()
+    engine = EnginePeak()
     try:
-        result = g4native.NATIVE["opencourant"].SOLVE(
-            None, {"model": path, "build": build, "timeout": RUN_SECONDS[size]}, folder)
+        with engine:
+            result = g4native.NATIVE["opencourant"].SOLVE(
+                None, {"model": path, "build": build, "timeout": RUN_SECONDS[size]}, folder)
     except Exception as error:
+        say(engine.line())
         engine_tail(folder)
         raise Red(RED[4].format(kind=failure_text(error), folder=folder))
     seconds = time.monotonic() - started
+    say(engine.line())
     engine_tail(folder)
     warned = []
     for listing in sorted(Path(folder).glob("*_[0-9][0-9][0-9][0-9].out")):
@@ -453,30 +619,7 @@ def run(size, build):
         raise Red(RED[6].format(what=f"the centre's first DZ off 0 is {moved!r} m, not toward +z", folder=folder))
     say(f"  the centre's DZ: first off 0 {moved:.4g} m; at the last row, t = {history['time'][-1]!r} s, "
         f"{values[-1]:.6g} m; largest {max(values):.6g} m")
-    paths = sorted(Path(folder).glob(f"{model['name']}A[0-9][0-9][0-9]"))
-    reading = time.monotonic()
-    try:
-        series = g4native.opencourant_series(paths, "slit plate")
-    except ValueError as error:
-        raise Red(RED[5].format(what=str(error), folder=folder))
-    read_seconds = time.monotonic() - reading
-    first = series["configurations"][0]
-    corners = {e[0]: tuple(e[1:]) for e in model["parts"][0]["elements"]}
-    if set(first.places) != {row[0] for row in model["nodes"]} or first.corners != corners:
-        raise Red(RED[5].format(what="the ids or the corners by id are not the model's", folder=folder))
-    say(f"  {len(paths)} ANIM files read in {read_seconds:.1f} s, times {series['configurations'][0].time!r} to "
-        f"{series['configurations'][-1].time!r} s")
-    written = series["configurations"]
-    taken, missing, left = frames_by_sample([c.time for c in written])
-    say(f"  frames by sample (R-1041): {len(written)} written, {len(taken)} taken for {round(END / FIELDS_EVERY) + 1} "
-        f"samples to END, {len(left)} not taken")
-    for k, i in taken:
-        say(f"    sample {k}: {k * FIELDS_EVERY!r} s, frame {i + 1} at {written[i].time!r} s")
-    for i in left:
-        say(f"    not taken: frame {i + 1} at {written[i].time!r} s")
-    if missing:
-        raise Red(RED[5].format(what=f"no frame for the sample(s) {missing} (R-1041)", folder=folder))
-    got = reports(dict(series, configurations=[written[i] for _k, i in taken]), model, grid)
+    got, read_seconds = read_frames(folder, model, grid)
     size_bytes = sum(p.stat().st_size for p in Path(folder).rglob("*") if p.is_file())
     say(f"  run: {seconds:.1f} s of solver; {len(history['time'])} history rows; folder {folder}, {size_bytes} B")
     peak = peak_memory()
