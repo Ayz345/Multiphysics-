@@ -305,7 +305,9 @@ def flow_rows(plas, ends, at_yield):
     the two (R-1011). The trapezoid over the rows would weight dp with half the row before's elastic stress, at which no
     plastic work is done (red 7's 24.64 % on the first row of flow, GATE_S10B_P5_BRICK_RED7_RULING); R-1008's end form,
     the row's end value, is 0.41 % high there (the Reviewer's NOTE B). Every later interval: the trapezoid. The end form
-    and the trapezoid are returned for R-1009's print only."""
+    and the trapezoid are returned for R-1009's print only. The caller gives the start of flow (R-1014): at_yield[k],
+    the integrand's value at yield, is used only in the interval where PLAS leaves 0; this function assumes nothing of
+    the stress state."""
     form, end, plain = [0.0], [0.0], [0.0]
     for k in range(1, len(plas)):
         dp = plas[k] - plas[k - 1]
@@ -429,14 +431,19 @@ def run(build):
                                      f"{temp[worst]:.3f} K) the stress is {eq(worst):.6g} Pa, Eq. (2) "
                                      f"{flow_stress(plas[worst], plsr[worst], temp[worst]):.6g} Pa: "
                                      f"{stress_off:.4%} over {STRESS_BAND:.0%}", folder=folder))
-    # R-1011: at yield the flow stress is the card's Eq. (2) at p = 0, at the row's own PLSR and TEMP (the Reviewer's
-    # NOTE B); R-1012: W's integrand max(sigma1, 0) at yield is its row-end value scaled by yield / sigma_eq, the
-    # stress state's shape held across the interval (uniaxial here, where sigma1 is sigma_eq)
+    # R-1011, R-1013: red 7's start of flow is Eq. (2) evaluated at p = 0 with the row's own PLSR and TEMP (116.41 MPa
+    # on the first row of flow by the Reviewer's arithmetic), not the bare SIGMA0. R-1012, R-1014: red 8's W caller
+    # gives that value times the row's sigma1 / sigma_eq, the stress state's shape held across the interval; in this
+    # uniaxial brick the factor is 1 to the printed digits, printed below on the yield row, and a multiaxial case reads
+    # its own factor there rather than inheriting the brick's
     eqs = [eq(k) for k in range(failed + 1)]
     yields = [flow_stress(0.0, plsr[k], temp[k]) for k in range(failed + 1)]
     firsts = [max(principal_max(k), 0.0) for k in range(failed + 1)]
-    w_rows = flow_rows(plas[:failed + 1], firsts,
-                       [s * y / q if q > 0 else 0.0 for s, y, q in zip(firsts, yields, eqs)])[0]
+    factors = [s / q if q > 0 else 0.0 for s, q in zip(firsts, eqs)]
+    w_rows = flow_rows(plas[:failed + 1], firsts, [y * f for y, f in zip(yields, factors)])[0]
+    for k in (k for k in range(1, failed + 1) if plas[k - 1] <= 0 < plas[k]):
+        say(f"  start of flow, row {k}, t = {t[k]!r} s: Eq. (2) at p = 0 with PLSR {plsr[k]:.6g} and TEMP "
+            f"{temp[k]:.6g} K is {yields[k]:.6g} Pa; W's factor sigma1 / sigma_eq {factors[k]:.9g}")
     heat, ended, plain = flow_rows(plas[:failed + 1], eqs, yields)
     flowing = [k for k in range(1, failed) if heat[k] > 0]
     off_at = {k: abs((temp[k] - TR) - CHI * heat[k] / (RHO * CP)) / (CHI * heat[k] / (RHO * CP)) for k in flowing}
