@@ -7,4 +7,6 @@ make_cht_case.json; the changes are the ones that script writes.
 
 The preCICE tutorials are licensed under the GNU Lesser General Public
 License, version 3 (LGPL-3.0). Its text, as the tutorials repository holds
-it, is in LICENSE in this folder.
+it, is in LICENSE in this folder. The LGPL-3.0 adds permissions to the GNU
+General Public License, version 3, whose text is in COPYING.GPL-3.0 in this
+folder.

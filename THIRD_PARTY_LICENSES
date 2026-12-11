@@ -24,7 +24,9 @@ optimization/, dataReconciliation/, linearization/, math-support/ and
 the top folder), and the code compiled from them into the DLLs.
 Their header offers the BSD New License, the AGPL version 3 or the OSMC
 Public License 1.8, at the recipient's choice. This project takes them
-under the BSD New License (BSD-3-Clause):
+under the BSD New License (BSD-3-Clause). The header links to that license
+and names no text of its own; the standard text follows, with OSMC's
+copyright line:
 
 Copyright (c) 1998-2026, Open Source Modelica Consortium (OSMC), c/o Linköpings
 universitet, Department of Computer and Information Science, SE-58183 Linköping, Sweden.

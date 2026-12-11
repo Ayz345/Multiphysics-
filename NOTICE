@@ -5,10 +5,12 @@ except the files named under "Held in this repository" below. Each keeps its
 own license. The license named here is the one its installed copy states.
 
 Programs the app starts (each installed separately):
-- Geant4 11.4: the Geant4 Software License.
+- Geant4 11.4: the Geant4 Software License, as its headers name it. The
+  installed copy holds no license file.
 - OpenMC 0.16.0: MIT. On Linux it runs as installed with DAGMC 3.2.4
   (BSD-2-Clause) and MOAB 5.6.0 (LGPL-3.0-or-later).
-- CalculiX (ccx): the GNU GPL, as the program states.
+- CalculiX 2.23 (ccx): the GNU GPL, as the program states. Its package
+  holds no license file.
 - OpenFOAM v2506: GPL-3.0-or-later.
 - OpenCourant, build latest-20261011 (commit cb760c2): AGPL-3.0-or-later.
   Its starter, engine and result converter run as separate programs.
