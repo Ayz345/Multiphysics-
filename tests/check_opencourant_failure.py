@@ -17,7 +17,8 @@ come unnamed and are named by the engine's codes, BRIC_CODES, R-1004) is read ag
   with the engine's own p (PLAS), pdot (PLSR) and T (TEMP), on every row from yield to the failure;
 - the temperature: T = T0 + chi / (rho cp) times the integral of sigma_eq dp, Eq. (3), adiabatic at every rate
   (DEIS and DEAD blank: DEAD reads as minus infinity, below this brick's 100/s as below the plate's rates, the
-  Reviewer's NOTE B, R-962), from the rows; the stress is read against Eq. (2) whole, its rate and thermal terms on;
+  Reviewer's NOTE B, R-962), from the rows, the interval where PLAS leaves 0 at its end stress and the trapezoid
+  after it (R-1008, heat_rows); the stress is read against Eq. (2) whole, its rate and thermal terms on;
 - the deletion: W, the integral of max(sigma1, 0) dp from the rows (Eq. (4)), reaches C0 at the row where OFF first
   leaves 1, within that row's own increment of W.
 The band on the stress and on the temperature is STRESS_BAND and TEMP_BAND of the value (proposed, stated; the
@@ -270,6 +271,13 @@ def self_test():
     if flow_stress(0.0, 0.0, TR) != SIGMA0:
         raise Red(RED[3].format(what="Eq. (2) at p = 0, no rate, T = Tr is not sigma0"))
     checks += 1
+    # R-1008: a planted yield-crossing interval: PLAS 0, 0, then 0.01 and 0.03 under stresses 100, 200, 300, 310; the
+    # interval where PLAS leaves 0 takes the row's end stress (300 x 0.01), the next the trapezoid (305 x 0.02)
+    form, plain = heat_rows([0.0, 0.0, 0.01, 0.03], [100.0, 200.0, 300.0, 310.0])
+    if not all(math.isclose(a, b, rel_tol=1e-12, abs_tol=1e-15) for a, b in
+               zip(form + plain, [0.0, 0.0, 3.0, 9.1] + [0.0, 0.0, 2.5, 8.6])):
+        raise Red(RED[3].format(what=f"the heat integral's form on a planted yield crossing ({form}, {plain})"))
+    checks += 1
     table = velocity_table()
     lift, worst = 0.0, 0.0                  # the top face's lift, the trapezoid of the table's velocities
     for (t0, v0), (t1, v1) in zip(table, table[1:]):
@@ -282,8 +290,24 @@ def self_test():
     checks += 1
     say(f"PASS: self-test, {checks} checks: the brick's 2612 deck with LAW131 and /FAIL/COCKCROFT, its /IMPVEL and "
         f"/TH/BRIC lines, the brick's unnamed columns laid by their codes and six planted refusals, the listing "
-        f"reader on planted lines, Eq. (2) at rest, the constant-rate velocity table")
+        f"reader on planted lines, Eq. (2) at rest, the heat integral on a planted yield crossing, the constant-rate "
+        f"velocity table")
     return 0
+
+
+def heat_rows(plas, stress):
+    """The integral of sigma_eq dp to each row, by R-1008's form and by the trapezoid throughout: (form, trapezoid).
+    Plastic work begins at yield, so in the interval where PLAS leaves 0 the integrand is the stress during flow, the
+    row's end value times dp (the trapezoid there would weight dp with half the row before's elastic stress, at which
+    no plastic work is done: red 7's 24.64 % on the first row of flow, GATE_S10B_P5_BRICK_RED7_RULING); every later
+    interval the trapezoid."""
+    form, plain = [0.0], [0.0]
+    for k in range(1, len(plas)):
+        dp = plas[k] - plas[k - 1]
+        trapezoid = 0.5 * (stress[k] + stress[k - 1]) * dp
+        plain.append(plain[-1] + trapezoid)
+        form.append(form[-1] + (stress[k] * dp if plas[k - 1] <= 0 < plas[k] else trapezoid))
+    return form, plain
 
 
 def brick_columns(history, names, folder):
@@ -398,18 +422,29 @@ def run(build):
                                      f"{temp[worst]:.3f} K) the stress is {eq(worst):.6g} Pa, Eq. (2) "
                                      f"{flow_stress(plas[worst], plsr[worst], temp[worst]):.6g} Pa: "
                                      f"{stress_off:.4%} over {STRESS_BAND:.0%}", folder=folder))
-    heat, work, w_rows, temp_off = 0.0, 0.0, [0.0], 0.0
+    work, w_rows = 0.0, [0.0]
     for k in range(1, failed + 1):
         dp = plas[k] - plas[k - 1]
-        heat += 0.5 * (eq(k) + eq(k - 1)) * dp
         work += 0.5 * (max(principal_max(k), 0.0) + max(principal_max(k - 1), 0.0)) * dp
         w_rows.append(work)
-        if k < failed and heat > 0:
-            rise = CHI * heat / (RHO * CP)
-            temp_off = max(temp_off, abs((temp[k] - TR) - rise) / rise)
+    heat, plain = heat_rows(plas[:failed + 1], [eq(k) for k in range(failed + 1)])
+    flowing = [k for k in range(1, failed) if heat[k] > 0]
+    off_at = {k: abs((temp[k] - TR) - CHI * heat[k] / (RHO * CP)) / (CHI * heat[k] / (RHO * CP)) for k in flowing}
+    hot = max(flowing, key=off_at.get)
+    temp_off = off_at[hot]
+    # R-1009: rise / integral of sigma_eq dp by both forms, beside chi/(rho cp), at the first 5 rows of flow, a quarter,
+    # a half and the last before failure, so the change of form is seen, not only its result
+    say(f"  rise / integral of sigma_eq dp, chi/(rho cp) = {CHI / (RHO * CP):.6g} K/(J/m^3): row, t, R-1008's form, "
+        f"the trapezoid throughout")
+    for k in dict.fromkeys(flowing[:5] + [flowing[len(flowing) // 4], flowing[len(flowing) // 2], flowing[-1]]):
+        say(f"    row {k}, t = {t[k]!r} s: {(temp[k] - TR) / heat[k]:.6g}, "
+            f"{(temp[k] - TR) / plain[k] if plain[k] > 0 else float('nan'):.6g}")
     if temp_off > TEMP_BAND:
-        raise Red(RED[7].format(what=f"the rise differs by {temp_off:.4%} of chi/(rho cp) times the integral of "
-                                     f"sigma_eq dp, over {TEMP_BAND:.0%}", folder=folder))
+        raise Red(RED[7].format(what=f"at row {hot}, t = {t[hot]!r} s, the rise TEMP - T0 is {temp[hot] - TR:.6g} K "
+                                     f"and chi/(rho cp) times the integral of sigma_eq dp "
+                                     f"{CHI * heat[hot] / (RHO * CP):.6g} K (rise / integral "
+                                     f"{(temp[hot] - TR) / heat[hot]:.6g}, chi/(rho cp) "
+                                     f"{CHI / (RHO * CP):.6g}): {temp_off:.4%} over {TEMP_BAND:.0%}", folder=folder))
     step = w_rows[failed] - w_rows[failed - 1]
     if not w_rows[failed - 1] - step <= WC <= w_rows[failed] + step:
         raise Red(RED[8].format(what=f"OFF leaves 1 at t = {t[failed]!r} s with W {w_rows[failed - 1]:.6g} Pa at the "
