@@ -7250,6 +7250,9 @@ def opencourant_deck(model):
     card: the element type, then element numbers separated by spaces or commas, at most 100 characters a line (Altair's
     online help for /DEL, Engine Keyword, read 10 Dec 2026, unversioned: HELP); the engine reads BRICK, SHELL and the
     other kinds through RDELE (freform.F l.2455-2465 at cb760c2). Not the "erosion" switch, which stays with no card.
+    Piece 5's plate (S10B_PLAN_11, R-1021): a load may name "faces", a list of 4-node faces of the model's bricks,
+    written as /SURF/SEG/1 for the /PLOAD instead of a part's /SURF/PART; "times" may hold "anim_mass": true, which adds
+    /ANIM/MASS to each engine file. A model without either gives the bytes it gave before.
     """
     if not isinstance(model, dict):
         raise ValueError("the model is a JSON object")
@@ -7325,8 +7328,25 @@ def opencourant_deck(model):
             "yz": "011 000", "xyz": "111 000"}
     load = model.get("load")
     if load is not None:
-        if load.get("kind") != "pressure" or load.get("on") not in names:
+        if load.get("kind") != "pressure" or ("faces" not in load and load.get("on") not in names):
             raise ValueError("a load is a pressure on one of the model's parts")
+        if "faces" in load:
+            # piece 5's plate (S10B_PLAN_11 P-4, R-1021): a pressure on listed brick faces, not on a part, since
+            # which faces /SURF/PART takes on a solid part is NOT READ (it may hold the back face and the slit walls)
+            if "on" in load:
+                raise ValueError("a load is on a part or on faces, not both")
+            if not load["faces"]:
+                raise ValueError("a load on faces lists at least one face")
+            bricks_faces = {frozenset(ids[i] for i in face) for part in parts if part["kind"] == "solid"
+                            for _eid, *ids in part["elements"] for face in _OC_BRICK_FACES}
+            for seg in load["faces"]:
+                if len(seg) != 4 or len(set(seg)) != 4:
+                    raise ValueError(f"a loaded face is 4 distinct nodes, not {seg!r}")
+                for nid in seg:
+                    if nid not in nodes:
+                        raise ValueError(f"a loaded face names node {nid}, which the model does not hold")
+                if frozenset(seg) not in bricks_faces:
+                    raise ValueError(f"the loaded face {seg!r} is not a face of one of the model's bricks")
         table = [(finite(float(t)), finite(float(p))) for t, p in load["table"]]
         if len(table) < 2 or any(b[0] <= a[0] for a, b in zip(table, table[1:])) or table[0][0] != 0.0:
             raise ValueError("the load table starts at t = 0 and its times increase")
@@ -7363,6 +7383,9 @@ def opencourant_deck(model):
                              "of the model's nodes")
     times = model["times"]
     end = positive(times["end"])
+    anim_mass = times.get("anim_mass", False)
+    if not isinstance(anim_mass, bool):
+        raise ValueError("the times' anim_mass is true or false")
     stops = [positive(t) for t in times.get("stops") or []]
     if bool(stops) != bool(switches.get("restart")):
         raise ValueError("the restart switch is on exactly when the times hold stops")
@@ -7455,7 +7478,12 @@ def opencourant_deck(model):
         s += [f"/BCS/{k}", _oc_title(f"support {support['set']}"),
               "   " + dofs[support["fix"]] + "0".rjust(10) + str(set_ids[support["set"]]).rjust(10)]
     if load is not None:
-        s += ["/SURF/PART/1", "loaded part", _oc_id(names[load["on"]]["id"])]
+        if "faces" in load:
+            # radioss110/SETS/surf.cfg, FORMAT radioss110 (l.26-33, l.147-151): /SURF/SEG rows seg_id, N1 to N4
+            s += ["/SURF/SEG/1", "loaded faces"]
+            s += [_oc_id(j) + "".join(_oc_id(n) for n in seg) for j, seg in enumerate(load["faces"], start=1)]
+        else:
+            s += ["/SURF/PART/1", "loaded part", _oc_id(names[load["on"]]["id"])]
         # the table in Pa against s; both scales 1, so F(t) = f(t) (/PLOAD's Fscale_y and Ascale_x)
         s += ["/FUNCT/1", "load table"] + [_oc_number(t) + _oc_number(p) for t, p in table]
         s += ["/PLOAD/1", "pressure",
@@ -7526,8 +7554,12 @@ def opencourant_deck(model):
         if "parith" in own:
             e += ["/PARITH/ON"]
         e += ["/TFILE/4", format(positive(times["history_every"]), ".17g"),
-              "/ANIM/DT", "0 " + format(positive(times["fields_every"]), ".17g"), "/ANIM/VECT/DISP",
-              "/DT", format(positive(times.get("step_scale", 0.9)), ".17g") + " 0"]
+              "/ANIM/DT", "0 " + format(positive(times["fields_every"]), ".17g"), "/ANIM/VECT/DISP"]
+        if anim_mass:
+            # the nodes' and elements' masses in each ANIM file (R-937, S10B_PLAN_11 P-6): the keyword alone, read
+            # by the engine's anim_dcod_key_0.F l.3025-3026 at cb760c2 (KEY2 'MASS' sets ANIM_M = 1); no CFG holds it
+            e += ["/ANIM/MASS"]
+        e += ["/DT", format(positive(times.get("step_scale", 0.9)), ".17g") + " 0"]
         for deletion in deletions if n > 1 else ():
             if deletion["at"] == stops[n - 2]:
                 for word in ("BRICK", "SHELL"):

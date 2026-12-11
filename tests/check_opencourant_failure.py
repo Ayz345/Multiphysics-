@@ -20,11 +20,13 @@ come unnamed and are named by the engine's codes, BRIC_CODES, R-1004) is read ag
   Reviewer's NOTE B, R-962), from the rows, the interval where PLAS leaves 0 by the mean of the yield stress and its
   end stress and the trapezoid after it (R-1011, flow_rows, W's integral too, R-1012); the stress is read against
   Eq. (2) whole, its rate and thermal terms on;
-- the deletion: W, the integral of max(sigma1, 0) dp from the rows (Eq. (4)), reaches C0 at the row where OFF first
-  leaves 1, within that row's own increment of W.
+- the deletion: W, the integral of max(sigma1, 0) dp from the rows (Eq. (4)), reaches C0 in the row where OFF first
+  leaves 1: C0 in (W at the row before, W at that row], where in that interval W's integrand is the row before's
+  value (R-1016: the element carried that stress until its deletion inside the interval; the deleted row's zero
+  stress is the deletion, not the flow).
 The band on the stress and on the temperature is STRESS_BAND and TEMP_BAND of the value (proposed, stated; the
 engine's iterative return mapping's tolerance is NOT READ). The plate at three sizes (S10B_PLAN_9 (b), R-952,
-R-958) is not here yet: its runs come after the brick's (R-960). Its deletion times will be stated with their lag:
+R-958) is check_opencourant_slit_plate.py (S10B_PLAN_11, R-1020 to R-1028). Its deletion times are stated with their lag:
 the ANIM flag turns 0 up to 4 cycles after W reaches C0, 4 x 2.29e-7 s = 0.92 microseconds at 1.5 mm (0.46 at
 0.75 mm), plus one output interval (the Reviewer's NOTE C, R-962).
 
@@ -34,8 +36,9 @@ written, or it holds a WARNING ID or ERROR ID line (R-964: a STOP), read first, 
 each word's hit count and the listing's material block are printed first (R-968), so a refused card is told from a
 wording or a duplicate miss; 4 the run failed or a listing holds a WARNING ID or ERROR ID (the engine listing's tail
 is printed, R-967: what it prints once no element is active); 5 the history's columns;
-6 the stress against Eq. (2); 7 the temperature against Eq. (3); 8 the deletion against C0. Red 2 alone may carry a
-not-here word; every other message passes through say; any other exception prints "FAIL 0:" and its type name.
+6 the stress against Eq. (2); 7 the temperature against Eq. (3); 8 the deletion against C0 (R-1016's band).
+Red 2 alone may carry a not-here word; every other message passes through say; any other exception prints
+"FAIL 0:" and its type name.
 """
 
 import json
@@ -281,6 +284,16 @@ def self_test():
                zip(sum(forms, []), [0.0, 0.0, 2.75, 8.85] + [0.0, 0.0, 3.0, 9.1] + [0.0, 0.0, 2.5, 8.6])):
         raise Red(RED[3].format(what=f"the flow integral's forms on a planted yield crossing ({forms})"))
     checks += 1
+    # R-1016: a planted deletion row: PLAS 0, 0.1, 0.2, 0.25 under max(sigma1, 0) of 0, 100, 100 and the deleted
+    # row's 0; the trapezoid gives W 0, 5, 15, 17.5, R-1016's form at the failure row 15 + 100 x 0.05 = 20; C0 19 is
+    # in (15, 20], 21 and 15 are not
+    plas, firsts = [0.0, 0.1, 0.2, 0.25], [0.0, 100.0, 100.0, 0.0]
+    w_rows = flow_rows(plas, firsts, [None, 0.0, None, None])[0]
+    band = deletion_band(w_rows, plas, firsts, 3)
+    if not (math.isclose(w_rows[3], 17.5) and math.isclose(band[0], 15.0) and math.isclose(band[1], 20.0)
+            and band[0] < 19.0 <= band[1] and not band[0] < 21.0 <= band[1] and not band[0] < 15.0 <= band[1]):
+        raise Red(RED[3].format(what=f"the deletion band on a planted deletion row ({w_rows}, {band})"))
+    checks += 1
     table = velocity_table()
     lift, worst = 0.0, 0.0                  # the top face's lift, the trapezoid of the table's velocities
     for (t0, v0), (t1, v1) in zip(table, table[1:]):
@@ -293,8 +306,8 @@ def self_test():
     checks += 1
     say(f"PASS: self-test, {checks} checks: the brick's 2612 deck with LAW131 and /FAIL/COCKCROFT, its /IMPVEL and "
         f"/TH/BRIC lines, the brick's unnamed columns laid by their codes and six planted refusals, the listing "
-        f"reader on planted lines, Eq. (2) at rest, the flow integral on a planted yield crossing, the constant-rate "
-        f"velocity table")
+        f"reader on planted lines, Eq. (2) at rest, the flow integral on a planted yield crossing, the deletion "
+        f"band on a planted deletion row, the constant-rate velocity table")
     return 0
 
 
@@ -317,6 +330,14 @@ def flow_rows(plas, ends, at_yield):
         end.append(end[-1] + (ends[k] * dp if crossing else trapezoid))
         form.append(form[-1] + (0.5 * (at_yield[k] + ends[k]) * dp if crossing else trapezoid))
     return form, end, plain
+
+
+def deletion_band(w_rows, plas, ends, failed):
+    """R-1016: (W at the row before the failure row, W at the failure row) where, in the interval where OFF leaves 1,
+    W's integrand is the row before's value ends[failed - 1]: the element carried that stress until its deletion
+    inside the interval, and the failure row's zero stress is the deletion, not the flow (p5_brick_3.txt's 0 margin:
+    the trapezoid there took half the increment, LINE_S10B_P5_BRICK_RUN_3 NOTE B). Red 8 asks C0 in (before, at]."""
+    return w_rows[failed - 1], w_rows[failed - 1] + ends[failed - 1] * (plas[failed] - plas[failed - 1])
 
 
 def brick_columns(history, names, folder):
@@ -431,8 +452,9 @@ def run(build):
                                      f"{temp[worst]:.3f} K) the stress is {eq(worst):.6g} Pa, Eq. (2) "
                                      f"{flow_stress(plas[worst], plsr[worst], temp[worst]):.6g} Pa: "
                                      f"{stress_off:.4%} over {STRESS_BAND:.0%}", folder=folder))
-    # R-1011, R-1013: red 7's start of flow is Eq. (2) evaluated at p = 0 with the row's own PLSR and TEMP (116.41 MPa
-    # on the first row of flow by the Reviewer's arithmetic), not the bare SIGMA0. R-1012, R-1014: red 8's W caller
+    # R-1011, R-1013: red 7's start of flow is Eq. (2) evaluated at p = 0 with the row's own PLSR and TEMP (116.22 MPa
+    # on p5_brick_3.txt's first row of flow, its PLSR 18.87/s; 116.41 MPa was the nominal 100/s's, NOTE A of
+    # LINE_S10B_P5_BRICK_RUN_3), not the bare SIGMA0. R-1012, R-1014: red 8's W caller
     # gives that value times the row's sigma1 / sigma_eq, the stress state's shape held across the interval; in this
     # uniaxial brick the factor is 1 to the printed digits, printed below on the yield row, and a multiaxial case reads
     # its own factor there rather than inheriting the brick's
@@ -463,16 +485,19 @@ def run(build):
                                      f"{CHI * heat[hot] / (RHO * CP):.6g} K (rise / integral "
                                      f"{(temp[hot] - TR) / heat[hot]:.6g}, chi/(rho cp) "
                                      f"{CHI / (RHO * CP):.6g}): {temp_off:.4%} over {TEMP_BAND:.0%}", folder=folder))
-    step = w_rows[failed] - w_rows[failed - 1]
-    if not w_rows[failed - 1] - step <= WC <= w_rows[failed] + step:
-        raise Red(RED[8].format(what=f"OFF leaves 1 at t = {t[failed]!r} s with W {w_rows[failed - 1]:.6g} Pa at the "
-                                     f"row before and {w_rows[failed]:.6g} Pa at it (one row's increment {step:.4g} "
-                                     f"Pa), C0 {WC:.6g} Pa", folder=folder))
+    before, at = deletion_band(w_rows, plas, firsts, failed)
+    say(f"  deletion, row {failed}, t = {t[failed]!r} s: W at the row before {before:.9g} Pa (C0 - W {WC - before:.6g} "
+        f"Pa), at the row by R-1016's form {at:.9g} Pa (W - C0 {at - WC:.6g} Pa); the trapezoid with the deleted "
+        f"row's zero stress gave {w_rows[failed]:.9g} Pa")
+    if not before < WC <= at:
+        raise Red(RED[8].format(what=f"OFF leaves 1 at t = {t[failed]!r} s with W {before:.9g} Pa at the row before "
+                                     f"and {at:.9g} Pa at it by R-1016's form: C0 {WC:.6g} Pa is not in (W before, "
+                                     f"W at]", folder=folder))
     engine_tail(folder)
     say(f"  run: {seconds:.1f} s; {rows} rows; yield to failure {len(yielded)} rows; failure row t = {t[failed]!r} s "
         f"(the estimate {FAILURE_T!r} s), p = {plas[failed]:.5f}, T = {temp[failed]:.3f} K, OFF {off[failed]!r}; "
         f"W at the rows "
-        f"{w_rows[failed - 1]:.6g} and {w_rows[failed]:.6g} Pa against C0 {WC:.6g}; stress worst {stress_off:.4%} at "
+        f"{before:.6g} and {at:.6g} Pa against C0 {WC:.6g}; stress worst {stress_off:.4%} at "
         f"t = {t[worst]!r} s; temperature worst {temp_off:.4%}; folder {folder}")
     say(f"PASS: OpenCourant {smoke.RELEASE} ({smoke.COMMIT[:7]}); one 0.5 mm brick of c1's AA6016-T4 as LAW131 in a "
         f"2612 deck, read by the starter as written; the stress on Eq. (2) whole within {STRESS_BAND:.0%}, the "

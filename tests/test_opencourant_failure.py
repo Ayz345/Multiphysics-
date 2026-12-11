@@ -8,8 +8,10 @@ matl131_elasto_plastic.cfg l.104-114, matl131_elasto_plastic_support.cfg l.610-6
 l.830-835, l.852-857); 3 LAW128's card whole in a 2026 deck (radioss2026/MAT/Law128_hill_visc_plast.cfg l.222-244);
 4 /FAIL/COCKCROFT (radioss2025/FAIL/fail_cockcroft.cfg l.53-55); 5 the switches; 6 a deck without LAW131 is the
 bytes c952fcc's writer gave (R-963); 7 the brick test's constant-rate velocity table (R-966), its /IMPVEL
-(radioss120/LOADS/impvel.cfg l.222-242) and /TH/BRIC (radioss2025/OUTPUTBLOCK/th_bric.cfg l.270-278); then the
-planted refusals.
+(radioss120/LOADS/impvel.cfg l.222-242) and /TH/BRIC (radioss2025/OUTPUTBLOCK/th_bric.cfg l.270-278); 8 piece 5's
+plate (S10B_PLAN_11, R-1021): a pressure on listed brick faces as /SURF/SEG/1 (radioss110/SETS/surf.cfg l.26-33,
+l.147-151) under /PLOAD/1, and /ANIM/MASS (the engine's anim_dcod_key_0.F l.3025-3026 at cb760c2); then the planted
+refusals.
 
     python tests/test_opencourant_failure.py
 """
@@ -146,6 +148,34 @@ class Failure(unittest.TestCase):
         self.assertEqual(card(lines, "/TH/BRIC/4", 5), [
             "/TH/BRIC/4", "bricks", "OFF       SX        SY        SZ        SXY       SYZ       SXZ       PLAS      "
             "TEMP      PLSR      ", "         1", "/END"])
+
+    def test_8_a_load_on_faces_and_the_anim_mass(self):
+        model = brick_model()
+        model["load"] = {"kind": "pressure", "faces": [[1, 2, 4, 3]], "table": [[0.0, 1e5], [1.0, 1e5]]}
+        model["times"] = dict(model["times"], anim_mass=True)
+        _name, starter, engines = g4native.opencourant_deck(model)
+        lines = starter.split("\n")
+        self.assertEqual(card(lines, "/SURF/SEG/1", 4), [
+            "/SURF/SEG/1", "loaded faces", "         1         1         2         4         3", "/FUNCT/1"])
+        self.assertNotIn("/SURF/PART/1", lines)
+        self.assertEqual(card(lines, "/PLOAD/1", 3)[2][:20], "         1         1")
+        engine = engines[0].split("\n")
+        self.assertEqual(engine[engine.index("/ANIM/VECT/DISP") + 1], "/ANIM/MASS")
+        self.assertNotIn("/ANIM/MASS", deck()[2][0].split("\n"))
+        planted = [
+            ("not a face of one of the model's bricks", [[1, 2, 8, 7]]),
+            ("names node 99", [[1, 2, 4, 99]]),
+            ("4 distinct nodes", [[1, 2, 4]]),
+            ("at least one face", []),
+        ]
+        for words, faces in planted:
+            with self.subTest(words=words):
+                with self.assertRaisesRegex(ValueError, words):
+                    g4native.opencourant_deck(dict(model, load=dict(model["load"], faces=faces)))
+        with self.assertRaisesRegex(ValueError, "on a part or on faces, not both"):
+            g4native.opencourant_deck(dict(model, load=dict(model["load"], on="brick")))
+        with self.assertRaisesRegex(ValueError, "anim_mass is true or false"):
+            g4native.opencourant_deck(dict(model, times=dict(model["times"], anim_mass="yes")))
 
     def test_negatives(self):
         model = brick_model()

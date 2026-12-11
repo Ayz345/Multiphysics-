@@ -337,6 +337,9 @@ CHECKS = [
     # Stage 10, piece 5 (S10B_PLAN_9, its ERRATUM_1, Gate's R-952 to R-964): plasticity and failure written.
     ("opencourant_failure", "LAW131, LAW128 and /FAIL/COCKCROFT written as the build reads them; old decks unmoved",
      "PLASTICITY AND FAILURE ARE WRITTEN AS THE BUILD READS THEM, AND THE OLD DECKS DO NOT MOVE"),
+    # Stage 10, piece 5 (S10B_PLAN_11, its ERRATUM_1, Gate's R-1020 to R-1028): c1's slit plate, its self-test (R-1022)
+    ("opencourant_slit_plate", "c1's slit plate meshed, cut and loaded at 1.5, 0.75 and 0.5 mm; no solver",
+     "C1'S SLIT PLATE IS MESHED, CUT AND LOADED AS PLANNED, AT EACH SIZE"),
 ]
 
 
