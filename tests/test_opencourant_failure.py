@@ -145,7 +145,7 @@ class Failure(unittest.TestCase):
             f20(1.0) + f20(1.0)])
         self.assertEqual(card(lines, "/TH/BRIC/4", 5), [
             "/TH/BRIC/4", "bricks", "OFF       SX        SY        SZ        SXY       SYZ       SXZ       PLAS      "
-            "TEMP      PLSR      ", "DAMA      ", "         1"])
+            "TEMP      PLSR      ", "         1", "/END"])
 
     def test_negatives(self):
         model = brick_model()

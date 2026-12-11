@@ -9,8 +9,8 @@ AA6016-T4 (Granum et al., EPJ Web of Conferences 183, 01032 (2018), Tables 3 and
 in z at a true constant strain rate RATE (R-966): the engine integrates a logarithmic strain (Ismstr 0 reads as 4 for
 Isolid 24, hm_read_prop14.F l.283-284 at cb760c2), so the top face moves at v(t) = RATE H exp(RATE t), from t = 0, as
 the /IMPVEL function, sampled every TABLE_STEP (linear between samples: the rate's relative error at most
-(RATE TABLE_STEP)^2 / 8, 1.25e-7). The brick's own history (/TH/BRIC: the stress, PLAS, TEMP, PLSR, OFF, DAMA) is read
-against c1's model whole:
+(RATE TABLE_STEP)^2 / 8, 1.25e-7). The brick's own history (/TH/BRIC: the stress, PLAS, TEMP, PLSR, OFF; its columns
+come unnamed and are named by the engine's codes, BRIC_CODES, R-1004) is read against c1's model whole:
 - the starter's listing shows LAW131 and /FAIL/COCKCROFT read with each parameter as written, and no WARNING ID or
   ERROR ID line (R-964): if not, STOP: LAW128 with R-954's stated gap is Gate's next word, not a further version;
 - the stress: sigma_eq = [sigma0 + Q1 (1 - exp(-C1 p)) + Q2 (1 - exp(-C2 p))] (1 + pdot/pdot0)^c (1 - T*^m), Eq. (2),
@@ -70,8 +70,24 @@ TABLE_STEP = 1e-5           # s, the velocity table's sampling
 RUN_SECONDS = 1800
 STRESS_BAND = 0.01          # of Eq. (2)'s value, proposed
 TEMP_BAND = 0.01            # of the temperature rise, proposed
-VARS = ["OFF", "SX", "SY", "SZ", "SXY", "SYZ", "SXZ", "PLAS", "TEMP", "PLSR", "DAMA"]
+VARS = ["OFF", "SX", "SY", "SZ", "SXY", "SYZ", "SXZ", "PLAS", "TEMP", "PLSR"]
 BRICK = 1
+# The /TH/BRIC variables' codes: their places in the starter's table VARS (hm_read_thgrou.F l.416-420, VARS1 first,
+# l.1829-1834, at cb760c2), the engine's channels (thsol.F l.59-72). HM_THVARC keeps the codes asked in the table's
+# ascending order, not the deck's (hm_read_thvarc.F l.162-168), and the engine writes the values in that order
+# (thsol.F l.2257-2260). DAMA (19) is not asked (R-1005): the engine fills it for law 24 only (thsol.F l.77,
+# l.769-772), so for LAW131 it is a zero column that would read as no damage.
+BRIC_CODES = {"OFF": 1, "SX": 2, "SY": 3, "SZ": 4, "SXY": 5, "SYZ": 6, "SXZ": 7, "PLAS": 12, "TEMP": 13, "PLSR": 14}
+# th_to_csv's global labels as this build writes them for this deck (OpenCourant/Tools at 3fc8c859,
+# output_converters/th_to_csv/src/th_to_csv.c l.1203-1242: 22 named, then one "NO NAME" for the 23rd), their words
+# joined by one space as opencourant_tables joins them. With no titles file (the engine writes none without /TH/TITLE)
+# it labels a group's columns "<group> <id> var i", i the column's own place counted from time at 0 (l.1258-1260): a
+# column count, not the engine's code (P5_BRICK_DIAG.txt).
+TH_GLOBALS = ("INTERNAL ENERGY", "KINETIC ENERGY", "X-MOMENTUM", "Y-MOMENTUM", "Z-MOMENTUM", "MASS", "TIME STEP",
+              "ROTATION ENERGY", "EXTERNAL WORK", "SPRING ENERGY", "CONTACT ENERGY", "HOURGLASS ENERGY",
+              "ELASTIC CONTACT ENERGY", "FRICTIONAL CONTACT ENERGY", "DAMPING CONTACT ENERGY", "PLASTIC WORK",
+              "ADDED MASS", "PERCENTAGE ADDED MASS", "INLET MASS", "OUTLET MASS", "INLET ENERGY", "OUTLET ENERGY",
+              "NO NAME")
 
 RED = {
     1: "FAIL 1: no plasticity in the writer: g4native's OpenCourant writer refuses LAW131 or /FAIL/COCKCROFT",
@@ -212,10 +228,38 @@ def self_test():
     if lines[k + 2] != "401".rjust(10) + "Z".rjust(10) + " " * 10 + "0".rjust(10) + str(101).rjust(10):
         raise Red(RED[3].format(what=f"the /IMPVEL line {lines[k + 2]!r}"))
     k = lines.index("/TH/BRIC/4")
-    if lines[k + 2] != "".join(v.ljust(10) for v in VARS[:10]) or lines[k + 3] != VARS[10].ljust(10) \
-            or lines[k + 4] != str(BRICK).rjust(10):
+    if lines[k + 2] != "".join(v.ljust(10) for v in VARS) or lines[k + 3] != str(BRICK).rjust(10):
         raise Red(RED[3].format(what="the /TH/BRIC variables or brick id"))
     checks += 2
+    # R-1004: the build's unnamed form planted (time, the 23 globals, then the brick's run from var 24), each column
+    # holding its own place, so a name's column is told by its value; asked in the deck's order and shuffled
+    def planted(run, names=VARS):
+        heads = ["time", *TH_GLOBALS, *run]
+        return {label: [float(k)] for k, label in enumerate(heads)}, names
+    first = 1 + len(TH_GLOBALS)
+    unnamed = [f"bricks {BRICK} var {first + k}" for k in range(len(VARS))]
+    expected = {name: [float(first + k)] for k, name in enumerate(sorted(VARS, key=BRIC_CODES.get))}
+    shuffled = ["TEMP", "SZ", "PLSR", "OFF", "SXZ", "PLAS", "SY", "SXY", "SX", "SYZ"]
+    for history, names in (planted(unnamed), planted(unnamed, shuffled)):
+        if brick_columns(history, names, "<planted>") != expected:
+            raise Red(RED[3].format(what=f"the brick's unnamed columns not laid by their codes ({names})"))
+    checks += 1
+    gap = unnamed[:4] + [f"bricks {BRICK} var {first + 11}"] + unnamed[5:]
+    named = unnamed[:-1] + [f"bricks {BRICK} PLSR"]
+    for what, (history, names) in (("a gap", planted(gap)), ("a named label", planted(named)),
+                                   ("one column short", planted(unnamed[:-1])),
+                                   ("one column over", planted(unnamed + [f"bricks {BRICK} var {first + 10}"])),
+                                   ("a name with no code", planted(unnamed, VARS[:-1] + ["DAMA"])),
+                                   ("a global missing", ({k: v for k, v in planted(unnamed)[0].items()
+                                                          if k != "NO NAME"}, VARS))):
+        try:
+            brick_columns(history, names, "<planted>")
+        except Red as red:
+            if not str(red).startswith("FAIL 5:"):
+                raise
+        else:
+            raise Red(RED[3].format(what=f"the brick's column reader takes {what}"))
+    checks += 1
     listing = ["     INITIAL DENSITY. . . . . . . =   2700.000000000000",
                "     COEFFICIENT C0. . . . . . . . . . . . .=  0.1990E+09", "     YOUNG MODULUS (E). . . =   7.0E10"]
     got = read_echo(listing)
@@ -237,16 +281,31 @@ def self_test():
                                      "the failure's estimate"))
     checks += 1
     say(f"PASS: self-test, {checks} checks: the brick's 2612 deck with LAW131 and /FAIL/COCKCROFT, its /IMPVEL and "
-        f"/TH/BRIC lines, the listing reader on planted lines, Eq. (2) at rest, the constant-rate velocity table")
+        f"/TH/BRIC lines, the brick's unnamed columns laid by their codes and six planted refusals, the listing "
+        f"reader on planted lines, Eq. (2) at rest, the constant-rate velocity table")
     return 0
 
 
-def column(history, var, folder):
-    hits = [label for label in history if label.split()[-1:] == [var]]
-    if len(hits) != 1:
-        raise Red(RED[5].format(what=f"{len(hits)} columns end in {var!r} (labels {sorted(history)[:20]})",
-                                folder=folder))
-    return history[hits[0]]
+def brick_columns(history, names, folder):
+    """The brick's columns by name (R-1004): th_to_csv writes them unnamed, so the labels must be time, the build's 23
+    globals (TH_GLOBALS), then one run of "bricks <id> var N" with N from 24 up by one, exactly one column per name
+    asked, and nothing after; the names are laid on that run in the order of their codes (BRIC_CODES). A label before
+    the run not in that form, a gap, a named label, a count other than the request's or a name with no code: red 5,
+    so a converter that labels otherwise is a red, not a silent remap."""
+    labels = list(history)
+    head = ["time", *TH_GLOBALS]
+    if labels[:len(head)] != head:
+        raise Red(RED[5].format(what=f"the labels before the brick's are not time and th_to_csv's {len(TH_GLOBALS)} "
+                                     f"globals ({labels[:len(head)]})", folder=folder))
+    unknown = [name for name in names if name not in BRIC_CODES]
+    if unknown:
+        raise Red(RED[5].format(what=f"no pinned code for {unknown}", folder=folder))
+    run = labels[len(head):]
+    want = [f"bricks {BRICK} var {len(head) + k}" for k in range(len(names))]
+    if run != want:
+        raise Red(RED[5].format(what=f"the brick's columns are {run}, not {want}: one unnamed run of {len(names)}, "
+                                     f"as th_to_csv writes it with no titles file", folder=folder))
+    return {name: history[label] for name, label in zip(sorted(names, key=BRIC_CODES.get), run)}
 
 
 def run(build):
@@ -303,8 +362,9 @@ def run(build):
         raise Red(RED[40].format(count=len(warned), folder=folder))
     history = {k: v for k, v in result["history"].items()}
     t = history["time"]
-    off, plas, temp, plsr, dama = (column(history, v, folder) for v in ("OFF", "PLAS", "TEMP", "PLSR", "DAMA"))
-    stress = [column(history, v, folder) for v in ("SX", "SY", "SZ", "SXY", "SYZ", "SXZ")]
+    named = brick_columns(history, VARS, folder)
+    off, plas, temp, plsr = (named[v] for v in ("OFF", "PLAS", "TEMP", "PLSR"))
+    stress = [named[v] for v in ("SX", "SY", "SZ", "SXY", "SYZ", "SXZ")]
     rows = len(t)
     failed = next((k for k in range(rows) if off[k] < 1.0), None)
     if failed is None or failed < 2:
@@ -357,8 +417,8 @@ def run(build):
                                      f"Pa), C0 {WC:.6g} Pa", folder=folder))
     engine_tail(folder)
     say(f"  run: {seconds:.1f} s; {rows} rows; yield to failure {len(yielded)} rows; failure row t = {t[failed]!r} s "
-        f"(the estimate {FAILURE_T!r} s), p = {plas[failed]:.5f}, T = {temp[failed]:.3f} K, OFF {off[failed]!r}, "
-        f"DAMA {dama[failed]!r}; W at the rows "
+        f"(the estimate {FAILURE_T!r} s), p = {plas[failed]:.5f}, T = {temp[failed]:.3f} K, OFF {off[failed]!r}; "
+        f"W at the rows "
         f"{w_rows[failed - 1]:.6g} and {w_rows[failed]:.6g} Pa against C0 {WC:.6g}; stress worst {stress_off:.4%} at "
         f"t = {t[worst]!r} s; temperature worst {temp_off:.4%}; folder {folder}")
     say(f"PASS: OpenCourant {smoke.RELEASE} ({smoke.COMMIT[:7]}); one 0.5 mm brick of c1's AA6016-T4 as LAW131 in a "

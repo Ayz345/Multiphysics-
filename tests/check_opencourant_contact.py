@@ -226,7 +226,10 @@ def column(history, words, what):
 
 
 def interface_columns(history):
-    """th_to_csv labels the interface's variables by number ("contacts 1 bars var 32"), in the deck's order."""
+    """th_to_csv labels the interface's variables by column number ("contacts 1 bars var 32"), not by name. The engine
+    writes them in the order of their codes in the starter's /TH/INTER table, not the deck's (hm_read_thvarc.F
+    l.162-168 at cb760c2; P5_BRICK_DIAG.txt); CONTACT_VARS are ascending there (VARIN, hm_read_thgrou.F l.1155-1162:
+    FNX 1, FNY 2, FNZ 3, CE_ELAST 26), so laid in their own order on the ascending columns each takes its own."""
     found = sorted((int(k.split()[-1]), k) for k in history if k.split()[:4] == ["contacts", "1", "bars", "var"])
     if len(found) != len(CONTACT_VARS):
         raise ValueError(f"{len(found)} interface columns, not {len(CONTACT_VARS)}")
