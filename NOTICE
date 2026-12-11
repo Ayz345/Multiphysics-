@@ -1,4 +1,36 @@
 Geant4app / Multiphysics and Radiation Tools. Copyright 2026 Ayaz Büyükterzi.
 
-Third-party engines (Geant4, OpenMC, CalculiX, gmsh, preCICE, Cantera, FMPy,
-VTK, scikit-fem) keep their own licenses and are not distributed here.
+Third-party programs and libraries are not distributed in this repository,
+except the files named under "Held in this repository" below. Each keeps its
+own license. The license named here is the one its installed copy states.
+
+Programs the app starts (each installed separately):
+- Geant4 11.4: the Geant4 Software License.
+- OpenMC 0.16.0: MIT. On Linux it runs as installed with DAGMC 3.2.4
+  (BSD-2-Clause) and MOAB 5.6.0 (LGPL-3.0-or-later).
+- CalculiX (ccx): the GNU GPL, as the program states.
+- OpenFOAM v2506: GPL-3.0-or-later.
+- OpenCourant, build latest-20261011 (commit cb760c2): AGPL-3.0-or-later.
+  Its starter, engine and result converter run as separate programs.
+- gmsh 4.15.2: GPL-2.0-or-later, with the exceptions in its LICENSE.txt.
+  A bundled executable that includes gmsh falls under the GPL.
+- preCICE 3.4.0 and its Python bindings pyprecice 3.4.0: LGPL-3.0-or-later.
+  They run in their own Linux environment, under the app's preCICE service.
+- Docker, WSL, CMake (BSD-3-Clause) and Git (GPL-2.0), each under its own
+  terms.
+
+Python libraries the app imports (each installed separately):
+- NumPy (BSD-3-Clause, with the other licenses its metadata lists), SciPy
+  (BSD-3-Clause), h5py (BSD-3-Clause; HDF5 under its own license),
+  scikit-fem (BSD-3-Clause), Cantera (BSD-3-Clause), pycalphad (MIT),
+  FMPy (BSD-2-Clause), and the Python interfaces of OpenMC and gmsh (as
+  above).
+- Used only by tests and helper scripts: VTK (BSD-3-Clause), uncertainties
+  (BSD-3-Clause), Pillow (MIT-CMU) and vertices_to_h5m (MIT).
+
+Held in this repository:
+- The six FMU files (examples/engines/natural_loop/*.fmu and tests/fmu/*.fmu)
+  carry OpenModelica's run-time system and other third-party code, as source
+  and compiled into their DLLs. See THIRD_PARTY_LICENSES.
+- examples/engines/cht is adapted from the preCICE tutorial
+  flow-over-heated-plate (LGPL-3.0). See examples/engines/cht/NOTICE.

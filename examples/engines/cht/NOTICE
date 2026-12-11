@@ -1,0 +1,10 @@
+The conjugate heat case in this folder (fluid-openfoam/, solid-openfoam/ and
+precice-config.xml) is adapted from the preCICE tutorial
+flow-over-heated-plate, in the preCICE tutorials repository at commit
+98a78fe2dc2f6c5d84b2b30d35d00352782236f8. It was made by
+examples/engines/make_cht_case.py, whose parameters are in
+make_cht_case.json; the changes are the ones that script writes.
+
+The preCICE tutorials are licensed under the GNU Lesser General Public
+License, version 3 (LGPL-3.0). Its text, as the tutorials repository holds
+it, is in LICENSE in this folder.

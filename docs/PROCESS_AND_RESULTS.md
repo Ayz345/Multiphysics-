@@ -567,7 +567,7 @@ uncertainty (notes l.5019-5021).
 - **The decay heat.** The paper's decay power (with 0.94 of the fission power
   deposited in the fuel: a source's input, not fitted to Fig. 19) entered the
   model of record on the project owner's decision of 6 December 2026
-  (`GATE_S9B_DECAY_HEAT_DECISION_MSG.txt` R-506): from the sink's step at
+  (`GATE_S9B_DECAY_HEAT_DECISION_MSG.txt`): from the sink's step at
   7200 s the fuel is heated by 0.94 of the fission power plus the decay
   power. With it, U is 259.06 W, the minimum P(i*) 1149.56 W at 710 s, P_end
   1408.61 W (`GATE_S9B_PI_RESULT_RECORD_MSG.txt` PI-3). The code's own decay
@@ -640,8 +640,39 @@ uncertainty (notes l.5019-5021).
     (`GATE_S9B_GAPS_STANDING_MSG.txt` G-6 to G-9).
 - The stage closed; its Done when is not called met (notes l.5040-5041).
   The gaps work after it closed 7 December 2026, after its last engine run
-  on held data (`GATE_S9B_L25DH_RESULT_RECORD_MSG.txt` R-550); G-1 and G-2
+  on held data (`GATE_S9B_L25DH_RESULT_RECORD_MSG.txt`); G-1 and G-2
   stand on data not held, and G-8 is not built.
+
+### Stage 10 - Structural fragmentation under blast loading (open)
+
+It sets out to assess how a structural part responds to, and breaks up
+under, a documented blast-pressure history, with its own verification and
+validation gates; earlier thermal or static validation does not qualify
+dynamic fracture. The explicit-dynamics solver is not written in the app.
+The candidate first named, OpenRadioss, was withdrawn by its owner; the
+stage uses its community fork OpenCourant (AGPL-3.0-or-later), pinned to the
+build latest-20261011 (commit cb760c2), as the catalogue's eighth engine,
+`opencourant` ("explicit dynamics of structures"). The build runs on the
+developer's machine and is not shipped; the smoke check holds the hash of
+the build's zip and of each QA file it reads.
+
+- **Piece 1, the pinned build.** The solver's own smoke test runs on the
+  pinned build and is judged by the solver's own QA rule; its time fits under
+  the engines tier's limit (bb4ca22, 700eb91).
+- **Piece 2, an elastic plate.** The app's bridge writes and reads a square
+  plate under a pressure step; the period, the first peak and its time match
+  the simply supported plate's answer within 1 to 2 percent, converged in the
+  mesh (c444570, 7a4935f).
+- **Piece 3, contact and restart.** Two equal bars meet end to end; the
+  contact force's plateau, the contact time, the impulse and the exchanged
+  velocities match the one-dimensional answer (Goldsmith, Impact, 1960)
+  within 2 percent, and a run stopped and continued matches the whole run
+  to one single-precision unit in the columns compared (07b84de).
+- **Piece 4, the engine's own output.** The engine's result files are read
+  as configurations with their ids, deleted elements and fragments, checked
+  against the build's own converter, and a facet whose corners repeat is
+  refused (a0efa1d, e2be80d).
+- Suites at c952fcc: `run_all.py` 165 of 165; `run_engines.py` 55 of 55.
 
 ## What is not shown
 
@@ -673,6 +704,11 @@ uncertainty (notes l.5019-5021).
   files and figures stay outside the tree; the paper's licence is CC
   BY-NC-ND 4.0, and whether digitised values fall under it is not settled
   (notes l.4884-4886).
+- **Stage 10 is open.** Its checks so far compare the solver with textbook
+  answers (a plate, two bars); none is against a blast experiment, and no
+  fracture result is on this page. The solver is a dated build of a fork with
+  no formal release yet, kept on the developer's machine; its checks do not
+  run on a fresh clone without it.
 
 ## About the records
 
