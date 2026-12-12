@@ -684,9 +684,10 @@ the build's zip and of each QA file it reads.
   0.5 mm elements (3355c31 to 4bedd0e): at 1.5 mm nothing fails; at the
   finer sizes cracks start at the slit's inner ends, earlier as the mesh
   is refined. At 0.5 mm, the study's own size, each crack is 2.5 mm long at
-  0.75 ms, where the study's images of its simulation show none, and the
-  cracks stop at 8.5 mm as the plate comes nearly to rest, so the centre
-  is not torn out as in that simulation; the cause is being tested.
+  0.75 ms, where the study's images of its simulation, at a scale the
+  study does not state, show none, and the cracks stop at 8.5 mm as the
+  plate comes nearly to rest, so the centre is not torn out as in that
+  simulation; the cause is being tested.
 - Suites at c952fcc: `run_all.py` 165 of 165; `run_engines.py` 55 of 55.
   At 4bedd0e, with piece 5: 167 of 167; 57 of 57.
 
