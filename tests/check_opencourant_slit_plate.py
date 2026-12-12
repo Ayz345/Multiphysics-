@@ -69,6 +69,9 @@ SIZES = {"1.5": 1.5e-3, "0.75": 0.75e-3, "0.5": 0.5e-3}
 BRICKS = {"1.5": 10000, "0.75": 80000, "0.5": 270000}        # the plan's table; c1's 270 000 at 0.5 mm (l.444-448)
 RUN_SECONDS = {"1.5": 7200, "0.75": 3600, "0.5": 14400}       # P-9; 0.75 and 0.5 mm scaled from the 1.5 mm time
 LAUNCH_FREE = {"1.5": 42e9, "0.75": 42e9, "0.5": 45e9}        # B free on the run's drive at the start (P-9)
+# A variant's own solver timeout where RUN_SECONDS would cut it: Isolid 18 at 0.5 mm, about 24557 s of solver by its
+# 0.75 mm run (2998.1 s against Isolid 24's 752.9 s, times Isolid 24's 6166.9 s at 0.5 mm), given about twice that.
+VARIANT_SECONDS = {("0.5", 18): 50000}
 MEMORY_STOP = 8e9           # B: the 0.75 mm peak working set x 27 / 8 over this is a STOP before 0.5 mm
 PMAX, TD, B = 446.2e3, 35.4e-3, 1.571       # R-1's fit (Table 2)
 IR_TABLE2 = 4904.5          # Pa s (kPa ms), Table 2's ir+
@@ -82,6 +85,12 @@ FRAME_SLACK = 1e-4          # of FIELDS_EVERY, 2.5e-9 s: a frame's time below it
 TABLE_STEP = 1e-5           # s
 HISTORY_EVERY = 1e-5        # s
 FIELDS_EVERY = 2.5e-5       # s, 81 ANIM times to END
+
+
+def run_seconds(size, isolid=24):
+    """The solver's timeout for a size and the bricks' Isolid: VARIANT_SECONDS where it names them, else RUN_SECONDS."""
+    return VARIANT_SECONDS.get((size, isolid), RUN_SECONDS[size])
+
 
 RED = {
     3: "FAIL 3: {what}",
@@ -585,7 +594,7 @@ def run(size, build, isolid=24, le_max=None):
         raise Red(RED[3].format(what=f"no timeout is ruled for {size} mm yet (after the 1.5 mm time)"))
     free = shutil.disk_usage(tempfile.gettempdir()).free
     say(f"  {tempfile.gettempdir()}: {free} B free at the start, the launch line {LAUNCH_FREE[size]:.0f} B; the "
-        f"solver's timeout {RUN_SECONDS[size]} s")
+        f"solver's timeout {run_seconds(size, isolid)} s")
     if free < LAUNCH_FREE[size]:
         raise Red(RED[3].format(what=f"STOP: {free} B free, under the launch line {LAUNCH_FREE[size]:.0f} B"))
     if isolid != 24:
@@ -602,7 +611,7 @@ def run(size, build, isolid=24, le_max=None):
     try:
         with engine:
             result = g4native.NATIVE["opencourant"].SOLVE(
-                None, {"model": path, "build": build, "timeout": RUN_SECONDS[size]}, folder)
+                None, {"model": path, "build": build, "timeout": run_seconds(size, isolid)}, folder)
     except Exception as error:
         say(engine.line())
         engine_tail(folder)

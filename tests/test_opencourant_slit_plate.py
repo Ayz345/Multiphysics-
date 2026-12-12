@@ -55,6 +55,17 @@ class SlitPlate(unittest.TestCase):
         self.assertEqual((model, other), (base, grid))
         self.assertNotIn("nonlocal", base["material"])
 
+    def test_the_variant_timeout(self):
+        # Isolid 18 at 0.5 mm alone takes its own solver timeout; every other size and variant keeps RUN_SECONDS
+        self.assertEqual(plate.run_seconds("0.5", 18), 50000)
+        self.assertEqual(plate.RUN_SECONDS, {"1.5": 7200, "0.75": 3600, "0.5": 14400})
+        for size in plate.SIZES:
+            for isolid in (24, 1, 18):
+                if (size, isolid) != ("0.5", 18):
+                    with self.subTest(size=size, isolid=isolid):
+                        self.assertEqual(plate.run_seconds(size, isolid), plate.RUN_SECONDS[size])
+        self.assertEqual(plate.run_seconds("0.75"), 3600)
+
 
 if __name__ == "__main__":
     print("C1'S SLIT PLATE IS MESHED, CUT AND LOADED AS PLANNED, AT EACH SIZE")
