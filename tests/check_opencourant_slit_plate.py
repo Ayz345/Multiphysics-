@@ -2,6 +2,7 @@
 
     OPENCOURANT_PATH=<the unpacked release's OpenCourant folder> python tests/check_opencourant_slit_plate.py 1.5
     OPENCOURANT_PATH=<as above> python tests/check_opencourant_slit_plate.py 0.75 --isolid 18     E2 (1: E1)
+    OPENCOURANT_PATH=<as above> python tests/check_opencourant_slit_plate.py 0.75 --nonlocal 1.5     C, LE_MAX mm
     python tests/check_opencourant_slit_plate.py --self-test     the mesh at the three sizes and the deck, no solver
 
 The case (S10B_PLAN_11 and its ERRATUM_1): a quarter of c1's exposed 300 mm x 300 mm (Granum et
@@ -58,7 +59,8 @@ for folder in (str(ROOT), str(HERE)):
         sys.path.insert(0, folder)
 
 from check_opencourant_contact import say  # noqa: E402
-from check_opencourant_failure import engine_tail, failure_text, isolid_option, material  # noqa: E402
+from check_opencourant_failure import (engine_tail, failure_text, isolid_option, material, nonlocal_line,  # noqa: E402
+                                       nonlocal_option, variant_tag)
 
 QUARTER = 0.15              # m, half the exposed side (C1_PDF_P3_5.txt l.82-84)
 THICK = 1.5e-3              # m (l.19)
@@ -225,7 +227,7 @@ def cuts_for(h):
     return [("x", at, lo, hi), ("y", at, lo, hi)]
 
 
-def plate_model(size, cuts=None, split_ends=False, isolid=24):
+def plate_model(size, cuts=None, split_ends=False, isolid=24, le_max=None):
     """The quarter at one size, with the given cuts (the cross by default; [] for none) and the grid it was made on.
 
     A grid node (i, j, k) is at (i h, j h, k h). A cut along x at line j = at from i = lo to hi separates the bricks
@@ -281,7 +283,7 @@ def plate_model(size, cuts=None, split_ends=False, isolid=24):
     model = {"name": name, "units": "SI", "frame": "body", "nodes": nodes,
              "parts": [{"id": 1, "name": "plate", "kind": "solid", "property": {"Isolid": isolid, "Ismstr": 0},
                         "elements": elements}],
-             "material": material(), "node_sets": on,
+             "material": material(le_max), "node_sets": on,
              "supports": [{"set": "axis", "fix": "xy"}, {"set": "sym_x", "fix": "x"}, {"set": "sym_y", "fix": "y"},
                           {"set": "clamp", "fix": "xyz"}],
              "load": {"kind": "pressure", "faces": faces, "table": load_table()},
@@ -571,7 +573,7 @@ def read_frames(folder, model, grid):
     return got, read_seconds
 
 
-def run(size, build, isolid=24):
+def run(size, build, isolid=24, le_max=None):
     import g4native
     import check_opencourant_smoke as smoke
     self_test()
@@ -588,9 +590,10 @@ def run(size, build, isolid=24):
         raise Red(RED[3].format(what=f"STOP: {free} B free, under the launch line {LAUNCH_FREE[size]:.0f} B"))
     if isolid != 24:
         say(f"  the bricks' Isolid {isolid}, a variant of S10B_PLAN_12 (method E); the shipped brick is 24")
-    model, grid = plate_model(size, isolid=isolid)
-    folder = tempfile.mkdtemp(prefix=f"opencourant_slit_plate_{size}_" if isolid == 24
-                              else f"opencourant_slit_plate_{size}_isolid{isolid}_")
+    if le_max is not None:
+        say(nonlocal_line(le_max))
+    model, grid = plate_model(size, isolid=isolid, le_max=le_max)
+    folder = tempfile.mkdtemp(prefix=f"opencourant_slit_plate_{size}_" + variant_tag(isolid, le_max))
     path = os.path.join(folder, "model.json")
     with open(path, "x", encoding="utf-8") as handle:
         json.dump(model, handle)
@@ -655,6 +658,7 @@ def main(argv):
         return 1
     try:
         isolid, argv = isolid_option(argv)
+        le_max, argv = nonlocal_option(argv)
     except ValueError as error:
         print(f"FAIL 0: {error}", flush=True)
         return 1
@@ -678,7 +682,7 @@ def main(argv):
               flush=True)
         return 1
     try:
-        return run(size, os.path.abspath(build), isolid)
+        return run(size, os.path.abspath(build), isolid, le_max)
     except Red as red:
         try:
             say(str(red))

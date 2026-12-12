@@ -2,6 +2,7 @@
 
     OPENCOURANT_PATH=<the unpacked release's OpenCourant folder> python tests/check_opencourant_failure.py
     OPENCOURANT_PATH=<as above> python tests/check_opencourant_failure.py --isolid 18     E2 of S10B_PLAN_12 (1: E1)
+    OPENCOURANT_PATH=<as above> python tests/check_opencourant_failure.py --nonlocal 1.5     its method C, LE_MAX mm
     python tests/check_opencourant_failure.py --self-test     the writer's cards, no solver
 
 The case (S10B_PLAN_9 (d) red 4 and its ERRATUM_1): one 0.5 mm brick of candidate 1's
@@ -145,12 +146,52 @@ def isolid_option(argv):
     return isolid, rest
 
 
-def material():
-    """c1's model as LAW131 with /FAIL/COCKCROFT (ERRATUM_1)."""
-    return {"law": "elasto_plastic", "density": RHO, "E": E, "nu": NU,
-            "voce": [SIGMA0, Q1, C1, Q2, C2], "rate": {"C": C, "reference": PDOT0},
-            "thermal": {"Tref": TR, "Tmelt": TM, "m": M}, "heating": {"T0": TR, "eta": CHI, "cp": CP},
-            "failure": {"kind": "cockcroft", "C0": WC, "ALPHA": 1.0, "FAILIP": 1}}
+# S10B_PLAN_12's method C: the material regularized by /NONLOCAL/MAT/1 with one element length target, LE_MAX, given
+# in mm here (1.5, one length for the 1.5, 0.75 and 0.5 mm meshes) and written in metres; Wc as written below.
+NONLOCAL_MM = ("1.5",)
+
+
+def nonlocal_option(argv):
+    """(LE_MAX in metres, or None for no /NONLOCAL card; the other arguments): --nonlocal L at most once, L one of
+    NONLOCAL_MM in mm. Any other argument that starts with --nonlocal is refused, as --isolid's are."""
+    le_max, rest, seen, k = None, [], 0, 0
+    message = f"--nonlocal takes LE_MAX in mm, one of {', '.join(NONLOCAL_MM)}, once"
+    while k < len(argv):
+        if argv[k].startswith("--nonlocal") and argv[k] != "--nonlocal":
+            raise ValueError(message)
+        if argv[k] != "--nonlocal":
+            rest.append(argv[k])
+            k += 1
+            continue
+        seen += 1
+        if seen > 1 or k + 1 >= len(argv) or argv[k + 1] not in NONLOCAL_MM:
+            raise ValueError(message)
+        le_max = float(argv[k + 1]) / 1000
+        k += 2
+    return le_max, rest
+
+
+def variant_tag(isolid=24, le_max=None):
+    """The run folder's name part for a variant: none for the shipped brick, else isolid{N}_ and nonlocal{L}mm_."""
+    return (f"isolid{isolid}_" if isolid != 24 else "") + (f"nonlocal{le_max * 1000:g}mm_" if le_max is not None
+                                                           else "")
+
+
+def nonlocal_line(le_max):
+    """The record's variant line for method C, said before the run."""
+    return (f"  the material nonlocal by /NONLOCAL/MAT/1, a variant of S10B_PLAN_12 (method C): Wc as is, LE_MAX "
+            f"{le_max * 1000:g} mm, not a match test against c1; the shipped material has none")
+
+
+def material(le_max=None):
+    """c1's model as LAW131 with /FAIL/COCKCROFT (ERRATUM_1); with LE_MAX (m), /NONLOCAL/MAT too."""
+    law = {"law": "elasto_plastic", "density": RHO, "E": E, "nu": NU,
+           "voce": [SIGMA0, Q1, C1, Q2, C2], "rate": {"C": C, "reference": PDOT0},
+           "thermal": {"Tref": TR, "Tmelt": TM, "m": M}, "heating": {"T0": TR, "eta": CHI, "cp": CP},
+           "failure": {"kind": "cockcroft", "C0": WC, "ALPHA": 1.0, "FAILIP": 1}}
+    if le_max is not None:
+        law["nonlocal"] = {"LE_MAX": le_max}
+    return law
 
 
 def velocity_table():
@@ -161,7 +202,7 @@ def velocity_table():
     return [[t, RATE * H * math.exp(RATE * t)] for t in times]
 
 
-def brick_model(isolid=24):
+def brick_model(isolid=24, le_max=None):
     """One brick, nodes 1 to 8 at the corners of [0, H]^3, held on three faces, its top face pulled in z."""
     corners = [(x, y, z) for z in (0.0, H) for y in (0.0, H) for x in (0.0, H)]
     nodes = [[k + 1, *p] for k, p in enumerate(corners)]
@@ -170,7 +211,7 @@ def brick_model(isolid=24):
     return {"name": "BRICK1", "units": "SI", "frame": "body", "nodes": nodes,
             "parts": [{"id": 1, "name": "brick", "kind": "solid", "property": {"Isolid": isolid, "Ismstr": 0},
                        "elements": [[BRICK, 1, 2, 4, 3, 5, 6, 8, 7]]}],
-            "material": material(), "node_sets": on,
+            "material": material(le_max), "node_sets": on,
             "supports": [{"set": "x0", "fix": "x"}, {"set": "y0", "fix": "y"}, {"set": "z0", "fix": "z"}],
             "velocities": [{"set": "top", "dir": "z", "table": velocity_table()}],
             "times": {"end": END, "history_every": HISTORY_EVERY, "fields_every": END / 10},
@@ -202,6 +243,8 @@ ECHO = [("INITIAL DENSITY", RHO, 1e-12),                                       #
         ("TAYLOR-QUINNEY COEFFICIENT (ETA)", CHI, 1e-12), ("THERMAL MASSIC CAPACITY (CP)", CP, 1e-12),
         ("COEFFICIENT C0", WC, 5e-4), ("FILTER COEFFICIENT EMA", 1.0, 5e-4),    # hm_read_fail_cockcroft.F l.118-121
         ("NUMBER OF FAILED INTG. POINTS PRIOR TO ELEM DELETION", 1, 0.0)]
+# The starter's echo of /NONLOCAL/MAT, its heading and LE_MAX by 1PG20.13 (hm_read_nonlocal.F l.180-190 at cb760c2).
+NONLOCAL_ECHO = ("NON-LOCAL REGULARIZATION", "MAXIMAL ELEMENT LENGTH TARGET")
 ECHO_WORDS = ["MATERIAL MODEL: ELASTO-PLASTIC", "VON MISES YIELD CRITERION", "JOHNSON-COOK THERMAL SOFTENING",
               "COCKROFT-LATHAM FAILURE CRITERIA", "PLASTIC STRAIN INCTEMENT USED"]
 
@@ -227,6 +270,19 @@ def echo_report(lines):
     say(f"  the listing's l.{start + 1} to l.{end}:")
     for line in lines[start:end]:
         say("    " + line.rstrip())
+
+
+def nonlocal_misses(lines, le_max):
+    """What the starter's listing does not show of /NONLOCAL/MAT: its heading once and LE_MAX as written."""
+    misses = [] if sum(NONLOCAL_ECHO[0] in line for line in lines) == 1 else [f"{NONLOCAL_ECHO[0]!r} once"]
+    hits = [line.split("=", 1)[1] for line in lines if line.strip().startswith(NONLOCAL_ECHO[1]) and "=" in line]
+    try:
+        got = float(hits[0]) if len(hits) == 1 else None
+    except ValueError:
+        got = None
+    if got is None or abs(got - le_max) > 1e-12 * le_max:
+        misses.append(f"{NONLOCAL_ECHO[1]} = {le_max!r} (it prints {got!r})")
+    return misses
 
 
 def engine_tail(folder, count=25):
@@ -429,7 +485,7 @@ def brick_columns(history, names, folder):
     return {name: history[label] for name, label in zip(sorted(names, key=BRIC_CODES.get), run)}
 
 
-def run(build, isolid=24):
+def run(build, isolid=24, le_max=None):
     import g4native
     import check_opencourant_smoke as smoke
     self_test()
@@ -439,9 +495,10 @@ def run(build, isolid=24):
         raise Red(RED[3].format(what=f"the build is not the pinned release's ({red})"))
     if isolid != 24:
         say(f"  the brick's Isolid {isolid}, a variant of S10B_PLAN_12 (method E); the shipped brick is 24")
-    folder = tempfile.mkdtemp(prefix="opencourant_failure_brick_" if isolid == 24
-                              else f"opencourant_failure_brick_isolid{isolid}_")
-    case = brick_model(isolid)
+    if le_max is not None:
+        say(nonlocal_line(le_max))
+    folder = tempfile.mkdtemp(prefix="opencourant_failure_brick_" + variant_tag(isolid, le_max))
+    case = brick_model(isolid, le_max)
     path = os.path.join(folder, "model.json")
     with open(path, "x", encoding="utf-8") as handle:
         json.dump(case, handle)
@@ -462,10 +519,17 @@ def run(build, isolid=24):
                if got[words] is None or abs(got[words] - value) > bound * abs(value)]
     warned = [f"{listing.name} l.{k + 1}: {line.rstrip()}" for k, line in enumerate(lines)
               if "WARNING ID" in line or "ERROR ID" in line]
+    if le_max is not None:
+        misses += nonlocal_misses(lines, le_max)
     if warned:
         misses.append(f"a read with no warning or error ({len(warned)} WARNING ID or ERROR ID line(s), each above)")
     if misses:
         echo_report(lines)
+        if le_max is not None:
+            k = next((k for k, line in enumerate(lines) if NONLOCAL_ECHO[0] in line), None)
+            say(f"  no line holds {NONLOCAL_ECHO[0]!r}" if k is None else f"  the listing's l.{k + 1} to l.{k + 6}:")
+            for line in [] if k is None else lines[k:k + 6]:
+                say("    " + line.rstrip())
         for line in warned:
             say("    " + line)
         for miss in misses[1:]:
@@ -596,6 +660,7 @@ def main(argv):
         return 1
     try:
         isolid, argv = isolid_option(argv)
+        le_max, argv = nonlocal_option(argv)
     except ValueError as error:
         print(f"FAIL 0: {error}", flush=True)
         return 1
@@ -615,7 +680,7 @@ def main(argv):
               flush=True)
         return 1
     try:
-        return run(os.path.abspath(build), isolid)
+        return run(os.path.abspath(build), isolid, le_max)
     except Red as red:
         try:
             say(str(red))

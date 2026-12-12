@@ -47,6 +47,14 @@ class SlitPlate(unittest.TestCase):
                 self.assertEqual((model, other), (base, grid))
         self.assertEqual(base["parts"][0]["property"], {"Isolid": 24, "Ismstr": 0})
 
+    def test_the_nonlocal_option(self):
+        # S10B_PLAN_12's method C: the plate's material gains the nonlocal key as asked; nothing else moves
+        base, grid = plate.plate_model("1.5")
+        model, other = plate.plate_model("1.5", le_max=0.0015)
+        self.assertEqual(model["material"].pop("nonlocal"), {"LE_MAX": 0.0015})
+        self.assertEqual((model, other), (base, grid))
+        self.assertNotIn("nonlocal", base["material"])
+
 
 if __name__ == "__main__":
     print("C1'S SLIT PLATE IS MESHED, CUT AND LOADED AS PLANNED, AT EACH SIZE")

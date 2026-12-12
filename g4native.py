@@ -7149,12 +7149,16 @@ def _oc_material(material, plastic, failing):
       (fail_cockroft_s.F l.178-181); a negative one a total strain (l.162-177). A plastic law only. Both plastic
       laws reach it: mulaw.F90 calls LAW128 at l.2093-2094 (sigeps128s) and LAW131 at l.2128-2139, and its failure
       loop calls fail_cockroft_s with dpla at l.2571-2578 (the review's NOTE D).
+    - "nonlocal" {"LE_MAX"}: /NONLOCAL/MAT/1 on material 1 (radioss2022/MAT/mat_NONLOCAL.cfg l.48-50: LENGTH, LE_MAX,
+      %20lg each), for LAW131 only (S10B_PLAN_12's method C). LENGTH is written blank: a positive LE_MAX, the
+      element length target in metres, sets the length (hm_read_nonlocal.F l.152-161), and mulaw.F90 then passes
+      the nonlocal plastic increment to the failure (l.2290-2305).
     """
     law = material.get("law")
     if law not in OPENCOURANT_LAWS:
         raise ValueError(f"material law {law!r}: this bridge writes the elastic law, 'elasto_plastic' (LAW131) and "
                          f"'hill_voce' (LAW128) only")
-    given = set(material) - {"law", "failure"}
+    given = set(material) - {"law", "failure", "nonlocal"}
     if given != OPENCOURANT_LAWS[law] and (law != "elasto_plastic"
                                           or not {"density", "E", "nu", "voce"} <= given <= OPENCOURANT_LAWS[law]):
         extra, missing = sorted(given - OPENCOURANT_LAWS[law]), sorted(OPENCOURANT_LAWS[law] - given)
@@ -7232,6 +7236,13 @@ def _oc_material(material, plastic, failing):
         if isinstance(failip, bool) or not isinstance(failip, int) or failip < 1:
             raise ValueError("the failure's FAILIP, the failed integration points before deletion, is 1 or more")
         lines += ["/FAIL/COCKCROFT/1", _oc_number(c0) + _oc_number(alpha) + str(failip).rjust(10)]
+    regular = material.get("nonlocal")
+    if regular is not None:
+        if law != "elasto_plastic":
+            raise ValueError("a nonlocal regularization is written for 'elasto_plastic' (LAW131) only")
+        if not isinstance(regular, dict) or set(regular) != {"LE_MAX"}:
+            raise ValueError("material nonlocal is {'LE_MAX': the element length target, m}")
+        lines += ["/NONLOCAL/MAT/1", " " * 20 + _oc_number(positive(regular["LE_MAX"]))]
     return lines, version
 
 

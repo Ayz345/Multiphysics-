@@ -27,7 +27,8 @@ for folder in (str(ROOT), str(ROOT / "tests")):
         sys.path.insert(0, folder)
 
 import g4native  # noqa: E402
-from check_opencourant_failure import brick_model, isolid_option, material, RHO, E, NU  # noqa: E402
+from check_opencourant_failure import (brick_model, isolid_option, material, nonlocal_misses,  # noqa: E402
+                                       nonlocal_option, variant_tag, RHO, E, NU)
 
 
 def f20(value):
@@ -226,6 +227,50 @@ class Failure(unittest.TestCase):
             with self.subTest(bad=bad):
                 with self.assertRaisesRegex(ValueError, "--isolid takes one of 24, 1, 18, once"):
                     isolid_option(bad)
+
+    def test_10_the_nonlocal_option(self):
+        # S10B_PLAN_12's method C: /NONLOCAL/MAT/1 after the material's cards, LENGTH blank and LE_MAX in metres
+        # (radioss2022/MAT/mat_NONLOCAL.cfg l.48-50); none by default; LAW131 only
+        lines = g4native.opencourant_deck(brick_model(le_max=0.0015))[1].split("\n")
+        self.assertEqual(lines[4], "      2612")
+        self.assertEqual(card(lines, "/FAIL/COCKCROFT/1", 4), [
+            "/FAIL/COCKCROFT/1", f20(199e6) + f20(1.0) + "1".rjust(10), "/NONLOCAL/MAT/1", " " * 20 + f20(0.0015)])
+        self.assertEqual(lines.count("/NONLOCAL/MAT/1"), 1)
+        self.assertEqual(brick_model(), brick_model(24, None))
+        self.assertNotIn("nonlocal", material())
+        self.assertNotIn("/NONLOCAL", g4native.opencourant_deck(brick_model())[1])
+        self.assertEqual(brick_model(18, 0.0015)["parts"][0]["property"], {"Isolid": 18, "Ismstr": 0})
+        law = material(0.0015)
+        model = brick_model()
+        for words, bad in (("'elasto_plastic' \\(LAW131\\) only", {**LAW128, "nonlocal": law["nonlocal"]}),
+                           ("material nonlocal is", {**law, "nonlocal": {"LE_MAX": 0.0015, "LENGTH": 0.001}}),
+                           ("material nonlocal is", {**law, "nonlocal": 0.0015}),
+                           ("expected a positive", {**law, "nonlocal": {"LE_MAX": 0.0}})):
+            with self.subTest(words=words, bad=bad["nonlocal"]):
+                with self.assertRaisesRegex(ValueError, words):
+                    g4native.opencourant_deck(dict(model, material=bad))
+        self.assertEqual(nonlocal_option(["0.5"]), (None, ["0.5"]))
+        self.assertEqual(nonlocal_option(["0.75", "--nonlocal", "1.5", "x"]), (0.0015, ["0.75", "x"]))
+        self.assertEqual(isolid_option(nonlocal_option(["--isolid", "18", "--nonlocal", "1.5"])[1]), (18, []))
+        for bad in (["--nonlocal"], ["--nonlocal", "0.5"], ["--nonlocal", "1.50"], ["--nonlocal", "1.5", "--nonlocal",
+                    "1.5"], ["--nonlocal=1.5"], ["0.75", "--nonlocal1.5"], ["--nonlocals", "1.5"]):
+            with self.subTest(bad=bad):
+                with self.assertRaisesRegex(ValueError, "--nonlocal takes LE_MAX in mm, one of 1.5, once"):
+                    nonlocal_option(bad)
+        self.assertEqual([variant_tag(*v) for v in ((24, None), (1, None), (24, 0.0015), (18, 0.0015))],
+                         ["", "isolid1_", "nonlocal1.5mm_", "isolid18_nonlocal1.5mm_"])
+        # the starter's echo as hm_read_nonlocal.F l.184-190 prints it
+        echo = ["         NON-LOCAL REGULARIZATION  ", "         ------------------------  ",
+                "     MATERIAL NUMBER . . . . . . . . . . . . . . . =         1",
+                "     MATERIAL LAW  . . . . . . . . . . . . . . . . =       131",
+                "     NON-LOCAL INTERNAL LENGTH . . . . . . . . . . ="
+                + format(3 * 0.0015 / math.sqrt(math.pi), ".12E").rjust(20),
+                "     MAXIMAL ELEMENT LENGTH TARGET . . . . . . . . =" + format(0.0015, ".12E").rjust(20)]
+        self.assertEqual(nonlocal_misses(echo, 0.0015), [])
+        self.assertEqual(len(nonlocal_misses(echo, 0.001)), 1)
+        self.assertEqual(len(nonlocal_misses(echo[2:], 0.0015)), 1)
+        self.assertEqual(len(nonlocal_misses(echo + echo, 0.0015)), 2)
+        self.assertEqual(len(nonlocal_misses([], 0.0015)), 2)
 
 
 if __name__ == "__main__":
