@@ -221,7 +221,8 @@ class Failure(unittest.TestCase):
         self.assertEqual(isolid_option(["0.5"]), (24, ["0.5"]))
         self.assertEqual(isolid_option(["0.5", "--isolid", "18", "x"]), (18, ["0.5", "x"]))
         self.assertEqual(isolid_option(["--isolid", "1"]), (1, []))
-        for bad in (["--isolid"], ["--isolid", "14"], ["--isolid", "24 "], ["--isolid", "1", "--isolid", "1"]):
+        for bad in (["--isolid"], ["--isolid", "14"], ["--isolid", "24 "], ["--isolid", "1", "--isolid", "1"],
+                    ["--isolid=18"], ["0.5", "--isolid=1"], ["--isolid18"], ["--isolids", "18"]):
             with self.subTest(bad=bad):
                 with self.assertRaisesRegex(ValueError, "--isolid takes one of 24, 1, 18, once"):
                     isolid_option(bad)

@@ -124,16 +124,22 @@ ISOLIDS = (24, 1, 18)
 
 
 def isolid_option(argv):
-    """(Isolid, the other arguments): --isolid N at most once, N one of ISOLIDS; 24 when it is not given."""
+    """(Isolid, the other arguments): --isolid N at most once, N one of ISOLIDS; 24 when it is not given.
+
+    Any other argument that starts with --isolid (--isolid=18 among them) is refused, so a variant asked in another
+    form never runs as the shipped brick."""
     isolid, rest, seen, k = 24, [], 0, 0
+    message = f"--isolid takes one of {', '.join(str(n) for n in ISOLIDS)}, once"
     while k < len(argv):
+        if argv[k].startswith("--isolid") and argv[k] != "--isolid":
+            raise ValueError(message)
         if argv[k] != "--isolid":
             rest.append(argv[k])
             k += 1
             continue
         seen += 1
         if seen > 1 or k + 1 >= len(argv) or argv[k + 1] not in {str(n) for n in ISOLIDS}:
-            raise ValueError(f"--isolid takes one of {', '.join(str(n) for n in ISOLIDS)}, once")
+            raise ValueError(message)
         isolid = int(argv[k + 1])
         k += 2
     return isolid, rest
