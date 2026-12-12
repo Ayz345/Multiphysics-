@@ -1,4 +1,4 @@
-"""Stage 9b L25DH (GATE_S9B_L25DH_PLAN_WORD R-515 to R-517): the rings' length bracket on the model of record (R-506).
+"""Stage 9b L25DH (GATE_S9B_L25DH_PLAN_WORD): the rings' length bracket on the model of record.
 SC2_NODEBB25_DH_R4LO is SC2_NODEBB25's entry (L_r 25: node B's C_B 6102.4317080197325 J/K and C_A 2897.568291980268 J/K)
 with P-I's R4LO decay heat (S9B_PI_R4LO) and t_end 10910.0 s, the model of record's (not SC2_NODEBB25's 14510.0); so it
 differs from SC2_NODEBB_DH_R4LO by the L_r split alone. No constant is new. No transport runs here, no mesh is made,

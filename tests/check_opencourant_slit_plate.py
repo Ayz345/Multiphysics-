@@ -3,36 +3,36 @@
     OPENCOURANT_PATH=<the unpacked release's OpenCourant folder> python tests/check_opencourant_slit_plate.py 1.5
     python tests/check_opencourant_slit_plate.py --self-test     the mesh at the three sizes and the deck, no solver
 
-The case (S10B_PLAN_11, its ERRATUM_1, Gate's R-1020 to R-1028): a quarter of c1's exposed 300 mm x 300 mm (Granum et
+The case (S10B_PLAN_11 and its ERRATUM_1): a quarter of c1's exposed 300 mm x 300 mm (Granum et
 al., EPJ Web of Conferences 183, 01032 (2018); C1_PDF_P3_5.txt l.82-84), 1.5 mm thick, of the brick test's AA6016-T4
 (LAW131 with /FAIL/COCKCROFT, check_opencourant_failure.material, nothing tuned), as cubes of side h:
 - the quarter [0, 0.15] x [0, 0.15] m, z through the thickness from 0 to 1.5 mm; x = 0 held in x and y = 0 in y
   (c1's double symmetry, l.118-122, and its quarter model, l.440-444), the outer edges x = 0.15 and y = 0.15 held in
   x, y and z at every node through the thickness (c1's boundary nodes fixed, l.441-444; bricks have no rotations);
-- one slit of the four, a cross (Fig. 3's paths, P11_FIG3_PATHS.txt, R-1025): an arm along y = 60 mm from x = 30 to
+- one slit of the four, a cross (Fig. 3's paths, P11_FIG3_PATHS.txt): an arm along y = 60 mm from x = 30 to
   90 mm and one along x = 60 mm from y = 30 to 90 mm, each a cut, not a gap (the 0.1 mm slit is under every size):
   the bricks on either side of an arm share no node along its inside, the crossing node has four copies, and each
   arm's end node stays shared, where the cut ends (P-5); no volume is removed, as c1's 270 000 elements are the full
-  grid's (R-1021, NOTE B), and no contact is written between the cut's faces;
+  grid's, and no contact is written between the cut's faces;
 - P-1's load as c1 applies it: Eq. (1), Pr(t) = Pmax (1 - t/td) exp(-b t/td) with R-1's printed fit (Table 2:
   446.2 kPa, 35.4 ms, 1.571; C1_PDF_P3_5.txt l.229), the shock's arrival at t = 0 (l.459-460), sampled every
   TABLE_STEP to END and one point more at RUN_END, as a pressure on the z = 0 faces (/SURF/SEG, P-4) pushing toward
-  +z. The run ends at RUN_END = END + HISTORY_EVERY / 2 (R-1038, piece 1's form): the engine stops at its end time
-  before writing a history row there (P5_PLATE_15_DIAG.txt, Gate's read: the last of 200 rows at 1.990179e-3 s), so
+  +z. The run ends at RUN_END = END + HISTORY_EVERY / 2 (piece 1's form): the engine stops at its end time
+  before writing a history row there (P5_PLATE_15_DIAG.txt: the last of 200 rows at 1.990179e-3 s), so
   the schedule's 201 rows reach END itself. Recorded, not mended
-  (R-1021, NOTE C): the fit's own impulse to td+ is 4984.6 kPa ms against Table 2's 4904.5 (1.6 %), and P-1's
+  (the plan review's NOTE C): the fit's own impulse to td+ is 4984.6 kPa ms against Table 2's 4904.5 (1.6 %), and P-1's
   incident peak is 6.0 % above R-1's (l.229-230), which c1 assumes negligible (l.177-181);
-- /ANIM/MASS on, the ANIM every FIELDS_EVERY (R-958), the plate centre's DZ every HISTORY_EVERY.
+- /ANIM/MASS on, the ANIM every FIELDS_EVERY, the plate centre's DZ every HISTORY_EVERY.
 A deleted brick's face load ends with it: /PLOAD's Idel is left 0, which the starter sets to 1 (hm_read_pload.F
-l.170-176 at cb760c2), and chkload.F cuts a segment whose nodes no longer lie on one active element (the Reviewer's
-read, R-1021, NOTE A); how often that check runs is NOT READ.
+l.170-176 at cb760c2), and chkload.F cuts a segment whose nodes no longer lie on one active element (the review's
+read, NOTE A); how often that check runs is NOT READ.
 
-Reported at each size, not tested (P-7, R-958): the onset (the first ANIM time with a deleted brick; the failure
+Reported at each size, not tested (P-7): the onset (the first ANIM time with a deleted brick; the failure
 itself is up to 4 cycles plus one interval earlier), the separation (the first time the fragment holding the brick at
 the origin holds no brick of the clamped edges), the deleted area (the deleted bricks' first-time volume over the
 thickness, mm^2 of the quarter) and the class (torn out or not; for each arm end, the boundaries and arm ends its
-component of deleted bricks reaches). Only the 1.5 mm run is ruled now (R-1028); the finer sizes' timeouts are Gate's
-after its time (R-953).
+component of deleted bricks reaches). Only the 1.5 mm run is ruled now; the finer sizes' timeouts are ruled
+after its time.
 
 Reds, in order: 2 no build (run_engines' not-here words); 3 the self-test, the build not the pinned release's, a size
 with no ruled timeout, or C: under the launch line; 4 the run failed; 5 the ANIM files unread or not the model's;
@@ -61,24 +61,24 @@ from check_opencourant_failure import engine_tail, failure_text, material  # noq
 
 QUARTER = 0.15              # m, half the exposed side (C1_PDF_P3_5.txt l.82-84)
 THICK = 1.5e-3              # m (l.19)
-ARM_FROM, ARM_TO, ARM_AT = 0.03, 0.09, 0.06     # m, the cross's arms (S10B_PLAN_11_ERRATUM_1, R-1025)
+ARM_FROM, ARM_TO, ARM_AT = 0.03, 0.09, 0.06     # m, the cross's arms (S10B_PLAN_11_ERRATUM_1)
 SIZES = {"1.5": 1.5e-3, "0.75": 0.75e-3, "0.5": 0.5e-3}
-BRICKS = {"1.5": 10000, "0.75": 80000, "0.5": 270000}        # R-952's table; c1's 270 000 at 0.5 mm (l.444-448)
-RUN_SECONDS = {"1.5": 7200, "0.75": 3600, "0.5": 14400}       # P-9; 0.75 and 0.5 mm by R-1044 from the 1.5 mm time
-LAUNCH_FREE = {"1.5": 42e9, "0.75": 42e9, "0.5": 45e9}        # B free on the run's drive at the start (P-9, R-1044)
-MEMORY_STOP = 8e9           # B: the 0.75 mm peak working set x 27 / 8 over this is a STOP before 0.5 mm (R-1045)
+BRICKS = {"1.5": 10000, "0.75": 80000, "0.5": 270000}        # the plan's table; c1's 270 000 at 0.5 mm (l.444-448)
+RUN_SECONDS = {"1.5": 7200, "0.75": 3600, "0.5": 14400}       # P-9; 0.75 and 0.5 mm scaled from the 1.5 mm time
+LAUNCH_FREE = {"1.5": 42e9, "0.75": 42e9, "0.5": 45e9}        # B free on the run's drive at the start (P-9)
+MEMORY_STOP = 8e9           # B: the 0.75 mm peak working set x 27 / 8 over this is a STOP before 0.5 mm
 PMAX, TD, B = 446.2e3, 35.4e-3, 1.571       # R-1's fit (Table 2)
 IR_TABLE2 = 4904.5          # Pa s (kPa ms), Table 2's ir+
 END = 2.0e-3                # s, c1's last frame (l.437)
-RUN_END = END + 0.5e-5      # s, END + HISTORY_EVERY / 2 (R-1038): no history row on the run's end time
-POLL_SECONDS = 2.0          # s: the engine's memory read this often while SOLVE runs (R-1054 (B))
-FRAME_SLACK = 1e-4          # of FIELDS_EVERY, 2.5e-9 s: a frame's time below its sample still "at" it (R-1042)
-# R-1042: the ANIM time is float32; its spacing near 2e-3 s is 2.33e-10 s, so a frame a little past its sample can
+RUN_END = END + 0.5e-5      # s, END + HISTORY_EVERY / 2: no history row on the run's end time
+POLL_SECONDS = 2.0          # s: the engine's memory read this often while SOLVE runs
+FRAME_SLACK = 1e-4          # of FIELDS_EVERY, 2.5e-9 s: a frame's time below its sample still "at" it
+# the ANIM time is float32; its spacing near 2e-3 s is 2.33e-10 s, so a frame a little past its sample can
 # read up to half of that, 1.16e-10 s, below it. 1e-4 of an interval is some ten spacings there, far inside half
 # an interval (LINE_S10B_P5_CODE_10 MUST-1; 1e-6, 2.5e-11 s, was below the rounding)
 TABLE_STEP = 1e-5           # s
 HISTORY_EVERY = 1e-5        # s
-FIELDS_EVERY = 2.5e-5       # s, 81 ANIM times to END (R-958)
+FIELDS_EVERY = 2.5e-5       # s, 81 ANIM times to END
 
 RED = {
     3: "FAIL 3: {what}",
@@ -113,7 +113,7 @@ def load_table():
 
 
 def peak_memory():
-    """R-1045, R-1047: this process's peak working set by psutil as the engines' venv holds it, nothing installed:
+    """This process's peak working set by psutil as the engines' venv holds it, nothing installed:
     (psutil's version, the peak in B), or None if psutil does not import. The engine is a child process: its memory
     is not in this peak, which holds the model, the deck's writing (the face guard, NOTE A of LINE_S10B_P5_CODE_9)
     and the reading."""
@@ -125,7 +125,7 @@ def peak_memory():
 
 
 def frames_by_sample(times):
-    """R-1041: one frame per ANIM sample k x FIELDS_EVERY, k = 0 to END / FIELDS_EVERY: the first frame at or past
+    """One frame per ANIM sample k x FIELDS_EVERY, k = 0 to END / FIELDS_EVERY: the first frame at or past
     the sample (FRAME_SLACK of an interval below it, the times being single precision) and before the sample plus
     half an interval. Returns (taken, (sample index, frame index) pairs; missing, the samples with no frame; left,
     the frame indexes not taken)."""
@@ -144,7 +144,7 @@ def frames_by_sample(times):
 
 
 def sample_of(t):
-    """R-1051: the sample whose frames_by_sample window holds the time t, or None; the same inequality, so a stream
+    """The sample whose frames_by_sample window holds the time t, or None; the same inequality, so a stream
     that takes a frame when its sample has none yet takes what frames_by_sample takes (the windows do not overlap)."""
     count = round(END / FIELDS_EVERY)
     near = math.floor(t / FIELDS_EVERY + FRAME_SLACK)
@@ -156,7 +156,7 @@ def sample_of(t):
 
 
 class EnginePeak:
-    """R-1050, R-1054 (B): a thread polling this process's children by psutil every `every` s while SOLVE runs
+    """A thread polling this process's children by psutil every `every` s while SOLVE runs
     (run_command unchanged), keeping the largest memory_info().peak_wset seen, its process's name and pid. A peak is
     monotone in its process, so the last poll misses only growth in the final interval. `polls` counts the polls
     that read a child; 0 of them is NOT READ."""
@@ -295,8 +295,8 @@ def brick_id(grid, bi, bj, bk):
 
 
 def mesh_problems(model, grid, cuts):
-    """R-1026 (the Reviewer's NOTE C): what is wrong with the mesh against the intended cuts, [] if nothing. The
-    quarter must be one fragment by shared nodes (piece 4's rule, R-925), or a cut has detached a piece; across each
+    """The review's NOTE C: what is wrong with the mesh against the intended cuts, [] if nothing. The
+    quarter must be one fragment by shared nodes (piece 4's rule), or a cut has detached a piece; across each
     arm's inside no brick face may be shared, or the cut was not made; just past each arm's ends the face must be
     shared, or the cut runs on. No run result would show either of the first two."""
     import g4native
@@ -339,7 +339,7 @@ def self_test():
         count = len(model["parts"][0]["elements"])
         if count != BRICKS[size] or grid["copies"] != want_copies \
                 or len(model["nodes"]) != (n + 1) ** 2 * (layers + 1) + want_copies:
-            raise Red(RED[3].format(what=f"the self-test: at {size} mm {count} bricks (R-952: {BRICKS[size]}), "
+            raise Red(RED[3].format(what=f"the self-test: at {size} mm {count} bricks (the plan's: {BRICKS[size]}), "
                                          f"{grid['copies']} node copies (the cut's {want_copies})"))
         problems = mesh_problems(model, grid, cuts)
         if problems:
@@ -366,20 +366,20 @@ def self_test():
             or table[-1] != [RUN_END, friedlander(RUN_END)] or abs(trapezoid - exact) > 1e-7 * exact:
         raise Red(RED[3].format(what="the self-test: the load table is not Eq. (1) from 0 to END and one point at "
                                      "RUN_END, or its impulse is off the closed form"))
-    # R-1038: the run's end is half a history interval past END, so SOLVE's schedule asks END's row and no row lies
+    # the run's end is half a history interval past END, so SOLVE's schedule asks END's row and no row lies
     # on the end
     every = HISTORY_EVERY
     if int(math.floor(RUN_END / every + 1e-9)) + 1 != round(END / every) + 1 \
             or not 0.4 * every < RUN_END - END < 0.6 * every:
         raise Red(RED[3].format(what=f"the self-test: the run's end {RUN_END!r} s does not give the schedule's "
                                      f"{round(END / every) + 1} rows"))
-    # R-1047: the run tables hold each size
+    # the run tables hold each size
     if not set(RUN_SECONDS) == set(LAUNCH_FREE) == set(SIZES) == set(BRICKS):
         raise Red(RED[3].format(what="the self-test: RUN_SECONDS, LAUNCH_FREE and SIZES do not name the same sizes"))
     checks += 1
-    # R-1041: frames by sample on planted times: a frame a cycle past each sample but sample 40 (none: a red), a
+    # frames by sample on planted times: a frame a cycle past each sample but sample 40 (none: a red), a
     # second frame after sample 41's (listed, not taken: one frame a sample), and one past the last sample's half
-    # (listed, not taken); R-1042: sample 79's frame 1e-10 s below it, as a float32 time can read, taken for it
+    # (listed, not taken); sample 79's frame 1e-10 s below it, as a float32 time can read, taken for it
     step = 1.9e-7
     below = 79 * FIELDS_EVERY - 1e-10
     planted = [0.0] + [k * FIELDS_EVERY + step for k in range(1, 81) if k not in (40, 79)] \
@@ -391,7 +391,7 @@ def self_test():
             or taken[-1] != (80, planted.index(80 * FIELDS_EVERY + step)) or taken[0] != (0, 0) \
             or (79, planted.index(below)) not in taken:
         raise Red(RED[3].format(what=f"the self-test: frames by sample on planted times ({missing}, {left})"))
-    # R-1051: the stream's choice on the same planted times, one frame at a time, is frames_by_sample's
+    # the stream's choice on the same planted times, one frame at a time, is frames_by_sample's
     streamed = {}
     for i, t in enumerate(planted):
         k = sample_of(t)
@@ -399,7 +399,7 @@ def self_test():
             streamed[k] = i
     if sorted(streamed.items()) != taken:
         raise Red(RED[3].format(what="the self-test: the stream's frames by sample are not frames_by_sample's"))
-    # R-1054 (B): the poller reads a child that lives a second
+    # the poller reads a child that lives a second
     import subprocess
     with EnginePeak(every=0.1) as polled:
         subprocess.run([sys.executable, "-I", "-B", "-c", "import time; time.sleep(1.0)"], check=True)
@@ -431,7 +431,7 @@ def self_test():
     runs = [engine[k + 1] for k, line in enumerate(engine) if line.startswith("/RUN/")]
     if runs != [format(RUN_END, ".17g")]:
         raise Red(RED[3].format(what=f"the self-test: the engine file runs to {runs}, not RUN_END {RUN_END!r} s"))
-    # R-1031: the first loaded face crossed (N1 N3 N2 N4, a bow-tie segment) is refused by the writer
+    # the first loaded face crossed (N1 N3 N2 N4, a bow-tie segment) is refused by the writer
     crossed = [first[0], first[2], first[1], first[3]]
     try:
         g4native.opencourant_deck(dict(model, load=dict(model["load"], faces=[crossed, *model["load"]["faces"][1:]])))
@@ -441,7 +441,7 @@ def self_test():
     else:
         raise Red(RED[3].format(what=f"the self-test: the crossed face {crossed} is written"))
     checks += 4
-    say(f"PASS: self-test, {checks} checks: the quarter at 1.5, 0.75 and 0.5 mm (R-952's brick counts, the cut's node "
+    say(f"PASS: self-test, {checks} checks: the quarter at 1.5, 0.75 and 0.5 mm (the brick counts, the cut's node "
         f"copies, one fragment, no face shared across the cross's arms and the faces past their ends shared); a "
         f"planted cut not made and a planted detaching cut, each caught; the load table on Eq. (1)'s closed form; the "
         f"1.5 mm deck's cards, /ANIM/MASS and its run to RUN_END; a planted crossed face, refused; the run's end "
@@ -460,7 +460,7 @@ def reports(series, model, grid):
 
 
 class PlateReports:
-    """R-1051: P-7's reports kept per frame, never the frames: the first configuration (its places and corners), the
+    """P-7's reports kept per frame, never the frames: the first configuration (its places and corners), the
     onset's time and count, the separation's time and pinches, the last frame's time and deleted ids. add() takes the
     taken frames in time order; finish() prints and returns what reports() did before."""
 
@@ -498,7 +498,7 @@ class PlateReports:
         say(f"  deleted at t = {last_time!r} s: {len(last_deleted)} bricks, {volume * 1e9:.6g} mm^3 at the first "
             f"time, "
             f"{volume / THICK * 1e6:.6g} mm^2 over the thickness (the quarter); a deleted brick's face load ends with "
-            f"it (hm_read_pload.F l.170-176, chkload.F; R-1021, NOTE A)")
+            f"it (hm_read_pload.F l.170-176, chkload.F; the review's NOTE A)")
         if separation is not None:
             say(f"  pinches at the separation: {separation[1]}")
         gone = {eid: first.corners[eid] for eid in last_deleted}
@@ -526,10 +526,10 @@ class PlateReports:
 
 
 def read_frames(folder, model, grid):
-    """R-1051: the run's ANIM files read one at a time by g4native.opencourant_frames, each frame's reports kept
+    """The run's ANIM files read one at a time by g4native.opencourant_frames, each frame's reports kept
     (PlateReports) and the frame dropped; the frames by sample chosen in the stream and checked against
     frames_by_sample on all the times. Returns (the reports, the seconds of reading). run() calls it after SOLVE;
-    a record may call it on a kept folder, with no solver (R-1052)."""
+    a record may call it on a kept folder, with no solver."""
     import g4native
     paths = sorted(Path(folder).glob(f"{model['name']}A[0-9][0-9][0-9]"))
     reading = time.monotonic()
@@ -553,19 +553,19 @@ def read_frames(folder, model, grid):
     if unlike:
         raise Red(RED[5].format(what="the ids or the corners by id are not the model's", folder=folder))
     read_seconds = time.monotonic() - reading
-    say(f"  {len(paths)} ANIM files read one at a time in {read_seconds:.1f} s (R-1051: each frame's reports kept, "
+    say(f"  {len(paths)} ANIM files read one at a time in {read_seconds:.1f} s (each frame's reports kept, "
         f"the frame dropped), times {times[0]!r} to {times[-1]!r} s")
     taken, missing, left = frames_by_sample(times)
     if sorted(streamed.items()) != taken:
         raise Red(RED[5].format(what="the stream's frames by sample are not frames_by_sample's", folder=folder))
-    say(f"  frames by sample (R-1041): {len(times)} written, {len(taken)} taken for {round(END / FIELDS_EVERY) + 1} "
+    say(f"  frames by sample: {len(times)} written, {len(taken)} taken for {round(END / FIELDS_EVERY) + 1} "
         f"samples to END, {len(left)} not taken")
     for k, i in taken:
         say(f"    sample {k}: {k * FIELDS_EVERY!r} s, frame {i + 1} at {times[i]!r} s")
     for i in left:
         say(f"    not taken: frame {i + 1} at {times[i]!r} s")
     if missing:
-        raise Red(RED[5].format(what=f"no frame for the sample(s) {missing} (R-1041)", folder=folder))
+        raise Red(RED[5].format(what=f"no frame for the sample(s) {missing}", folder=folder))
     got = kept.finish()
     return got, read_seconds
 
@@ -579,7 +579,7 @@ def run(size, build):
     except smoke.Red as red:
         raise Red(RED[3].format(what=f"the build is not the pinned release's ({red})"))
     if size not in RUN_SECONDS:
-        raise Red(RED[3].format(what=f"no timeout is ruled for {size} mm yet (R-953: after the 1.5 mm time)"))
+        raise Red(RED[3].format(what=f"no timeout is ruled for {size} mm yet (after the 1.5 mm time)"))
     free = shutil.disk_usage(tempfile.gettempdir()).free
     say(f"  {tempfile.gettempdir()}: {free} B free at the start, the launch line {LAUNCH_FREE[size]:.0f} B; the "
         f"solver's timeout {RUN_SECONDS[size]} s")
@@ -629,8 +629,8 @@ def run(size, build):
         say(f"  peak working set of this process (psutil {peak[0]}, memory_info().peak_wset): {peak[1]} B")
         if size == "0.75":
             scaled = peak[1] * 27 / 8
-            say(f"  R-1045: that peak x 27 / 8 = {scaled:.0f} B against {MEMORY_STOP:.0f} B: "
-                f"{'over: a STOP before 0.5 mm, for Gate' if scaled > MEMORY_STOP else 'under'}")
+            say(f"  the memory stop: that peak x 27 / 8 = {scaled:.0f} B against {MEMORY_STOP:.0f} B: "
+                f"{'over: a STOP before 0.5 mm, for a ruling' if scaled > MEMORY_STOP else 'under'}")
     if warned:
         raise Red(RED[40].format(count=len(warned), folder=folder))
     say(f"PASS: OpenCourant {smoke.RELEASE} ({smoke.COMMIT[:7]}); c1's slit plate, the quarter at {size} mm "
@@ -664,7 +664,7 @@ def main(argv):
         return 1
     build = (argv[1] if len(argv) > 1 else "") or os.environ.get("OPENCOURANT_PATH", "")
     if not build or not os.path.isdir(build):
-        # Red 2, the one message that may read as not here (Gate's R-778, R-780), outside the guard.
+        # Red 2, the one message that may read as not here, outside the guard.
         print(f"FAIL 2: OpenCourant is not runnable here: no build folder at {build or '<OPENCOURANT_PATH unset>'}",
               flush=True)
         return 1

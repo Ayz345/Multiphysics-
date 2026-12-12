@@ -3,41 +3,41 @@
     OPENCOURANT_PATH=<the unpacked release's OpenCourant folder> python tests/check_opencourant_failure.py
     python tests/check_opencourant_failure.py --self-test     the writer's cards, no solver
 
-The case (S10B_PLAN_9 (d) red 4, its ERRATUM_1, Gate's R-952 to R-964): one 0.5 mm brick of candidate 1's
+The case (S10B_PLAN_9 (d) red 4 and its ERRATUM_1): one 0.5 mm brick of candidate 1's
 AA6016-T4 (Granum et al., EPJ Web of Conferences 183, 01032 (2018), Tables 3 and 4: C1_PDF_P3_5.txt l.311-316) as
 /MAT/LAW131 with /FAIL/COCKCROFT, its three faces at x = 0, y = 0 and z = 0 held in their normal, its top face pulled
-in z at a true constant strain rate RATE (R-966): the engine integrates a logarithmic strain (Ismstr 0 reads as 4 for
+in z at a true constant strain rate RATE: the engine integrates a logarithmic strain (Ismstr 0 reads as 4 for
 Isolid 24, hm_read_prop14.F l.283-284 at cb760c2), so the top face moves at v(t) = RATE H exp(RATE t), from t = 0, as
 the /IMPVEL function, sampled every TABLE_STEP (linear between samples: the rate's relative error at most
 (RATE TABLE_STEP)^2 / 8, 1.25e-7). The brick's own history (/TH/BRIC: the stress, PLAS, TEMP, PLSR, OFF; its columns
-come unnamed and are named by the engine's codes, BRIC_CODES, R-1004) is read against c1's model whole:
+come unnamed and are named by the engine's codes, BRIC_CODES) is read against c1's model whole:
 - the starter's listing shows LAW131 and /FAIL/COCKCROFT read with each parameter as written, and no WARNING ID or
-  ERROR ID line (R-964): if not, STOP: LAW128 with R-954's stated gap is Gate's next word, not a further version;
+  ERROR ID line: if not, STOP: LAW128 with its stated gap is the next ruling's choice, not a further version;
 - the stress: sigma_eq = [sigma0 + Q1 (1 - exp(-C1 p)) + Q2 (1 - exp(-C2 p))] (1 + pdot/pdot0)^c (1 - T*^m), Eq. (2),
   with the engine's own p (PLAS), pdot (PLSR) and T (TEMP), on every row from yield to the failure;
 - the temperature: T = T0 + chi / (rho cp) times the integral of sigma_eq dp, Eq. (3), adiabatic at every rate
   (DEIS and DEAD blank: DEAD reads as minus infinity, below this brick's 100/s as below the plate's rates, the
-  Reviewer's NOTE B, R-962), from the rows, the interval where PLAS leaves 0 by the mean of the yield stress and its
-  end stress and the trapezoid after it (R-1011, flow_rows, W's integral too, R-1012); the stress is read against
+  review's NOTE B), from the rows, the interval where PLAS leaves 0 by the mean of the yield stress and its
+  end stress and the trapezoid after it (flow_rows, W's integral too); the stress is read against
   Eq. (2) whole, its rate and thermal terms on;
 - the deletion: W, the integral of max(sigma1, 0) dp from the rows (Eq. (4)), reaches C0 in the row where OFF first
-  leaves 1. In that interval W's integrand is the row before's value (R-1016: the element carried that stress until
+  leaves 1. In that interval W's integrand is the row before's value (the element carried that stress until
   its deletion inside the interval; the deleted row's zero stress is the deletion, not the flow), and PLAS stops at
-  the deletion, so W at that row by this form is C0 by the engine's own rule (R-1030): W at the row before is below
+  the deletion, so W at that row by this form is C0 by the engine's own rule: W at the row before is below
   C0, and W at the row is within DELETION_BAND of C0, both margins printed.
 The band on the stress and on the temperature is STRESS_BAND and TEMP_BAND of the value (proposed, stated; the
-engine's iterative return mapping's tolerance is NOT READ). The plate at three sizes (S10B_PLAN_9 (b), R-952,
-R-958) is check_opencourant_slit_plate.py (S10B_PLAN_11, R-1020 to R-1028). Its deletion times are stated with their lag:
+engine's iterative return mapping's tolerance is NOT READ). The plate at three sizes (S10B_PLAN_9 (b))
+is check_opencourant_slit_plate.py (S10B_PLAN_11). Its deletion times are stated with their lag:
 the ANIM flag turns 0 up to 4 cycles after W reaches C0, 4 x 2.29e-7 s = 0.92 microseconds at 1.5 mm (0.46 at
-0.75 mm), plus one output interval (the Reviewer's NOTE C, R-962).
+0.75 mm), plus one output interval (the review's NOTE C).
 
 Reds, in order: 1 the writer writes no LAW131; 2 no build (run_engines' not-here words, so the tier skips it); 3 the
 writer's self-test, or the build not the pinned release's; 41 the starter's listing does not echo each parameter as
-written, or it holds a WARNING ID or ERROR ID line (R-964: a STOP), read first, whether or not the run went on; on it
-each word's hit count and the listing's material block are printed first (R-968), so a refused card is told from a
+written, or it holds a WARNING ID or ERROR ID line (a STOP), read first, whether or not the run went on; on it
+each word's hit count and the listing's material block are printed first, so a refused card is told from a
 wording or a duplicate miss; 4 the run failed or a listing holds a WARNING ID or ERROR ID (the engine listing's tail
-is printed, R-967: what it prints once no element is active); 5 the history's columns; 6 the stress against
-Eq. (2); 7 the temperature against Eq. (3); 8 the deletion against C0 (R-1016's form, R-1030's band).
+is printed: what it prints once no element is active); 5 the history's columns; 6 the stress against
+Eq. (2); 7 the temperature against Eq. (3); 8 the deletion against C0 (the carry form, DELETION_BAND).
 Red 2 alone may carry a not-here word; every other message passes through say; any other exception prints
 "FAIL 0:" and its type name.
 """
@@ -62,13 +62,13 @@ from check_opencourant_contact import NOT_HERE, say  # noqa: E402
 SIGMA0, Q1, C1, Q2, C2, PDOT0, WC = 115.0e6, 97.5e6, 24.9, 240.9e6, 2.0, 5e-4, 199.0e6
 E, NU, RHO, CP, CHI, TR, TM, C, M = 70000e6, 0.3, 2700.0, 910.0, 0.9, 293.0, 923.0, 0.001, 1.0
 H = 0.5e-3                  # the brick's edge, c1's element size (C1_PDF_P3_5.txt l.444-448)
-RATE = 100.0                # 1/s, the true (logarithmic) strain rate, constant from t = 0 (R-966)
-# Eq. (2) with Eq. (3), integrated at a constant 100/s plastic rate to W = C0 (the Reviewer's integration in
-# LINE_S10B_P5_CODE, and mine, dp 1e-6, trapezoid): p 0.6648, a rise of 72.9 K, sigma 348.8 MPa; with the elastic
+RATE = 100.0                # 1/s, the true (logarithmic) strain rate, constant from t = 0
+# Eq. (2) with Eq. (3), integrated at a constant 100/s plastic rate to W = C0 (the review's integration in
+# LINE_S10B_P5_CODE, and ours, dp 1e-6, trapezoid): p 0.6648, a rise of 72.9 K, sigma 348.8 MPa; with the elastic
 # strain sigma/E 0.0050, a total logarithmic strain 0.6698, at t = 0.6698 / RATE = 6.698e-3 s. Yield near 1.66e-5 s.
 FAILURE_T = 6.698e-3        # s, that estimate
 HISTORY_EVERY = 1e-5        # s
-# END is 10 output rows past the estimate (R-967, stated): a stress 1 percent under Eq. (2), red 6's band, moves W's
+# END is 10 output rows past the estimate (stated): a stress 1 percent under Eq. (2), red 6's band, moves W's
 # crossing by about 0.01 W / sigma = 0.0057 in p, 5.7e-5 s, under 6 rows; the run then goes on with no active
 # element for at most about 10 rows.
 END = 6.8e-3                # s
@@ -76,13 +76,13 @@ TABLE_STEP = 1e-5           # s, the velocity table's sampling
 RUN_SECONDS = 1800
 STRESS_BAND = 0.01          # of Eq. (2)'s value, proposed
 TEMP_BAND = 0.01            # of the temperature rise, proposed
-DELETION_BAND = 1e-3        # of C0, |W at the failure row - C0| (R-1030); the run prints red 7's ratio beside it
+DELETION_BAND = 1e-3        # of C0, |W at the failure row - C0|; the run prints red 7's ratio beside it
 VARS = ["OFF", "SX", "SY", "SZ", "SXY", "SYZ", "SXZ", "PLAS", "TEMP", "PLSR"]
 BRICK = 1
 # The /TH/BRIC variables' codes: their places in the starter's table VARS (hm_read_thgrou.F l.416-420, VARS1 first,
 # l.1829-1834, at cb760c2), the engine's channels (thsol.F l.59-72). HM_THVARC keeps the codes asked in the table's
 # ascending order, not the deck's (hm_read_thvarc.F l.162-168), and the engine writes the values in that order
-# (thsol.F l.2257-2260). DAMA (19) is not asked (R-1005): the engine fills it for law 24 only (thsol.F l.77,
+# (thsol.F l.2257-2260). DAMA (19) is not asked: the engine fills it for law 24 only (thsol.F l.77,
 # l.769-772), so for LAW131 it is a zero column that would read as no damage.
 BRIC_CODES = {"OFF": 1, "SX": 2, "SY": 3, "SZ": 4, "SXY": 5, "SYZ": 6, "SXZ": 7, "PLAS": 12, "TEMP": 13, "PLSR": 14}
 # th_to_csv's global labels as this build writes them for this deck (OpenCourant/Tools at 3fc8c859,
@@ -102,8 +102,8 @@ RED = {
     4: "FAIL 4: the run failed ({kind}); its folder is kept: {folder}",
     40: "FAIL 4: the solver's listings hold {count} WARNING ID or ERROR ID line(s), each above; its folder is kept: "
         "{folder}",
-    41: "FAIL 41: STOP (R-964): the starter's listing does not show {what}; LAW128 with R-954's stated gap is Gate's "
-        "word; its folder is kept: {folder}",
+    41: "FAIL 41: STOP: the starter's listing does not show {what}; LAW128 with its stated gap is the next ruling's "
+        "choice; its folder is kept: {folder}",
     5: "FAIL 5: the brick's history: {what}; its folder is kept: {folder}",
     6: "FAIL 6: the stress against Eq. (2): {what}; its folder is kept: {folder}",
     7: "FAIL 7: the temperature against Eq. (3): {what}; its folder is kept: {folder}",
@@ -116,7 +116,7 @@ class Red(Exception):
 
 
 def material():
-    """c1's model as LAW131 with /FAIL/COCKCROFT (ERRATUM_1, R-963)."""
+    """c1's model as LAW131 with /FAIL/COCKCROFT (ERRATUM_1)."""
     return {"law": "elasto_plastic", "density": RHO, "E": E, "nu": NU,
             "voce": [SIGMA0, Q1, C1, Q2, C2], "rate": {"C": C, "reference": PDOT0},
             "thermal": {"Tref": TR, "Tmelt": TM, "m": M}, "heating": {"T0": TR, "eta": CHI, "cp": CP},
@@ -125,7 +125,7 @@ def material():
 
 def velocity_table():
     """v(t) = RATE H exp(RATE t), the top face's velocity for a constant logarithmic strain rate, every TABLE_STEP from
-    0 to END (R-966)."""
+    0 to END."""
     count = round(END / TABLE_STEP)
     times = [round(k * TABLE_STEP, 12) for k in range(count + 1)]
     return [[t, RATE * H * math.exp(RATE * t)] for t in times]
@@ -177,7 +177,7 @@ ECHO_WORDS = ["MATERIAL MODEL: ELASTO-PLASTIC", "VON MISES YIELD CRITERION", "JO
 
 
 def echo_report(lines):
-    """R-968: each ECHO word's hit count and the listing's lines from MATERIAL MODEL: ELASTO-PLASTIC to the Cockcroft
+    """Each ECHO word's hit count and the listing's lines from MATERIAL MODEL: ELASTO-PLASTIC to the Cockcroft
     block's end, printed before red 41, so a refused card is told from a wording or a duplicate miss."""
     say(f"  the starter's listing: {len(lines)} lines")
     for words in ECHO_WORDS:
@@ -200,7 +200,7 @@ def echo_report(lines):
 
 
 def engine_tail(folder, count=25):
-    """R-967: each engine listing's last lines, so the record shows what the engine prints once no element is
+    """Each engine listing's last lines, so the record shows what the engine prints once no element is
     active; red 40 is judged on the WARNING ID and ERROR ID lines printed with their text."""
     for listing in sorted(Path(folder).glob("*_[0-9][0-9][0-9][0-9].out")):
         if listing.name.endswith("_0000.out"):
@@ -238,7 +238,7 @@ def self_test():
     if lines[k + 2] != "".join(v.ljust(10) for v in VARS) or lines[k + 3] != str(BRICK).rjust(10):
         raise Red(RED[3].format(what="the /TH/BRIC variables or brick id"))
     checks += 2
-    # R-1004: the build's unnamed form planted (time, the 23 globals, then the brick's run from var 24), each column
+    # the build's unnamed form planted (time, the 23 globals, then the brick's run from var 24), each column
     # holding its own place, so a name's column is told by its value; asked in the deck's order and shuffled
     def planted(run, names=VARS):
         heads = ["time", *TH_GLOBALS, *run]
@@ -277,17 +277,17 @@ def self_test():
     if flow_stress(0.0, 0.0, TR) != SIGMA0:
         raise Red(RED[3].format(what="Eq. (2) at p = 0, no rate, T = Tr is not sigma0"))
     checks += 1
-    # R-1011, R-1012: a planted yield-crossing interval, one function for both reds: PLAS 0, 0, then 0.01 and 0.03
+    # a planted yield-crossing interval, one function for both reds: PLAS 0, 0, then 0.01 and 0.03
     # under stresses 100, 200, 300, 310, yield 250 in the crossing; the interval where PLAS leaves 0 takes the mean of
-    # yield and the row's end ((250 + 300) / 2 x 0.01), the next the trapezoid (305 x 0.02); R-1008's end form 300 x
+    # yield and the row's end ((250 + 300) / 2 x 0.01), the next the trapezoid (305 x 0.02); the end form 300 x
     # 0.01, the trapezoid over the rows 250 x 0.01
     forms = flow_rows([0.0, 0.0, 0.01, 0.03], [100.0, 200.0, 300.0, 310.0], [None, None, 250.0, None])
     if not all(math.isclose(a, b, rel_tol=1e-12, abs_tol=1e-15) for a, b in
                zip(sum(forms, []), [0.0, 0.0, 2.75, 8.85] + [0.0, 0.0, 3.0, 9.1] + [0.0, 0.0, 2.5, 8.6])):
         raise Red(RED[3].format(what=f"the flow integral's forms on a planted yield crossing ({forms})"))
     checks += 1
-    # R-1016, R-1030: a planted deletion row: PLAS 0, 0.1, 0.2, 0.25 under max(sigma1, 0) of 0, 100, 100 and the
-    # deleted row's 0; the trapezoid gives W 0, 5, 15, 17.5, R-1016's form at the failure row 15 + 100 x 0.05 = 20.
+    # a planted deletion row: PLAS 0, 0.1, 0.2, 0.25 under max(sigma1, 0) of 0, 100, 100 and the
+    # deleted row's 0; the trapezoid gives W 0, 5, 15, 17.5, the carry form at the failure row 15 + 100 x 0.05 = 20.
     # C0 at 20 holds, just inside the band (20.019: |20 - C0| = 0.019 <= 0.020019) holds, just outside on either side
     # (20.03 and 19.97: 0.03 over 0.02003 and 0.01997) does not, and 15 (W at the row before not below it) does not
     plas, firsts = [0.0, 0.1, 0.2, 0.25], [0.0, 100.0, 100.0, 0.0]
@@ -298,7 +298,7 @@ def self_test():
             and verdicts == [True, True, False, False, False]):
         raise Red(RED[3].format(what=f"the deletion band on a planted deletion row ({w_rows}, {band}, {verdicts})"))
     checks += 1
-    # R-1036: red 4's text on a planted failure: the message with its not-here words replaced, and the innermost
+    # red 4's text on a planted failure: the message with its not-here words replaced, and the innermost
     # file:line, here this file's raise
     def planted():
         raise ValueError(f"OpenCourant is {NOT_HERE[0]}: T01.csv holds 200 rows, not the schedule's 201")
@@ -330,13 +330,13 @@ def self_test():
 
 
 def flow_rows(plas, ends, at_yield):
-    """The integral of an integrand over dp to each row, for both reds (R-1012: red 7's sigma_eq, red 8's max(sigma1,
+    """The integral of an integrand over dp to each row, for both reds (red 7's sigma_eq, red 8's max(sigma1,
     0)): (form, end form, trapezoid). Plastic flow starts at yield, so in the interval where PLAS leaves 0 the integrand
     runs from its value at yield (at_yield[k]) to its value at the row's end: the interval's trapezoid in p, the mean of
-    the two (R-1011). The trapezoid over the rows would weight dp with half the row before's elastic stress, at which no
-    plastic work is done (red 7's 24.64 % on the first row of flow, GATE_S10B_P5_BRICK_RED7_RULING); R-1008's end form,
-    the row's end value, is 0.41 % high there (the Reviewer's NOTE B). Every later interval: the trapezoid. The end form
-    and the trapezoid are returned for R-1009's print only. The caller gives the start of flow (R-1014): at_yield[k],
+    the two. The trapezoid over the rows would weight dp with half the row before's elastic stress, at which no
+    plastic work is done (red 7's 24.64 % on the first row of flow, GATE_S10B_P5_BRICK_RED7_RULING); the end form,
+    the row's end value, is 0.41 % high there (the review's NOTE B). Every later interval: the trapezoid. The end form
+    and the trapezoid are returned for the check's print only. The caller gives the start of flow: at_yield[k],
     the integrand's value at yield, is used only in the interval where PLAS leaves 0; this function assumes nothing of
     the stress state."""
     form, end, plain = [0.0], [0.0], [0.0]
@@ -351,9 +351,9 @@ def flow_rows(plas, ends, at_yield):
 
 
 def failure_text(error):
-    """R-1036: red 4's kind with the exception's own message and its innermost file:line (P5_PLATE_15_DIAG.txt: the
+    """Red 4's kind with the exception's own message and its innermost file:line (P5_PLATE_15_DIAG.txt: the
     kind alone hid g4native.py:7639's row guard). A not-here word in the message is replaced, so the line still
-    passes through say (red 2's rule, R-778)."""
+    passes through say (red 2's rule)."""
     import traceback
     message = str(error)
     for word in NOT_HERE:
@@ -364,7 +364,7 @@ def failure_text(error):
 
 
 def deletion_band(w_rows, plas, ends, failed):
-    """R-1016: (W at the row before the failure row, W at the failure row) where, in the interval where OFF leaves 1,
+    """The carry form: (W at the row before the failure row, W at it) where, in the interval where OFF leaves 1,
     W's integrand is the row before's value ends[failed - 1]: the element carried that stress until its deletion
     inside the interval, and the failure row's zero stress is the deletion, not the flow (p5_brick_3.txt's 0 margin:
     the trapezoid there took half the increment, LINE_S10B_P5_BRICK_RUN_3 NOTE B). Red 8 asks deletion_holds."""
@@ -372,13 +372,13 @@ def deletion_band(w_rows, plas, ends, failed):
 
 
 def deletion_holds(before, at, c0):
-    """R-1030: PLAS stops at the deletion, so W at the failure row by R-1016's form is C0 by the engine's own rule:
+    """PLAS stops at the deletion, so W at the failure row by the carry form is C0 by the engine's own rule:
     W at the row before is below C0 (OFF was still 1 there), and |W at the row - C0| is at most DELETION_BAND of C0."""
     return before < c0 and abs(at - c0) <= DELETION_BAND * c0
 
 
 def brick_columns(history, names, folder):
-    """The brick's columns by name (R-1004): th_to_csv writes them unnamed, so the labels must be time, the build's 23
+    """The brick's columns by name: th_to_csv writes them unnamed, so the labels must be time, the build's 23
     globals (TH_GLOBALS), then one run of "bricks <id> var N" with N from 24 up by one, exactly one column per name
     asked, and nothing after; the names are laid on that run in the order of their codes (BRIC_CODES). A label before
     the run not in that form, a gap, a named label, a count other than the request's or a name with no code: red 5,
@@ -419,7 +419,7 @@ def run(build):
     except Exception as error:
         result = error
     seconds = time.monotonic() - started
-    # R-964 first: the listing is the proof the starter read LAW131 and each parameter as written; a starter that
+    # the listing first: it is the proof the starter read LAW131 and each parameter as written; a starter that
     # refused the card is this STOP, not a bare failed run
     listing = Path(folder) / f"{case['name']}_0000.out"
     lines = listing.read_text(encoding="utf-8", errors="replace").splitlines() if listing.is_file() else []
@@ -489,9 +489,9 @@ def run(build):
                                      f"{temp[worst]:.3f} K) the stress is {eq(worst):.6g} Pa, Eq. (2) "
                                      f"{flow_stress(plas[worst], plsr[worst], temp[worst]):.6g} Pa: "
                                      f"{stress_off:.4%} over {STRESS_BAND:.0%}", folder=folder))
-    # R-1011, R-1013: red 7's start of flow is Eq. (2) evaluated at p = 0 with the row's own PLSR and TEMP (116.22 MPa
+    # red 7's start of flow is Eq. (2) evaluated at p = 0 with the row's own PLSR and TEMP (116.22 MPa
     # on p5_brick_3.txt's first row of flow, its PLSR 18.87/s; 116.41 MPa was the nominal 100/s's, NOTE A of
-    # LINE_S10B_P5_BRICK_RUN_3), not the bare SIGMA0. R-1012, R-1014: red 8's W caller
+    # LINE_S10B_P5_BRICK_RUN_3), not the bare SIGMA0. Red 8's W caller
     # gives that value times the row's sigma1 / sigma_eq, the stress state's shape held across the interval; in this
     # uniaxial brick the factor is 1 to the printed digits, printed below on the yield row, and a multiaxial case reads
     # its own factor there rather than inheriting the brick's
@@ -509,10 +509,10 @@ def run(build):
     off_at = {k: abs((temp[k] - TR) - CHI * heat[k] / (RHO * CP)) / (CHI * heat[k] / (RHO * CP)) for k in flowing}
     hot = max(flowing, key=off_at.get)
     temp_off = off_at[hot]
-    # R-1009 with R-1011: rise / integral of sigma_eq dp by three forms, beside chi/(rho cp), at the first 5 rows of
+    # rise / integral of sigma_eq dp by three forms, beside chi/(rho cp), at the first 5 rows of
     # flow, a quarter, a half and the last before failure, so the change of form is seen, not only its result
-    say(f"  rise / integral of sigma_eq dp, chi/(rho cp) = {CHI / (RHO * CP):.6g} K/(J/m^3): row, t, R-1011's form "
-        f"(the check's), R-1008's end form, the trapezoid over the rows")
+    say(f"  rise / integral of sigma_eq dp, chi/(rho cp) = {CHI / (RHO * CP):.6g} K/(J/m^3): row, t, the check's form"
+        f", the end form, the trapezoid over the rows")
     for k in dict.fromkeys(flowing[:5] + [flowing[len(flowing) // 4], flowing[len(flowing) // 2], flowing[-1]]):
         say(f"    row {k}, t = {t[k]!r} s: " + ", ".join(
             f"{(temp[k] - TR) / form[k]:.6g}" if form[k] > 0 else "nan" for form in (heat, ended, plain)))
@@ -526,14 +526,14 @@ def run(build):
     last = flowing[-1]
     ratio = (temp[last] - TR) / heat[last]
     say(f"  deletion, row {failed}, t = {t[failed]!r} s: W at the row before {before:.9g} Pa (C0 - W {WC - before:.9g} "
-        f"Pa), at the row by R-1016's form {at:.9g} Pa (W - C0 {at - WC:.9g} Pa, {(at - WC) / WC:.4e} of C0 against "
+        f"Pa), at the row by the carry form {at:.9g} Pa (W - C0 {at - WC:.9g} Pa, {(at - WC) / WC:.4e} of C0 against "
         f"the band {DELETION_BAND:.1e}); the trapezoid with the deleted row's zero stress gave {w_rows[failed]:.9g} Pa")
-    say(f"  beside the band (R-1030, R-1034): red 7's rise / integral at row {last}, the last before failure, "
+    say(f"  beside the band: red 7's rise / integral at row {last}, the last before failure, "
         f"{ratio:.9g} against chi/(rho cp) {CHI / (RHO * CP):.9g}, {ratio / (CHI / (RHO * CP)) - 1:.4e} relative")
     if not deletion_holds(before, at, WC):
         raise Red(RED[8].format(what=f"OFF leaves 1 at t = {t[failed]!r} s with W {before:.9g} Pa at the row before "
-                                     f"and {at:.9g} Pa at it by R-1016's form: C0 {WC:.9g} Pa asks W before below it "
-                                     f"and W at within {DELETION_BAND:.1e} of it (R-1030)", folder=folder))
+                                     f"and {at:.9g} Pa at it by the carry form: C0 {WC:.9g} Pa asks W before below it "
+                                     f"and W at within {DELETION_BAND:.1e} of it", folder=folder))
     engine_tail(folder)
     say(f"  run: {seconds:.1f} s; {rows} rows; yield to failure {len(yielded)} rows; failure row t = {t[failed]!r} s "
         f"(the estimate {FAILURE_T!r} s), p = {plas[failed]:.5f}, T = {temp[failed]:.3f} K, OFF {off[failed]!r}; "
@@ -572,7 +572,7 @@ def main(argv):
             return 1
     build = (argv[0] if argv and not argv[0].startswith("-") else "") or os.environ.get("OPENCOURANT_PATH", "")
     if not build or not os.path.isdir(build):
-        # Red 2, the one message that may read as not here (Gate's R-778, R-780), outside the guard.
+        # Red 2, the one message that may read as not here, outside the guard.
         print(f"FAIL 2: OpenCourant is not runnable here: no build folder at {build or '<OPENCOURANT_PATH unset>'}",
               flush=True)
         return 1

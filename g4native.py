@@ -7078,10 +7078,10 @@ OPENCOURANT_TH_TO_CSV = "exec/th_to_csv_win64.exe"
 OPENCOURANT_MODEL_KEYS = {"name", "units", "frame", "nodes", "parts", "material", "node_sets", "supports", "load",
                           "contacts", "times", "history", "switches", "opencourant", "deletions", "velocities"}
 OPENCOURANT_SWITCHES = ("contact", "erosion", "failure", "plasticity", "restart")
-# Piece 5 (S10B_PLAN_9, its ERRATUM_1, Gate's R-952 to R-964): plasticity and failure have cards; erosion has none.
+# Piece 5 (S10B_PLAN_9 and its ERRATUM_1): plasticity and failure have cards; erosion has none.
 OPENCOURANT_NO_CARD = ("erosion",)
 # The material laws written, by the model's "law": elastic /MAT/ELAST, "elasto_plastic" /MAT/LAW131 (written in a
-# /BEGIN 2612 deck, R-963), "hill_voce" /MAT/LAW128 (the stated fallback, R-961).
+# /BEGIN 2612 deck), "hill_voce" /MAT/LAW128 (the stated fallback).
 OPENCOURANT_LAWS = {"elastic": {"density", "E", "nu"},
                     "elasto_plastic": {"density", "E", "nu", "voce", "rate", "thermal", "heating"},
                     "hill_voce": {"density", "E", "nu", "SIGY", "QR1", "CR1", "QR2", "CR2", "EPSP0", "CP"}}
@@ -7124,13 +7124,13 @@ def _oc_title(text):
 
 def _oc_material(material, plastic, failing):
     """
-    The material's cards and the deck's version, (lines, version), for piece 5 (S10B_PLAN_9, its ERRATUM_1, Gate's
-    R-952 to R-964). One material, id 1, every part's. CFG names the build's hm_cfg_files/config/CFG, read as data;
+    The material's cards and the deck's version, (lines, version), for piece 5 (S10B_PLAN_9 and its ERRATUM_1).
+    One material, id 1, every part's. CFG names the build's hm_cfg_files/config/CFG, read as data;
     the starter's and engine's lines are OpenCourant's at cb760c2.
     - "elastic": /MAT/ELAST, as pieces 2 to 4 wrote it, in a /BEGIN 2026 deck.
     - "elasto_plastic": /MAT/LAW131 (radioss2612/MAT/matl131_elasto_plastic.cfg l.104-114: RHO, then keyed clauses,
       matl131_elasto_plastic_support.cfg FORMAT radioss2612, l.603 on). Its CFG holds only that format and the reader
-      takes a card's highest format at or below the deck's version, so the deck says 2612 (R-963); every other card
+      takes a card's highest format at or below the deck's version, so the deck says 2612; every other card
       the writer writes reads as under 2026 but /PART, whose Irigid (columns 61-70) is left blank. The clauses:
       ELAS_ISOTROPIC E, NU (l.610-615); CRIT_VONMISES (l.672-675; written, since a missing criterion is a warning,
       hm_read_elasto_plastic.F90 l.408-414); HARD_VOCE R0, Q1, B1, Q2, B2 (l.759-766), the model's "voce" (a third
@@ -7140,15 +7140,15 @@ def _oc_material(material, plastic, failing):
       (l.830-835: 1 - T*^m, therm_softening_johnsoncook.F90 l.78-90) and HEAT_TAYLOR T0, ETA, CP (l.852-857:
       dT/dp = ETA sigy / (rho CP); DEIS and DEAD blank make every rate adiabatic, hm_read_self_heating_taylor.F90
       l.89-90). The thermal clause and the heating clause are given together or not at all.
-    - "hill_voce": /MAT/LAW128 (radioss2026/MAT/Law128_hill_visc_plast.cfg l.222-244), the stated fallback (R-961),
+    - "hill_voce": /MAT/LAW128 (radioss2026/MAT/Law128_hill_visc_plast.cfg l.222-244), the stated fallback,
       in a /BEGIN 2026 deck: the card's own fields SIGY, QR1, CR1, QR2, CR2, EPSP0, CP as the model gives them;
       tab_ID, the kinematic terms and R00 to R90 blank; F, G, H 0.5 and L, M, N 1.5, von Mises for bricks (the
-      R-values given would leave L and M as read, hm_read_mat128.F90 l.159-171; R-957).
+      R-values given would leave L and M as read, hm_read_mat128.F90 l.159-171).
     - "failure" {"kind": "cockcroft", "C0", "ALPHA", "FAILIP"}: /FAIL/COCKCROFT/1 (radioss2025/FAIL/
       fail_cockcroft.cfg l.53-55). C0 is positive: a positive C0 integrates the plastic strain increment, c1's dp
       (fail_cockroft_s.F l.178-181); a negative one a total strain (l.162-177). A plastic law only. Both plastic
       laws reach it: mulaw.F90 calls LAW128 at l.2093-2094 (sigeps128s) and LAW131 at l.2128-2139, and its failure
-      loop calls fail_cockroft_s with dpla at l.2571-2578 (the Reviewer's NOTE D, R-962).
+      loop calls fail_cockroft_s with dpla at l.2571-2578 (the review's NOTE D).
     """
     law = material.get("law")
     if law not in OPENCOURANT_LAWS:
@@ -7250,7 +7250,7 @@ def opencourant_deck(model):
     card: the element type, then element numbers separated by spaces or commas, at most 100 characters a line (Altair's
     online help for /DEL, Engine Keyword, read 10 Dec 2026, unversioned: HELP); the engine reads BRICK, SHELL and the
     other kinds through RDELE (freform.F l.2455-2465 at cb760c2). Not the "erosion" switch, which stays with no card.
-    Piece 5's plate (S10B_PLAN_11, R-1021): a load may name "faces", a list of 4-node faces of the model's bricks,
+    Piece 5's plate (S10B_PLAN_11): a load may name "faces", a list of 4-node faces of the model's bricks,
     written as /SURF/SEG/1 for the /PLOAD instead of a part's /SURF/PART; "times" may hold "anim_mass": true, which adds
     /ANIM/MASS to each engine file. A model without either gives the bytes it gave before.
     """
@@ -7331,13 +7331,13 @@ def opencourant_deck(model):
         if load.get("kind") != "pressure" or ("faces" not in load and load.get("on") not in names):
             raise ValueError("a load is a pressure on one of the model's parts")
         if "faces" in load:
-            # piece 5's plate (S10B_PLAN_11 P-4, R-1021): a pressure on listed brick faces, not on a part, since
+            # piece 5's plate (S10B_PLAN_11 P-4): a pressure on listed brick faces, not on a part, since
             # which faces /SURF/PART takes on a solid part is NOT READ (it may hold the back face and the slit walls)
             if "on" in load:
                 raise ValueError("a load is on a part or on faces, not both")
             if not load["faces"]:
                 raise ValueError("a load on faces lists at least one face")
-            # a face is taken only in its cyclic order, either direction: its 4 starts and 2 senses (R-1031); the
+            # a face is taken only in its cyclic order, either direction: its 4 starts and 2 senses; the
             # same 4 nodes crossed (N1 N3 N2 N4) would be a bow-tie segment, not the brick's face
             bricks_faces = {cycle[k:] + cycle[:k] for part in parts if part["kind"] == "solid"
                             for _eid, *ids in part["elements"] for face in _OC_BRICK_FACES
@@ -7561,7 +7561,7 @@ def opencourant_deck(model):
         e += ["/TFILE/4", format(positive(times["history_every"]), ".17g"),
               "/ANIM/DT", "0 " + format(positive(times["fields_every"]), ".17g"), "/ANIM/VECT/DISP"]
         if anim_mass:
-            # the nodes' and elements' masses in each ANIM file (R-937, S10B_PLAN_11 P-6): the keyword alone, read
+            # the nodes' and elements' masses in each ANIM file (S10B_PLAN_11 P-6): the keyword alone, read
             # by the engine's anim_dcod_key_0.F l.3025-3026 at cb760c2 (KEY2 'MASS' sets ANIM_M = 1); no CFG holds it
             e += ["/ANIM/MASS"]
         e += ["/DT", format(positive(times.get("step_scale", 0.9)), ".17g") + " 0"]
@@ -8063,7 +8063,7 @@ class OpenCourantConfiguration:
 
 def opencourant_frames(paths, geometry, frame="body"):
     """
-    The configurations of one run in time, one at a time (S10B_PLAN_11; Gate's R-1051): each ANIM file in `paths` is
+    The configurations of one run in time, one at a time (S10B_PLAN_11): each ANIM file in `paths` is
     read, checked and yielded before the next is read, so a caller that keeps only what it reports holds the first
     configuration and the one before, not the run (the 0.75 mm plate's 81 frames held 8.29e9 B, P5_PLATE_MEM_DIAG.txt).
     Refused, as opencourant_series refuses: no file; a time that does not increase; a node id set or an element's
@@ -8097,7 +8097,7 @@ def opencourant_series(paths, geometry, frame="body"):
     own, and stable is checked, not assumed. "changes" per later time: the elements gone from active to deleted, and
     from deleted to active, by id. "origins" per time: each fragment's name to the names of the first time's fragments
     holding its elements, which is how a fragment at a later time is tied to the body it came from. The list over
-    opencourant_frames, which reads and checks each file (R-1051); its result is the one it was before.
+    opencourant_frames, which reads and checks each file; its result is the one it was before.
     """
     configurations = list(opencourant_frames(paths, geometry, frame))
     first = configurations[0]

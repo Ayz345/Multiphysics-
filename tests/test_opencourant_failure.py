@@ -1,15 +1,15 @@
 """
-Stage 10, piece 5: plasticity and failure in the OpenCourant writer (S10B_PLAN_9, its ERRATUM_1, Gate's R-952 to
-R-964). No solver: the cards' bytes against the build's own keyword definitions (hm_cfg_files/config/CFG, read as
-data), the switches, the refusals, and the decks pieces 2 to 4 write left byte for byte as they were (R-963).
+Stage 10, piece 5: plasticity and failure in the OpenCourant writer (S10B_PLAN_9 and its ERRATUM_1).
+No solver: the cards' bytes against the build's own keyword definitions (hm_cfg_files/config/CFG, read as
+data), the switches, the refusals, and the decks pieces 2 to 4 write left byte for byte as they were.
 
 Reds in order: 1 the writer writes no plastic law; 2 LAW131's card in a 2612 deck (radioss2612/MAT/
 matl131_elasto_plastic.cfg l.104-114, matl131_elasto_plastic_support.cfg l.610-615, l.672-675, l.759-766, l.822-827,
 l.830-835, l.852-857); 3 LAW128's card whole in a 2026 deck (radioss2026/MAT/Law128_hill_visc_plast.cfg l.222-244);
 4 /FAIL/COCKCROFT (radioss2025/FAIL/fail_cockcroft.cfg l.53-55); 5 the switches; 6 a deck without LAW131 is the
-bytes c952fcc's writer gave (R-963); 7 the brick test's constant-rate velocity table (R-966), its /IMPVEL
+bytes c952fcc's writer gave; 7 the brick test's constant-rate velocity table, its /IMPVEL
 (radioss120/LOADS/impvel.cfg l.222-242) and /TH/BRIC (radioss2025/OUTPUTBLOCK/th_bric.cfg l.270-278); 8 piece 5's
-plate (S10B_PLAN_11, R-1021): a pressure on listed brick faces as /SURF/SEG/1 (radioss110/SETS/surf.cfg l.26-33,
+plate (S10B_PLAN_11): a pressure on listed brick faces as /SURF/SEG/1 (radioss110/SETS/surf.cfg l.26-33,
 l.147-151) under /PLOAD/1, and /ANIM/MASS (the engine's anim_dcod_key_0.F l.3025-3026 at cb760c2); then the planted
 refusals.
 
@@ -52,7 +52,7 @@ def elastic_brick():
     """The brick as pieces 2 to 4 could write it: elastic, no failure, no velocity, a node history."""
     model = brick_model()
     del model["velocities"]
-    # the times the pin below was made with by c952fcc's writer (dafe89d's brick; R-966 moved the brick's END)
+    # the times the pin below was made with by c952fcc's writer (dafe89d's brick; a later change moved the brick's END)
     model["times"] = {"end": 0.009, "history_every": 1e-5, "fields_every": 0.009 / 10}
     model["material"] = {"law": "elastic", "density": RHO, "E": E, "nu": NU}
     model["history"] = {"sets": ["top"], "vars": ["DZ"]}
@@ -73,7 +73,7 @@ class Failure(unittest.TestCase):
 
     def test_2_law131_card_in_a_2612_deck(self):
         lines = deck()[1].split("\n")
-        self.assertEqual(lines[4], "      2612")          # /BEGIN's version line (R-963)
+        self.assertEqual(lines[4], "      2612")          # /BEGIN's version line
         self.assertEqual(card(lines, "/MAT/LAW131/1", 17), [
             "/MAT/LAW131/1", "elasto_plastic", f20(2700.0),
             "ELAS_ISOTROPIC      ", f20(70e9) + f20(0.3),
@@ -97,7 +97,7 @@ class Failure(unittest.TestCase):
             "",                                          # QX1 to CX2 blank (l.232-233)
             f20(5e-4) + f20(0.0),           # EPSP0, CP (l.235-236)
             "",                                          # R00, R45, R90 blank (l.238-239): the Hill F to N are taken
-            f20(0.5) * 3, f20(1.5) * 3,                  # F, G, H; L, M, N: von Mises for bricks (R-957)
+            f20(0.5) * 3, f20(1.5) * 3,                  # F, G, H; L, M, N: von Mises for bricks
             "/FAIL/COCKCROFT/1", f20(199e6) + f20(1.0) + "1".rjust(10)])
 
     def test_4_cockcroft_card(self):
@@ -132,7 +132,7 @@ class Failure(unittest.TestCase):
 
     def test_7_the_brick_tests_velocity_and_history_cards(self):
         lines = deck()[1].split("\n")
-        # R-966: v(t) = RATE H exp(RATE t), 681 samples every 1e-5 s from 0 to END 6.8e-3 s
+        # v(t) = RATE H exp(RATE t), 681 samples every 1e-5 s from 0 to END 6.8e-3 s
         table = card(lines, "/FUNCT/401", 2 + 681)
         self.assertEqual(table[:2], ["/FUNCT/401", "velocity table 1"])
         self.assertTrue(all(len(line) == 40 for line in table[2:]))

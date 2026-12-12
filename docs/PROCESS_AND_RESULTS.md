@@ -630,7 +630,7 @@ uncertainty (notes l.5019-5021).
     14400 s each 600-s point is lower than the one before. This does not say
     that P has settled, and says nothing of the plant after the scram; the
     settle at L_r 25 cm was not run, nor the settle with the decay heat
-    (`GATE_S9B_G6_RESULT_RECORD_MSG.txt` G6-1 to G6-4, R-328).
+    (`GATE_S9B_G6_RESULT_RECORD_MSG.txt` G6-1 to G6-4).
   - G-7, the ring length: answered as a bracket, U 233.63 to 247.77 W over
     L_r 0 to 25 cm and, with the decay heat, U 259.06 to 266.91 W
     (`GATE_S9B_L25DH_RESULT_RECORD_MSG.txt` L25-3, L25-5); the length is not
@@ -673,7 +673,22 @@ the build's zip and of each QA file it reads.
   as configurations with their ids, deleted elements and fragments, checked
   against the build's own converter, and a facet whose corners repeat is
   refused (a0efa1d, e2be80d).
+- **Piece 5, plasticity and failure.** The bridge writes a hardening,
+  rate- and temperature-dependent plastic law with the Cockcroft-Latham
+  failure criterion for an aluminium alloy, as a published slit-plate blast
+  study gives them (Granum et al., EPJ Web of Conferences 183, 2018). One
+  brick pulled at a constant strain rate follows the law's stress and
+  adiabatic temperature row by row and is deleted where the criterion's
+  work reaches its critical value (dafe89d to 6364290). A quarter of that
+  study's slit plate under its blast pressure is run at 1.5, 0.75 and
+  0.5 mm elements (3355c31 to 4bedd0e): at 1.5 mm nothing fails; at the
+  finer sizes cracks start at the slit's inner ends, earlier as the mesh
+  is refined. At 0.5 mm, the study's own size, each crack is 2.5 mm long at
+  0.75 ms, where the study's images of its simulation show none, and the
+  cracks stop at 8.5 mm as the plate comes nearly to rest, so the centre
+  is not torn out as in that simulation; the cause is being tested.
 - Suites at c952fcc: `run_all.py` 165 of 165; `run_engines.py` 55 of 55.
+  At 4bedd0e, with piece 5: 167 of 167; 57 of 57.
 
 ## What is not shown
 
@@ -705,9 +720,11 @@ the build's zip and of each QA file it reads.
   files and figures stay outside the tree; the paper's licence is CC
   BY-NC-ND 4.0, and whether digitised values fall under it is not settled
   (notes l.4884-4886).
-- **Stage 10 is open.** Its checks so far compare the solver with textbook
-  answers (a plate, two bars); none is against a blast experiment, and no
-  fracture result is on this page. The solver is a dated build of a fork with
+- **Stage 10 is open.** Its checks compare the solver with textbook
+  answers (a plate, two bars) and one brick with its failure law; the slit
+  plate is set beside one study's simulation, not against its measurements,
+  and at that study's element size it does not tear out as the simulation
+  does (piece 5, above). The solver is a dated build of a fork with
   no formal release yet, kept on the developer's machine; its checks do not
   run on a fresh clone without it.
 

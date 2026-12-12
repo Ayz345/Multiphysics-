@@ -4,7 +4,7 @@
         python tests/check_opencourant_smoke.py
     python tests/check_opencourant_smoke.py --self-test       the QA rule alone, no solver
 
-What is pinned (S10B_PLAN_5, Gate's R-777 to R-781 and R-789):
+What is pinned (S10B_PLAN_5):
   - the release: OpenCourant latest-20261011, built from commit cb760c206e346eff12161a2268b134ef9d48a4ef; its
     Windows zip's sha256 is ZIP_SHA256 below, and every file under OPENCOURANT_PATH must equal its member in that zip
     (the zip is looked for at OPENCOURANT_ZIP, else two folders above OPENCOURANT_PATH, where the release unpacks);
@@ -58,7 +58,7 @@ ZIP_TOP = "OpenCourant/"
 STARTER = "exec/starter_win64.exe"       # double precision (INSTALL.md l.115 at the commit); no "_sp" binary is used
 ENGINE = "exec/engine_win64.exe"         # INSTALL.md l.116
 LIBRARY_PATHS = ("extlib/hm_reader/win64", "extlib/h3d/lib/win64", "extlib/intelOneAPI_runtime/win64")
-SECONDS = 540.0                          # the starter and the engine together; Gate's R-795: under run_engines' limit,
+SECONDS = 540.0                          # the starter and the engine together; under run_engines' limit,
 #                                          max(600, minutes x 180) s (its l.365), 600 s for this row's 1 minute
 
 QA_DATA = "qa-tests/miniqa/SMOKE_TEST/data"
@@ -112,7 +112,7 @@ class Red(Exception):
 
 
 def say(message):
-    """Print a message that must not read as 'not here' to run_engines (Gate's R-778)."""
+    """Print a message that must not read as 'not here' to run_engines."""
     if any(word in message for word in NOT_HERE):
         raise ValueError("a message would carry a not-here word")
     print(message, flush=True)
@@ -191,7 +191,7 @@ def extract(listing_text):
 
 # -- the self-test --------------------------------------------------------------------------------------------------
 def self_test():
-    """Each branch passes at 0.99 of its bound and fails at 1.01 (Gate's R-789 B); 1 when any case is wrong."""
+    """Each branch passes at 0.99 of its bound and fails at 1.01; 1 when any case is wrong."""
     cases = []
     for label in ("TIME",) + ENERGIES:                       # relative, against the line's own reference
         ref = float(REFERENCE[label])
@@ -293,7 +293,7 @@ def run(build):
     folder = tempfile.mkdtemp(prefix="opencourant_smoke_")
     for name in DECK:
         shutil.copyfile(os.path.join(source, name), os.path.join(folder, name))
-    env = dict(os.environ)                                   # the child's alone (Gate's R-791)
+    env = dict(os.environ)                                   # the child's alone
     env["PATH"] = os.pathsep.join([os.path.join(build, *p.split("/")) for p in LIBRARY_PATHS] + [env.get("PATH", "")])
     env["RAD_CFG_PATH"] = os.path.join(build, "hm_cfg_files")
     env["KMP_STACKSIZE"] = "400m"
@@ -360,7 +360,7 @@ def main(argv):
             return 1
     build = (argv[0] if argv and not argv[0].startswith("-") else "") or os.environ.get("OPENCOURANT_PATH", "")
     if not build or not os.path.isdir(build):
-        # Red 1, the one message that may read as not here (Gate's R-778, R-780), outside the guard.
+        # Red 1, the one message that may read as not here, outside the guard.
         print(f"FAIL 1: OpenCourant is not runnable here: no build folder at {build or '<OPENCOURANT_PATH unset>'}",
               flush=True)
         return 1

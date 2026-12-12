@@ -3,37 +3,37 @@
     OPENCOURANT_PATH=<the unpacked release's OpenCourant folder> python tests/check_opencourant_contact.py
     python tests/check_opencourant_contact.py --self-test     the reference, the writer, the reader, no solver
 
-The reference (S10B_PLAN_7 (a), Gate's R-855 to R-857): W. Goldsmith, Impact (Edward Arnold, 1960), section 3.5,
+The reference (S10B_PLAN_7 (a)): W. Goldsmith, Impact (Edward Arnold, 1960), section 3.5,
 p.38-41, read as the Internet Archive's OCR text: two plane-ended elastic bars of one material and section, in the
 one-dimensional theory of section 3.4 (Eq. (3.46), c0^2 = E/rho; Eq. (3.49), |sigma| = rho c0 v for a wave in one
 direction). For equal lengths L (p.41) the contact stress is uniform, (1/2) rho c0 (v1 - v2), the reflected waves
 end the collision at 2L/c0 and the bars exchange their velocities. Restated here, not copied.
 
-The case (R-855): two bars 0.10 m long, 10 x 10 mm, E 70 GPa, rho 2700 kg/m3, nu 0 (so a free-sided solid bar has
+The case: two bars 0.10 m long, 10 x 10 mm, E 70 GPa, rho 2700 kg/m3, nu 0 (so a free-sided solid bar has
 no lateral strain and its dilatational speed is c0), bar 1 at 2 m/s along +x against bar 2 at rest, their faces
 2e-05 m apart at t = 0; one 8-node brick across (Isolid 17), 25, 50 and 100 along each bar; the contact
 /INTER/TYPE7 with Istf 1000, Stfac 1, Igap 1000, Gapmin 1e-05 m, Idel 1000, Inacti 1000, VIS_S 0.05 (the solver's
 default, written), friction 0.
 
-What is compared at 100 a bar (R-856): the plateau of the interface's normal force over the area, the mean over the
+What is compared at 100 a bar: the plateau of the interface's normal force over the area, the mean over the
 middle half of the contact, within 2 percent of (1/2) rho c0 v1; the contact time, from the force's up-crossing to
 its down-crossing of half the plateau by linear interpolation, within 2 percent of 2L/c0; the impulse (the
-interface's cumulative impulse column, its last value minus its first, R-889) within 2 percent of rho A L v1
-(R-868); each bar's average velocity after separation
-within 2 percent of v1 of its exchanged value (bar 1 at 0, bar 2 at v1); R-821's mesh condition on the plateau and
+interface's cumulative impulse column, its last value minus its first) within 2 percent of rho A L v1
+; each bar's average velocity after separation
+within 2 percent of v1 of its exchanged value (bar 1 at 0, bar 2 at v1); the mesh condition on the plateau and
 the contact time. Printed beside: bar 2's momentum change, the energy that left the bars, the largest penetration
-over Gapmin (red at 1 or more, R-854).
+over Gapmin (red at 1 or more).
 
-The restart (R-851 to R-853): at 100 a bar, run A whole and run B stopped at t1 = 114 history intervals (2.85e-05
+The restart: at 100 a bar, run A whole and run B stopped at t1 = 114 history intervals (2.85e-05
 s) and continued by a second engine file. Their time histories are compared as the Tnn records decoded as
 big-endian 4-byte IEEE values, the decoder first checked against th_to_csv's CSV to its 7 printed digits; each
-column under its rule (R-852): compared as values within one single-precision ulp, |a - b| <= 2^-23 max(|a|, |b|)
+column under its rule: compared as values within one single-precision ulp, |a - b| <= 2^-23 max(|a|, |b|)
 with a floor of 2^-23 times the column's largest magnitude for a column crossing zero; the bit-equal count printed.
 
 Reds, in order: 1 no contact in the writer; 2 no build (run_engines' not-here words, so the tier skips it); 3 the
 reference's self-test; 4 the writer's; 5 the build not the pinned release's (piece 1's check_build); 6 a run failed
-or a listing holds a WARNING ID (R-838); 7 a history unreadable, or the decoder unmatched (a STOP, R-851); 8 the
-force of the wrong sign or size, a STOP (R-856); 9 a comparison outside its band; 10 the restart. As the plate
+or a listing holds a WARNING ID; 7 a history unreadable, or the decoder unmatched (a STOP); 8 the
+force of the wrong sign or size, a STOP; 9 a comparison outside its band; 10 the restart. As the plate
 check: red 2 alone may carry a not-here word; every other message passes through `say`; any other exception prints
 "FAIL 0:" and its type name.
 """
@@ -57,7 +57,7 @@ import run_engines  # noqa: E402
 
 NOT_HERE = tuple(run_engines.NOT_HERE)
 
-L = 0.10                    # m, each bar (R-855)
+L = 0.10                    # m, each bar
 SIDE = 0.010                # m, the square section
 AREA = SIDE * SIDE
 E, NU, RHO = 70.0e9, 0.0, 2700.0
@@ -65,18 +65,18 @@ V1 = 2.0                    # m/s, bar 1 against bar 2 at rest
 FACE_GAP = 2.0e-5           # m, between the faces at t = 0
 MESHES = (25, 50, 100)      # bricks along each bar
 HISTORY_EVERY = 2.5e-7      # s
-STOP_INTERVALS = 114        # R-853: t1 on a sample time
+STOP_INTERVALS = 114        # t1 on a sample time
 CONTACT = {"Istf": 1000, "Stfac": 1.0, "Igap": 1000, "Gapmin": 1.0e-5, "Idel": 1000, "Inacti": 1000,
-           "VIS_S": 0.05}   # R-855
+           "VIS_S": 0.05}
 SOLID = {"Isolid": 17, "Ismstr": 0}
-# R-856; the impulse band moved from 0.01 to 0.02 after the runs (R-868, the owner's ruling, 9 Dec): the impulse and the
+# the impulse band moved from 0.01 to 0.02 after the runs (the owner's ruling, 9 Dec): the impulse and the
 # velocities after are one quantity, the momentum the bars exchange
 BAND = {"plateau": 0.02, "contact_time": 0.02, "impulse": 0.02, "velocity": 0.02}
-MESH_FLOOR = 0.001          # R-821
+MESH_FLOOR = 0.001          # the mesh condition: a change under this fraction of the reference is converged
 RUN_SECONDS = 600.0
 PART_VARS = ("VX", "XMOM", "KE", "IE")
 CONTACT_VARS = ("FNX", "FNY", "FNZ", "CE_ELAST")
-# R-852: every column is compared as values until the first restart run shows it reset at the stop and HELP or a
+# every column is compared as values until the first restart run shows it reset at the stop and HELP or a
 # listing states the reset; a move is recorded in S10B_P3.md. {label: "increment" or "left out"}
 COLUMN_RULES = {}
 
@@ -103,7 +103,7 @@ class Red(Exception):
 
 
 def say(message):
-    """Print a message that must not read as 'not here' to run_engines (Gate's R-778)."""
+    """Print a message that must not read as 'not here' to run_engines."""
     if any(word in message for word in NOT_HERE):
         raise ValueError("a message would carry a not-here word")
     print(message, flush=True)
@@ -120,10 +120,10 @@ def reference():
 
 
 def times(stop=False):
-    """The schedule: the end half an interval past the sample after 5e-6 s + 2 x 2L/c0; t1 on a sample (R-853)."""
+    """The schedule: the end half an interval past the sample after 5e-6 s + 2 x 2L/c0; t1 on a sample."""
     span = 5.0e-6 + 2 * reference()["contact_time"]
     end = (math.ceil(span / HISTORY_EVERY) + 0.5) * HISTORY_EVERY
-    # the listing prints every cycle, so engine 1's last step and engine 2's first are read (R-853)
+    # the listing prints every cycle, so engine 1's last step and engine 2's first are read
     out = {"end": end, "history_every": HISTORY_EVERY, "fields_every": end / 4, "step_scale": 0.9,
            "print_every": 1}
     if stop:
@@ -150,7 +150,7 @@ def bar_model(n, stop=False):
         "material": {"law": "elastic", "density": RHO, "E": E, "nu": NU},
         "node_sets": {"bar1_face": [nid(1, n, c) for c in range(4)], "bar2_face": [nid(2, 0, c) for c in range(4)]},
         # bar 2's face with its normal out of bar 2 (-x): written the other way, the starter renumbers it with its
-        # WARNING 3025 (the first contact run, 9 Dec; S10B_P3.md), which R-838 makes a red
+        # WARNING 3025 (the first contact run, 9 Dec; S10B_P3.md), which the no-warning rule makes a red
         "contacts": [{"name": "bars", "secondary": "bar1_face",
                       "main": [[nid(2, 0, 0), nid(2, 0, 3), nid(2, 0, 2), nid(2, 0, 1)]], "friction": 0.0}],
         "times": times(stop),
@@ -181,8 +181,8 @@ def contact_measure(times, impulse):
     /TH/INTER's normal force column holds the impulse summed from t = 0, in N s (the first contact run, 9 Dec: it
     rises through the contact to the bars' momentum change and holds after; S10B_P3.md). So the force over each
     interval is its change over the interval, set at the interval's middle. The contact window is where that force
-    is above half its plateau, by linear interpolation (R-856): from the first up-crossing to the last
-    down-crossing, after which the force stays under half the plateau to the run's end (Gate's R-860: a ringing
+    is above half its plateau, by linear interpolation: from the first up-crossing to the last
+    down-crossing, after which the force stays under half the plateau to the run's end (a ringing
     onset crosses inside the rise). The plateau is the mean over the window's middle half; the two are found
     together, starting from half the largest force, three passes.
     """
@@ -210,7 +210,7 @@ def contact_measure(times, impulse):
 
 
 def mesh_condition(values, ref):
-    """R-821: (passes, sentence) for one quantity's values at 25, 50 and 100 a bar."""
+    """The mesh condition: (passes, sentence) for one quantity's values at 25, 50 and 100 a bar."""
     d1, d2 = abs(values[1] - values[0]), abs(values[2] - values[1])
     if d1 <= MESH_FLOOR * abs(ref):
         return True, f"converged: the 25-to-50 change {d1 / abs(ref):.2e} of the reference is below {MESH_FLOOR:g}"
@@ -237,7 +237,7 @@ def interface_columns(history):
 
 
 def measure(history, n):
-    """Everything R-856 compares and prints beside, from one run's merged history."""
+    """Everything the check compares and prints beside, from one run's merged history."""
     model = bar_model(n)
     t = history["time"]
     inter = interface_columns(history)
@@ -258,12 +258,12 @@ def measure(history, n):
         dx1 = column(history, ["history", str(model["node_sets"]["bar1_face"][c])], "a bar 1 face node")
         dx2 = column(history, ["history", str(model["node_sets"]["bar2_face"][c])], "a bar 2 face node")
         worst = max(worst, max(CONTACT["Gapmin"] - (FACE_GAP + b - a) for a, b in zip(dx1, dx2)))
-    got["penetration"] = worst / CONTACT["Gapmin"]   # R-854: the largest, over Gapmin
+    got["penetration"] = worst / CONTACT["Gapmin"]   # the largest, over Gapmin
     got["rows"] = len(t)
     return got
 
 
-# ---- the restart: the time histories decoded (R-851) -----------------------------------------------------------
+# ---- the restart: the time histories decoded -----------------------------------------------------------
 
 def records(path):
     """The Fortran records of a Tnn file: each a big-endian length, the bytes, the length again."""
@@ -301,7 +301,7 @@ def decode(path, columns, rows):
 
 
 def decoded_table(folder, name, n):
-    """Tnn decoded, first checked against th_to_csv's table to its 7 printed digits, value for value (R-851)."""
+    """Tnn decoded, first checked against th_to_csv's table to its 7 printed digits, value for value."""
     import csv
     path = Path(folder) / f"{name}T{n:02d}"
     with open(f"{path}.csv", encoding="utf-8", newline="") as handle:
@@ -318,7 +318,7 @@ def decoded_table(folder, name, n):
 
 
 def ulp_equal(a, b, floor):
-    """R-851: one single-precision unit in the last place, |a - b| <= 2^-23 max(|a|, |b|), or the column's floor."""
+    """One single-precision unit in the last place, |a - b| <= 2^-23 max(|a|, |b|), or the column's floor."""
     return abs(a - b) <= max(2.0 ** -23 * max(abs(a), abs(b)), floor)
 
 
@@ -336,7 +336,7 @@ def number(word):
 
 def cycles(listing):
     """
-    The listing's cycle lines: [(time, step)] as printed, every cycle (the engine file's /PRINT/-1). Gate's R-859:
+    The listing's cycle lines: [(time, step)] as printed, every cycle (the engine file's /PRINT/-1). The rule:
     a line is read only inside the cycle table, its first word an integer, its second and third numbers, its fourth
     an element kind in letters (SOLID, NODE); the runtime summary's rows ("1 .1533E-02 .1104E-02 ...") are not. The
     cycle numbers run from 0 by one; a gap or a repeat raises.
@@ -359,7 +359,7 @@ def cycles(listing):
 
 def restart(whole, stopped):
     """
-    R-851 to R-853: run A whole against run B stopped at t1 and continued, at one mesh. Returns the rows it prints
+    Run A whole against run B stopped at t1 and continued, at one mesh. Returns the rows it prints
     and the failures; a STOP (the sample times or the step sequence not A's) raises.
     """
     name = whole["name"]
@@ -370,7 +370,7 @@ def restart(whole, stopped):
         raise Red(RED[10].format(what="the tables' columns are not the same"))
     rows, failed = [], []
     if b2 and b1 and b2[0][0] == b1[-1][0]:
-        # R-852: red 7's two-rows rule on the columns compared as values
+        # red 7's two-rows rule on the columns compared as values
         same = all(ulp_equal(x, y, 0.0) for k, (x, y) in enumerate(zip(b1[-1], b2[0]))
                    if COLUMN_RULES.get(labels[k], "values") == "values")
         if not same:
@@ -392,19 +392,19 @@ def restart(whole, stopped):
                                                                                               len(whole_cycles)))
         for row in rows:
             say(row)
-        raise Red(RED[10].format(what=f"STOP (R-853): the step sequence differs: A has {len(whole_cycles)} cycles, B "
+        raise Red(RED[10].format(what=f"STOP: the step sequence differs: A has {len(whole_cycles)} cycles, B "
                                       f"{len(joined)}; first difference at cycle {k}: A "
                                       f"{whole_cycles[k] if k < len(whole_cycles) else None}, B "
                                       f"{joined[k] if k < len(joined) else None}"))
     if [bits(x) for x in ta] != [bits(x) for x in tb]:
         for row in rows:
             say(row)
-        raise Red(RED[10].format(what=f"STOP (R-853): B's sample times are not A's ({len(ta)} and {len(tb)} rows)"))
+        raise Red(RED[10].format(what=f"STOP: B's sample times are not A's ({len(ta)} and {len(tb)} rows)"))
     for k, label in enumerate(labels[1:], start=1):
         rule = COLUMN_RULES.get(label, "values")
         xa, xb = [r[k] for r in a], [r[k] for r in b]
         if rule == "left out":
-            rows.append(f"  restart column {label!r}: left out (R-852, S10B_P3.md)")
+            rows.append(f"  restart column {label!r}: left out (S10B_P3.md)")
             continue
         if rule == "increment":
             at = next(i for i, t in enumerate(ta) if t >= b2[0][0]) if b2 else len(ta)
@@ -462,7 +462,7 @@ def self_test():
                                ("impulse", ref["impulse"], 1e-6)):
         if abs(got[key] / want - 1) > allowed:
             raise Red(RED[3].format(what=f"the measure on a sampled trapezoid: {key} {got[key]!r}, not {want!r}"))
-    # R-860: a ringing onset, the force dipping to 0.3 of the plateau just after the rise, crosses half twice more
+    # a ringing onset, the force dipping to 0.3 of the plateau just after the rise, crosses half twice more
     dip = (start + tau, start + 4 * tau)
 
     def ringing(t):
@@ -484,7 +484,7 @@ def self_test():
              f"{got['plateau'] / ref['force'] - 1:+.2e}",
              f"ringing onset ({rung['crossings'][0]} up- and {rung['crossings'][1]} down-crossings): contact time "
              f"{rung['contact_time'] / ref['contact_time'] - 1:+.2e}"]
-    # R-859: the cycle table read alone; the runtime summary's rows are not cycles; a gap is refused
+    # the cycle table read alone; the runtime summary's rows are not cycles; a gap is refused
     with tempfile.TemporaryDirectory() as scratch:
         table = ["   CYCLE    TIME      TIME-STEP  ELEMENT          ERROR  I-ENERGY",
                  "       0   0.000      0.1291E-06 NODE      200003   0.0%   0.000",
@@ -506,12 +506,12 @@ def self_test():
             raise Red(RED[3].format(what="a gap in the cycle numbers was read"))
     checks += 2
     checks += 3
-    # the ulp rule (R-851): one ulp that prints differently passes, two ulps fail
+    # the ulp rule: one ulp that prints differently passes, two ulps fail
     one, two = (13747745.0, 13747746.0), (13747745.0, 13747747.0)
     if f"{one[0]:.6e}" == f"{one[1]:.6e}" or not ulp_equal(*one, 0.0) or ulp_equal(*two, 0.0):
         raise Red(RED[3].format(what="the one-ulp rule"))
     checks += 1
-    # the decoder (R-851): a planted Tnn decodes to its planted values; a planted CSV digit is caught
+    # the decoder: a planted Tnn decodes to its planted values; a planted CSV digit is caught
     with tempfile.TemporaryDirectory() as scratch:
         planted = [[struct.unpack(">f", struct.pack(">f", v))[0] for v in [k * 2.5e-7] + [float(k * 10 + j)
                     for j in range(23)] + [1.5, -2.25]] for k in range(3)]   # single-precision values
@@ -639,7 +639,7 @@ def one_run(g4native, build, n, stop):
             if "WARNING ID" in line:
                 warned.append([f"{listing.name} l.{j + 1}: {lines[j].rstrip()}"
                                for j in range(k, min(k + 5, len(lines)))])
-    if warned:                                   # Gate's R-838: no warning is allowed by name
+    if warned:                                   # no warning is allowed by name
         for block in warned:
             for line in block:
                 say("    " + line)
@@ -667,7 +667,7 @@ def one_run(g4native, build, n, stop):
         f"momentum change {got['momentum2']:.6e} kg m/s; after: bar 1 {got['v1']:.6e}, bar 2 {got['v2']:.6e} m/s; "
         f"energy left {got['energy_left']:.3e}; largest penetration over Gapmin {got['penetration']:.3f}; folder "
         f"{folder}, {folder_size(folder)} B")
-    if got["penetration"] >= 1:                  # Gate's R-854
+    if got["penetration"] >= 1:                  # penetration at or over Gapmin is a red
         raise Red(RED[9].format(what=f"run {label}: the penetration reached Gapmin ({got['penetration']:.3f})"))
     return dict(got, seconds=seconds, folder=folder, name=model["name"])
 
@@ -723,7 +723,7 @@ def run(build):
     seconds = sum(r["seconds"] for r in results.values()) + stopped["seconds"]
     say(f"PASS: OpenCourant {smoke.RELEASE} ({smoke.COMMIT[:7]}), {files} files as the zip; two equal bars at "
         f"{V1:g} m/s against rest (Goldsmith p.41): plateau, contact time, impulse and the velocities after within "
-        f"R-856's bands (the impulse's R-868) at {MESHES[-1]} a bar, the mesh condition holds; run whole and stopped "
+        f"the bands (the impulse's at 0.02) at {MESHES[-1]} a bar, the mesh condition holds; run whole and stopped "
         f"at t1 equal to one "
         f"single-precision ulp in every column; {len(results) + 1} runs, {seconds:.0f} s of solver")
     return 0
@@ -755,7 +755,7 @@ def main(argv):
             return 1
     build = (argv[0] if argv and not argv[0].startswith("-") else "") or os.environ.get("OPENCOURANT_PATH", "")
     if not build or not os.path.isdir(build):
-        # Red 2, the one message that may read as not here (Gate's R-778, R-780), outside the guard.
+        # Red 2, the one message that may read as not here, outside the guard.
         print(f"FAIL 2: OpenCourant is not runnable here: no build folder at {build or '<OPENCOURANT_PATH unset>'}",
               flush=True)
         return 1

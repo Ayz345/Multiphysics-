@@ -2,7 +2,7 @@
 An uncertainty study through a real bridge: the pellet's conductivity uncertain, every trial meshed and solved by
 meshfem with the app's own finite-element backend, against what 1/k makes exact.
 
-Stage B5, P-5 (Gate's ruling of 7 December 2026, R-654 to R-659). The pellet is `check_fem_study.py`'s:
+Stage B5, P-5 (the ruling of 7 December 2026). The pellet is `check_fem_study.py`'s:
 
     examples/engines/meshfem_fem_study.json
 

@@ -2,7 +2,7 @@
 An uncertainty study through two solvers in a loop: study 28's fuel pin with its power and its conductivity
 uncertain, every trial OpenMC's heating and meshfem's temperature iterated until they agree.
 
-Stage B5, P-7 (Gate's rulings of 7 December 2026, R-676 to R-692). The study ships:
+Stage B5, P-7 (the rulings of 7 December 2026). The study ships:
 
     studies/29_uncertainty_pin.json
 
@@ -43,7 +43,7 @@ A5's premises, from code and from the records:
   (iv)  The reference is study 28 as shipped: the same particles, batches, inactive cycles and seed.
   (v)   Each e is OpenMC's own error on the run's watts, as its response gives it. Here that is an upper bound, the
         bins' deviations summed (g4native.py l.3456-3462), so the bound is conservative.
-WHY A5 IS NOT EXACT, from a diagnostic run and the 32 first runs (stage B5, P-7, R-698 to R-700). Study 28 was run
+WHY A5 IS NOT EXACT, from a diagnostic run and the 32 first runs (stage B5, P-7). Study 28 was run
 twice as shipped, and once at one trial's source rate and conductivity. The models OpenMC was handed for its first
 call differed only in six cells' temperatures, by at most 6e-13 K; the seed, the settings and every other line
 were the same. The two runs at equal temperatures agreed to 4e-16 relative. The run at the trial's temperatures
@@ -100,8 +100,8 @@ POWER = "engines.openmc.params.source_rate"
 CONDUCTIVITY = "engines.meshfem.params.conductivity"
 HEAT = ("heat_source", "Fuel")          # the key OpenMC's response keeps the fuel's watts under
 NOISE = "heat_source@Fuel"              # and the name the run's record keeps their error under
-BOUND = 4.0             # A5: a first run's miss, in the two runs' engine errors combined (R-693)
-POWER_FLOOR = 8         # A5's power: of the study's 32, the trials a rate that never reached OpenMC must fail (R-694)
+BOUND = 4.0             # A5: a first run's miss, in the two runs' engine errors combined
+POWER_FLOOR = 8         # A5's power: of the study's 32, the trials a rate that never reached OpenMC must fail
 NEAR = 1e-9             # a first run this close to the reference's, relative, is counted bit-near (printed only)
 KEEP = None             # a folder each first run's response.json is copied into, or None
 

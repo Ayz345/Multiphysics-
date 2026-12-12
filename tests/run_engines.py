@@ -253,12 +253,12 @@ CHECKS = [
     # no build (the check's red 2).
     ("opencourant_topology", "OpenCourant", "app", [], [], 2),
     # Stage 10, piece 5: one brick of candidate 1's alloy as LAW131 with /FAIL/COCKCROFT pulled to failure: the
-    # starter's echo, Eq. (2) whole, Eq. (3), W against C0 (S10B_PLAN_9, its ERRATUM_1, Gate's R-952 to R-964);
+    # starter's echo, Eq. (2) whole, Eq. (3), W against C0 (S10B_PLAN_9 and its ERRATUM_1);
     # skipped where OPENCOURANT_PATH names no build (the check's red 2). Minutes estimated, not yet measured.
     ("opencourant_failure", "OpenCourant", "app", [], [], 2),
-    # Stage 10, piece 5: candidate 1's slit plate (S10B_PLAN_11, its ERRATUM_1; Gate's R-1029, amending R-1022): the
+    # Stage 10, piece 5: candidate 1's slit plate (S10B_PLAN_11 and its ERRATUM_1): the
     # self-test only, no solver (the quarter meshed and cut at the three sizes, the load table, the deck). The plate
-    # itself is a record run, one size a script, until Gate rules on a 1.5 mm row after its time (R-1017 (f)).
+    # itself is a record run, one size a script, until a 1.5 mm row is ruled on after its time.
     ("opencourant_slit_plate", "OpenCourant", "app", [], ["--self-test"], 1),
     # Stage 7b, M1a, last: the requests the checks above wrote, replayed
     # through each real solve with every body read recorded - a read no

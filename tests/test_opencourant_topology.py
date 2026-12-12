@@ -1,12 +1,12 @@
 """
-Stage 10, piece 4: topology carried (S10B_PLAN_8, S10B_PLAN_8_ERRATUM_1, Gate's R-922 to R-933).
+Stage 10, piece 4: topology carried (S10B_PLAN_8, S10B_PLAN_8_ERRATUM_1).
 
 The engine's own ANIM files read at their single precision (g4native.opencourant_anim, by the layout of the build's
 converter anim_to_vtk at OpenCourant/Tools 4e52942e19), each output time a configuration: the active cells as a Mesh
 with stated measures, the engine's node and element ids beside it, the deleted elements and the points no active cell
 uses kept by id, the fragments (shared nodes) and the pinches (whole faces), and a probe that answers unavailable on
 deleted material. The files here are written by this test in that layout, with planted facts; the reader on the
-engine's own files against the converter's VTK is the record of R-923, and the engine check is
+engine's own files against the converter's VTK is a record run's, and the engine check is
 check_opencourant_topology.py.
 
 Reds in order (ERRATUM_1): 1 no reader; 2 ids are positions; 3 the time is not the file's; 4 active connectivity;
@@ -263,7 +263,7 @@ class Topology(unittest.TestCase):
             g4native.opencourant_series([one, late], "plate")
 
     def test_9_frames_one_at_a_time_are_the_series(self):
-        # R-1051: opencourant_frames yields the series' configurations one at a time, checking each as it comes, so a
+        # opencourant_frames yields the series' configurations one at a time, checking each as it comes, so a
         # refusal comes at the file refused, after the ones before it
         ids, points, cells = grid_bricks(3, 1, 1)
         one = self.configuration("A001", 0.0, ids, points, "hexahedron", cells)
@@ -283,7 +283,7 @@ class Topology(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "no ANIM file was given"):
             next(g4native.opencourant_frames([], "bar"))
 
-    # -- the writer's deletion key (the engine check's red 1, R-926) -------------------------------------------
+    # -- the writer's deletion key (the engine check's red 1) -------------------------------------------
     def test_10_the_writer_deletes_at_a_stop(self):
         sys.path.insert(0, str(ROOT / "tests"))
         from check_opencourant_contact import bar_model, STOP_INTERVALS, HISTORY_EVERY
@@ -305,7 +305,7 @@ class Topology(unittest.TestCase):
         twisted = [dict(p, elements=[list(p["elements"][0][:2]) + [p["elements"][0][1]] + list(p["elements"][0][3:])]
                         + p["elements"][1:]) for p in plain["parts"]]
         with self.assertRaisesRegex(ValueError, r"element 10001 of part 1 repeats a corner"):
-            g4native.opencourant_deck(dict(plain, parts=twisted))          # R-935: the writer refuses it too
+            g4native.opencourant_deck(dict(plain, parts=twisted))          # the writer refuses it too
         with self.assertRaisesRegex(ValueError, "this bridge writes no card"):
             g4native.opencourant_deck(dict(plain, switches=dict(plain["switches"], erosion=True)))
 
@@ -326,7 +326,7 @@ class Topology(unittest.TestCase):
         short = write_anim(self.path("N4"), 0.0, ids, points, facets=[(1, cells[0], 1), (2, cells[1], 1)], cut=300)
         with self.assertRaisesRegex(ValueError, "runs past the file's end"):
             g4native.opencourant_anim(short)
-        # R-935: a facet whose corners repeat (a 3-node shell) is refused, as a brick's are, by element and corners
+        # a facet whose corners repeat (a 3-node shell) is refused, as a brick's are, by element and corners
         tri = write_anim(self.path("N5"), 0.0, ids, points, facets=[(1, cells[0], 1), (2, (1, 2, 5, 5), 1)])
         with self.assertRaisesRegex(ValueError, r"facet 2 repeats a corner \(nodes 102, 103, 106, 106\)"):
             g4native.opencourant_anim(tri)

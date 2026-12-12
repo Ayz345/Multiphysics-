@@ -3,21 +3,21 @@
     OPENCOURANT_PATH=<the unpacked release's OpenCourant folder> python tests/check_opencourant_topology.py
     python tests/check_opencourant_topology.py --self-test     the writer and the VTK parser, no solver
 
-The case (S10B_PLAN_8 (c) and (d), its ERRATUM_1, Gate's R-922 to R-933): piece 3's two bars
+The case (S10B_PLAN_8 (c) and (d) and its ERRATUM_1): piece 3's two bars
 (check_opencourant_contact's bar_model) at 25 bricks a bar, stopped at piece 3's t1 and continued by a second engine
 file that deletes, by /DEL/BRICK, the middle brick of bar 2 and bar 1's far-end brick. The run's ANIM files are read
 by the app's reader
 (g4native.opencourant_series): the ids, the deleted elements, the points no active cell uses (bar 1's far-end face),
 the fragments (2 before the stop, 3 after), and the probe at each deleted brick's centre (a number before, unavailable
 after). Then the build's converter anim_to_vtk makes a second reading of each file, parsed here, not by
-read_vtk_export (R-923): ids, connectivity and EROSION_STATUS equal to the reader's, time and coordinates within the
+read_vtk_export: ids, connectivity and EROSION_STATUS equal to the reader's, time and coordinates within the
 converter's 6 significant digits.
 
 Reds, in order: 1 the writer has no deletion key; 2 no build (run_engines' not-here words, so the tier skips it);
 3 the writer's self-test, or the build not the pinned release's (piece 1's check_build); 4 the run failed or a
-listing holds a WARNING ID (R-838); 5 the reader at each time; 6 deletion; 7 the points no active cell uses;
+listing holds a WARNING ID; 5 the reader at each time; 6 deletion; 7 the points no active cell uses;
 8 the fragments; 9 the probe; 10 the second reading. Red 2 alone may carry a not-here word; every other message
-passes through `say`; any other exception prints "FAIL 0:" and its type name. A negative deleted flag byte is refused by the reader (R-931): if /DEL makes one, red 5 shows it, for Gate.
+passes through `say`; any other exception prints "FAIL 0:" and its type name. A negative deleted flag byte is refused by the reader: if /DEL makes one, red 5 shows it, for a ruling.
 """
 
 import json
@@ -37,7 +37,7 @@ for folder in (str(ROOT), str(HERE)):
 
 from check_opencourant_contact import bar_model, say, RUN_SECONDS, HISTORY_EVERY, STOP_INTERVALS  # noqa: E402
 
-N = 25                                   # bricks a bar (R-926)
+N = 25                                   # bricks a bar
 STOP = STOP_INTERVALS * HISTORY_EVERY    # piece 3's t1, the time engine file 2 starts and deletes at
 GONE = (10001, 20013)                    # bar 1's far-end brick and bar 2's middle brick (bar_model's ids)
 ANIM_TO_VTK = "exec/anim_to_vtk_win64.exe"
@@ -264,7 +264,7 @@ def main(argv):
             return 1
     build = (argv[0] if argv and not argv[0].startswith("-") else "") or os.environ.get("OPENCOURANT_PATH", "")
     if not build or not os.path.isdir(build):
-        # Red 2, the one message that may read as not here (Gate's R-778, R-780), outside the guard.
+        # Red 2, the one message that may read as not here, outside the guard.
         print(f"FAIL 2: OpenCourant is not runnable here: no build folder at {build or '<OPENCOURANT_PATH unset>'}",
               flush=True)
         return 1

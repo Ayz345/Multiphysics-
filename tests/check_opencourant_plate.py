@@ -3,34 +3,34 @@
     OPENCOURANT_PATH=<the unpacked release's OpenCourant folder> python tests/check_opencourant_plate.py
     python tests/check_opencourant_plate.py --self-test       the reference, the writer and the reader, no solver
 
-The reference (S10B_PLAN_6 (a), Gate's R-820 to R-824): a square Kirchhoff plate, simply supported, under a uniform
+The reference (S10B_PLAN_6 (a)): a square Kirchhoff plate, simply supported, under a uniform
 pressure q0 applied as a step at t = 0, from rest and undamped. Navier's static amplitudes (Wikipedia "Bending of
 plates", revision 1369012465: w_mn = 16 q0 / (pi^6 D m n (m^2/a^2 + n^2/b^2)^2), m, n odd) and the modes' frequencies
 (Wikipedia "Vibration of plates", revision 1322658896, thickness 2h: omega_mn = (m^2/a^2 + n^2/b^2) sqrt(D pi^4 /
 (2 rho h))) give each mode w_mn (1 - cos omega_mn t) - that step is the plan's, not a printed equation. On a square
 plate every omega_mn / omega_11 is an odd integer, so the centre repeats with T11, is 2 w_static at T11/2 and touches
-0 at T11 as a minimum (the Reviewer's MUST-1): the period is timed by mean-level crossings (R-831), never by a
+0 at T11 as a minimum (the review's MUST-1): the period is timed by mean-level crossings, never by a
 return to zero.
 
-The case (R-823): a = b = 0.30 m, t = 1.5 mm, E 70 GPa, nu 0.33, rho 2700 kg/m3; q0 50 Pa and 25 Pa; quads 20, 40
+The case: a = b = 0.30 m, t = 1.5 mm, E 70 GPa, nu 0.33, rho 2700 kg/m3; q0 50 Pa and 25 Pa; quads 20, 40
 and 80 a side; the edges held in z, rotations free, one corner held in x and y and the next along x in y, so the
 edges draw in. The shell property is the smoke deck's /PROP/SHELL/1 (Ishell 12, Ismstr 0, Ish3n 30, Idrill 0; hm,
-hf, hr 0.01; dm, dn 0; Ashear 0.833; Ithick 0, Iplas 0) and its N 0, each written out (R-837: N 5 was withdrawn,
+hf, hr 0.01; dm, dn 0; Ashear 0.833; Ithick 0, Iplas 0) and its N 0, each written out (N 5 was withdrawn,
 the starter switching the elastic law to global integration, N 0, by its WARNING 1084); Ishell 24 is run once at 80 a
 side and 50 Pa and printed beside, with no band.
 
-What is compared at 80 a side and 50 Pa (R-824): the period by mean-level crossings (R-831: the run's own midline,
+What is compared at 80 a side and 50 Pa: the period by mean-level crossings (the run's own midline,
 (first peak + the minimum near T11) / 2, each crossing by linear interpolation, the mean of the up-crossings' and the
 down-crossings' intervals; each peak's time and value by a parabola through the three samples around it) within 1
 percent of T11, the peak-to-peak period printed beside with no band; the first peak
 within 2 percent of 2 w_static, its time within 1 percent of T11/2; the 25 Pa run's peak and period, each over its
 own q0, within 0.5 percent of the 50 Pa run's; and across the meshes, the 40-to-80 change smaller than the 20-to-40
-change, unless the 20-to-40 change is below 0.1 percent of the reference, when both are said converged (R-821). The
+change, unless the 20-to-40 change is below 0.1 percent of the reference, when both are said converged. The
 minimum near T11 is printed, not compared.
 
 Reds, in order: 1 no adapter; 2 no build (run_engines' not-here words, so the tier skips it); 3 the reference's
 self-test; 4 the writer's; 5 the build not the pinned release's (piece 1's check_build, imported); 6 a run failed;
-7 the history unreadable; 8 the centre's first excursion of the wrong sign or size, a STOP (R-824); 9 a comparison
+7 the history unreadable; 8 the centre's first excursion of the wrong sign or size, a STOP; 9 a comparison
 outside its band. As piece 1: red 2 alone may carry a not-here word; every other message passes through `say`;
 nothing the solver writes is printed (it stays in each kept run folder); any other exception prints "FAIL 0:" and
 its type name.
@@ -55,7 +55,7 @@ import run_engines  # noqa: E402
 
 NOT_HERE = tuple(run_engines.NOT_HERE)
 
-A = 0.30                    # m, the plate's side (R-823)
+A = 0.30                    # m, the plate's side
 THICK = 1.5e-3              # m
 E, NU, RHO = 70.0e9, 0.33, 2700.0
 D = E * THICK ** 3 / (12 * (1 - NU ** 2))
@@ -64,12 +64,12 @@ MESHES = (20, 40, 80)
 MODES = 201                 # m, n odd up to this
 SHELL = {"Ishell": 12, "Ismstr": 0, "Ish3n": 30, "Idrill": 0, "Ipinch": 0, "P_thick_fail": 0.0,
          "hm": 0.01, "hf": 0.01, "hr": 0.01, "dm": 0.0, "dn": 0.0, "N": 0, "thickness": THICK,
-         "Ashear": 0.833, "Ithick": 0, "Iplas": 0, "Ipos": 0}   # TWISBEAM_0000.rad l.110-117, cb760c2 (R-837)
+         "Ashear": 0.833, "Ithick": 0, "Iplas": 0, "Ipos": 0}   # TWISBEAM_0000.rad l.110-117, cb760c2
 HISTORY_EVERY = 1.0e-5      # s
-BAND = {"period": 0.01, "peak": 0.02, "peak_time": 0.01}       # R-824
-AMPLITUDE_BAND = 0.005      # R-824
-MESH_FLOOR = 0.001          # R-821
-RUN_SECONDS = 600.0         # each program of one run; Gate's R-839: under the tier's 1620 s for this row's
+BAND = {"period": 0.01, "peak": 0.02, "peak_time": 0.01}       # the comparison's bands, each of the reference
+AMPLITUDE_BAND = 0.005      # the amplitude condition
+MESH_FLOOR = 0.001          # the mesh condition: a change under this fraction of the reference is converged
+RUN_SECONDS = 600.0         # each program of one run; under the tier's 1620 s for this row's
                             # 9 minutes (run_engines l.365, max(600, minutes x 180)); the longest run seen, 204 s
 
 RED = {
@@ -92,7 +92,7 @@ class Red(Exception):
 
 
 def say(message):
-    """Print a message that must not read as 'not here' to run_engines (Gate's R-778)."""
+    """Print a message that must not read as 'not here' to run_engines."""
     if any(word in message for word in NOT_HERE):
         raise ValueError("a message would carry a not-here word")
     print(message, flush=True)
@@ -156,14 +156,14 @@ def crossings(times, values, level, up):
 def measure(times, values, expected_peak, period):
     """
     The first peak (the highest between T11/4 and 3 T11/4), the second (the highest from T11 on, at least T11/2
-    after the first) and the minimum (the lowest between 3 T11/4 and 5 T11/4), each by its parabola (Gate's R-840:
+    after the first) and the minimum (the lowest between 3 T11/4 and 5 T11/4), each by its parabola (
     a ripple on a hump cannot be taken for the next peak); the
-    period by mean-level crossings (Gate's R-831): the level is the run's own midline, (first peak + that minimum)
+    period by mean-level crossings: the level is the run's own midline, (first peak + that minimum)
     / 2, and the period is the mean of the two up-crossings' interval and the two down-crossings'. At T/4, 3T/4,
     5T/4 and 7T/4 every mode term of the reference is zero with one slope sign, so the centre crosses steeply there,
     where the peaks are where every mode crowds. The peak-to-peak period is kept beside it, with no band.
     On a hump with two maxima the peak and its time are the higher shoulder's, so a ripple reads as red 9, not as a
-    pass (R-843 NOTE B; LATER_ITEMS_PLAN_2 section 9).
+    pass (LATER_ITEMS_PLAN_2 section 9).
     """
     maxima = [p for p in extrema(times, values, +1) if p[1] > 0.5 * expected_peak]
     firsts = [p for p in maxima if period / 4 <= p[0] <= 3 * period / 4]
@@ -188,7 +188,7 @@ def measure(times, values, expected_peak, period):
 
 
 def mesh_condition(values, ref):
-    """R-821: (passes, sentence) for one quantity's values at 20, 40 and 80 a side."""
+    """The mesh condition: (passes, sentence) for one quantity's values at 20, 40 and 80 a side."""
     d1, d2 = abs(values[1] - values[0]), abs(values[2] - values[1])
     if d1 <= MESH_FLOOR * abs(ref):
         return True, f"converged: the 20-to-40 change {d1 / abs(ref):.2e} of the reference is below {MESH_FLOOR:g}"
@@ -285,7 +285,7 @@ def self_test():
     for line in lines:
         say("  self-test: " + line)
     checks += 7
-    # R-821's condition
+    # the mesh condition
     if not mesh_condition([1.0, 1.0005, 1.0006], 1.0)[0] or not mesh_condition([1.0, 1.01, 1.012], 1.0)[0] \
             or mesh_condition([1.0, 1.01, 1.03], 1.0)[0]:
         raise Red(RED[3].format(what="the mesh condition"))
@@ -295,7 +295,7 @@ def self_test():
     first, second = g4native.opencourant_deck(model), g4native.opencourant_deck(json.loads(json.dumps(model)))
     if first != second:
         raise Red(RED[4].format(what="the same model gave two decks"))
-    # Gate's R-855: the plate's deck in the one form is the bytes 7a4935f's writer gave (sha256 of the starter and
+    # the plate's deck in the one form is the bytes 7a4935f's writer gave (sha256 of the starter and
     # of the engine file, written by that writer on 9 Dec before the move; S10B_P3.md)
     for n, want in ((4, ("74b903d69b9612810b2d8253d959f404cf3bf736f072629734579de5d58de127",
                          "9770c3c6d67bfbf325ec341dd6282c8fa656f36459f9888721cd2130136087e3")),
@@ -353,7 +353,7 @@ def self_test():
         raise Red(RED[3].format(what="say printed a not-here word"))
     say(f"PASS: self-test, {checks} checks: the reference (series, the T/2 and T properties, a planted wrong rule), "
         f"the peak measure on the sampled reference (period, peak and its time within 1e-4, the trough near T11), "
-        f"R-821's mesh condition, the writer (one deck per model; the plate's bytes as 7a4935f's; "
+        f"the mesh condition, the writer (one deck per model; the plate's bytes as 7a4935f's; "
         f"{len(planted)} planted refusals, each named), the "
         f"reader (a good table, a missing node, a short table, a non-finite value), the guard")
     return 0
@@ -388,7 +388,7 @@ def one_run(g4native, build, n, q0, ishell, end, static):
             if "WARNING ID" in line:
                 warned.append([f"{listing.name} l.{j + 1}: {lines[j].rstrip()}"
                                for j in range(k, min(k + 5, len(lines)))])
-    if warned:                                   # Gate's R-838: no warning is allowed by name in this piece
+    if warned:                                   # no warning is allowed by name in this piece
         for block in warned:
             for line in block:
                 say("    " + line)
@@ -475,7 +475,7 @@ def run(build):
     seconds = sum(r["seconds"] for r in results.values())
     say(f"PASS: OpenCourant {smoke.RELEASE} ({smoke.COMMIT[:7]}), {files} files as the zip; the simply supported "
         f"plate, T11 {period * 1e3:.6f} ms, 2 w_static {2 * static[LOADS[0]]:.6e} m: period, peak and its time "
-        f"within R-824's bands at {MESHES[-1]} a side, the amplitude and mesh conditions hold; {len(results)} runs, "
+        f"within the bands at {MESHES[-1]} a side, the amplitude and mesh conditions hold; {len(results)} runs, "
         f"{seconds:.0f} s of solver")
     return 0
 
@@ -501,7 +501,7 @@ def main(argv):
             return 1
     build = (argv[0] if argv and not argv[0].startswith("-") else "") or os.environ.get("OPENCOURANT_PATH", "")
     if not build or not os.path.isdir(build):
-        # Red 2, the one message that may read as not here (Gate's R-778, R-780), outside the guard.
+        # Red 2, the one message that may read as not here, outside the guard.
         print(f"FAIL 2: OpenCourant is not runnable here: no build folder at {build or '<OPENCOURANT_PATH unset>'}",
               flush=True)
         return 1
