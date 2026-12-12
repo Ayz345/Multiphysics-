@@ -27,7 +27,7 @@ for folder in (str(ROOT), str(ROOT / "tests")):
         sys.path.insert(0, folder)
 
 import g4native  # noqa: E402
-from check_opencourant_failure import brick_model, material, RHO, E, NU  # noqa: E402
+from check_opencourant_failure import brick_model, isolid_option, material, RHO, E, NU  # noqa: E402
 
 
 def f20(value):
@@ -210,6 +210,21 @@ class Failure(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "starts at t = 0"):
             g4native.opencourant_deck(dict(model, velocities=[dict(model["velocities"][0],
                                                                     table=[[1e-5, 0.0], [1e-4, 0.05]])]))
+
+    def test_9_the_brick_formulation_option(self):
+        # S10B_PLAN_12's method E: Isolid 24 by default, 1 or 18 by --isolid, Ismstr written 0 at each
+        for isolid in (24, 1, 18):
+            with self.subTest(isolid=isolid):
+                lines = g4native.opencourant_deck(brick_model(isolid))[1].split("\n")
+                self.assertEqual(card(lines, "/PROP/SOLID/1", 3)[2], str(isolid).rjust(10) + "0".rjust(10))
+        self.assertEqual(brick_model(), brick_model(24))
+        self.assertEqual(isolid_option(["0.5"]), (24, ["0.5"]))
+        self.assertEqual(isolid_option(["0.5", "--isolid", "18", "x"]), (18, ["0.5", "x"]))
+        self.assertEqual(isolid_option(["--isolid", "1"]), (1, []))
+        for bad in (["--isolid"], ["--isolid", "14"], ["--isolid", "24 "], ["--isolid", "1", "--isolid", "1"]):
+            with self.subTest(bad=bad):
+                with self.assertRaisesRegex(ValueError, "--isolid takes one of 24, 1, 18, once"):
+                    isolid_option(bad)
 
 
 if __name__ == "__main__":

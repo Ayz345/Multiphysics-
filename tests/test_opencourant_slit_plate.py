@@ -36,6 +36,17 @@ class SlitPlate(unittest.TestCase):
             plate.SIZES.clear()
             plate.SIZES.update(saved)
 
+    def test_the_brick_formulation_option(self):
+        # S10B_PLAN_12's method E: the plate's bricks at Isolid 24 by default, 1 or 18 as asked; nothing else moves
+        base, grid = plate.plate_model("1.5")
+        for isolid in (1, 18):
+            with self.subTest(isolid=isolid):
+                model, other = plate.plate_model("1.5", isolid=isolid)
+                self.assertEqual(model["parts"][0]["property"], {"Isolid": isolid, "Ismstr": 0})
+                model["parts"][0]["property"] = base["parts"][0]["property"]
+                self.assertEqual((model, other), (base, grid))
+        self.assertEqual(base["parts"][0]["property"], {"Isolid": 24, "Ismstr": 0})
+
 
 if __name__ == "__main__":
     print("C1'S SLIT PLATE IS MESHED, CUT AND LOADED AS PLANNED, AT EACH SIZE")

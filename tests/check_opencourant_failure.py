@@ -1,6 +1,7 @@
 """Stage 10, piece 5: plasticity and failure, a single brick pulled to its Cockcroft-Latham failure.
 
     OPENCOURANT_PATH=<the unpacked release's OpenCourant folder> python tests/check_opencourant_failure.py
+    OPENCOURANT_PATH=<as above> python tests/check_opencourant_failure.py --isolid 18     E2 of S10B_PLAN_12 (1: E1)
     python tests/check_opencourant_failure.py --self-test     the writer's cards, no solver
 
 The case (S10B_PLAN_9 (d) red 4 and its ERRATUM_1): one 0.5 mm brick of candidate 1's
@@ -115,6 +116,29 @@ class Red(Exception):
     """A red with its fixed message already formatted."""
 
 
+# The brick's /PROP/SOLID Isolid: 24, the shipped one point with physical stabilization, or S10B_PLAN_12's variants
+# E1, 1 (one point, viscous hourglass; h blank, which the starter reads as 0.1: hm_read_prop14.F l.362-366 at cb760c2)
+# and E2, 18 (8 points; for LAW131 with Icpre and Ismstr blank the starter runs it as element 17 with Icpre 1 and
+# Ismstr 2: sgrtails.F l.1168-1249). Ismstr is written 0, blank, at each.
+ISOLIDS = (24, 1, 18)
+
+
+def isolid_option(argv):
+    """(Isolid, the other arguments): --isolid N at most once, N one of ISOLIDS; 24 when it is not given."""
+    isolid, rest, seen, k = 24, [], 0, 0
+    while k < len(argv):
+        if argv[k] != "--isolid":
+            rest.append(argv[k])
+            k += 1
+            continue
+        seen += 1
+        if seen > 1 or k + 1 >= len(argv) or argv[k + 1] not in {str(n) for n in ISOLIDS}:
+            raise ValueError(f"--isolid takes one of {', '.join(str(n) for n in ISOLIDS)}, once")
+        isolid = int(argv[k + 1])
+        k += 2
+    return isolid, rest
+
+
 def material():
     """c1's model as LAW131 with /FAIL/COCKCROFT (ERRATUM_1)."""
     return {"law": "elasto_plastic", "density": RHO, "E": E, "nu": NU,
@@ -131,14 +155,14 @@ def velocity_table():
     return [[t, RATE * H * math.exp(RATE * t)] for t in times]
 
 
-def brick_model():
+def brick_model(isolid=24):
     """One brick, nodes 1 to 8 at the corners of [0, H]^3, held on three faces, its top face pulled in z."""
     corners = [(x, y, z) for z in (0.0, H) for y in (0.0, H) for x in (0.0, H)]
     nodes = [[k + 1, *p] for k, p in enumerate(corners)]
     on = {key: sorted(k + 1 for k, p in enumerate(corners) if p[axis] == value)
           for key, axis, value in (("x0", 0, 0.0), ("y0", 1, 0.0), ("z0", 2, 0.0), ("top", 2, H))}
     return {"name": "BRICK1", "units": "SI", "frame": "body", "nodes": nodes,
-            "parts": [{"id": 1, "name": "brick", "kind": "solid", "property": {"Isolid": 24, "Ismstr": 0},
+            "parts": [{"id": 1, "name": "brick", "kind": "solid", "property": {"Isolid": isolid, "Ismstr": 0},
                        "elements": [[BRICK, 1, 2, 4, 3, 5, 6, 8, 7]]}],
             "material": material(), "node_sets": on,
             "supports": [{"set": "x0", "fix": "x"}, {"set": "y0", "fix": "y"}, {"set": "z0", "fix": "z"}],
@@ -399,7 +423,7 @@ def brick_columns(history, names, folder):
     return {name: history[label] for name, label in zip(sorted(names, key=BRIC_CODES.get), run)}
 
 
-def run(build):
+def run(build, isolid=24):
     import g4native
     import check_opencourant_smoke as smoke
     self_test()
@@ -407,8 +431,11 @@ def run(build):
         smoke.check_build(build)
     except smoke.Red as red:
         raise Red(RED[3].format(what=f"the build is not the pinned release's ({red})"))
-    folder = tempfile.mkdtemp(prefix="opencourant_failure_brick_")
-    case = brick_model()
+    if isolid != 24:
+        say(f"  the brick's Isolid {isolid}, a variant of S10B_PLAN_12 (method E); the shipped brick is 24")
+    folder = tempfile.mkdtemp(prefix="opencourant_failure_brick_" if isolid == 24
+                              else f"opencourant_failure_brick_isolid{isolid}_")
+    case = brick_model(isolid)
     path = os.path.join(folder, "model.json")
     with open(path, "x", encoding="utf-8") as handle:
         json.dump(case, handle)
@@ -561,6 +588,11 @@ def main(argv):
     except Exception as error:
         print(f"FAIL 0: {type(error).__name__}", flush=True)
         return 1
+    try:
+        isolid, argv = isolid_option(argv)
+    except ValueError as error:
+        print(f"FAIL 0: {error}", flush=True)
+        return 1
     if "--self-test" in argv:
         try:
             return self_test()
@@ -577,7 +609,7 @@ def main(argv):
               flush=True)
         return 1
     try:
-        return run(os.path.abspath(build))
+        return run(os.path.abspath(build), isolid)
     except Red as red:
         try:
             say(str(red))
