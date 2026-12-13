@@ -122,7 +122,8 @@ class AnArgumentNotTakenIsRefused(unittest.TestCase):
         said = io.StringIO()
         with contextlib.redirect_stdout(said):
             self.assertEqual(run_all.main(["--only", "example_studies"]), 2)
-        self.assertIn("takes --jobs=N and --engines, and not '--only', 'example_studies'",
+        self.assertIn("takes --jobs=N, --alone=<group>,<group> and --engines, and not "
+                      "'--only', 'example_studies'",
                       said.getvalue())
         self.assertNotIn("passed", said.getvalue())
 
@@ -156,6 +157,75 @@ class AnArgumentNotTakenIsRefused(unittest.TestCase):
         with contextlib.redirect_stdout(said):
             self.assertEqual(run_engines.main(["--only", "cantera_integration"]), 2)
         self.assertIn("takes --quick and --list, and not --only", said.getvalue())
+
+
+class MoreGroupsRunAlone(unittest.TestCase):
+    """Stage 10: --alone=a,b keeps the groups it names out of the pool for
+    that run only, after it, one at a time; ALONE, and a run that does not
+    name it, are as before. Nothing runs: the runner's _run is stubbed and
+    says which thread ran each group, and in what order."""
+
+    def ran(self, argv):
+        import contextlib
+        import io
+        import threading
+        import types
+        import run_all
+        order, main = [], set()
+
+        def stub(name, env):
+            order.append(name)
+            if threading.current_thread() is threading.main_thread():
+                main.add(name)
+            return types.SimpleNamespace(stdout="", stderr="", returncode=0)
+
+        handed = []
+        real_run, real_engines = run_all._run, run_engines.main
+        run_all._run = stub
+        run_engines.main = lambda given: handed.append(list(given)) or 0
+        said = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(said):
+                code = run_all.main(argv)
+        finally:
+            run_all._run, run_engines.main = real_run, real_engines
+        return code, order, main, handed, said.getvalue()
+
+    def test_without_it_every_group_is_pooled(self):
+        import run_all
+        _code, order, main, _handed, _said = self.ran(["--jobs=4"])
+        self.assertEqual(sorted(order), sorted(name for name, _w, _e in run_all.CHECKS))
+        self.assertEqual(main, set(run_all.ALONE))
+        self.assertEqual(run_all.ALONE, ())
+
+    def test_the_named_groups_run_after_the_pool_one_at_a_time(self):
+        import run_all
+        _code, order, main, _handed, said = self.ran(["--jobs=4", "--alone=fmu,autofill_checks"])
+        self.assertEqual(main, {"fmu", "autofill_checks"})
+        self.assertEqual(set(order[-2:]), {"fmu", "autofill_checks"})
+        self.assertEqual(len(order), len(run_all.CHECKS))
+        # what is printed keeps the groups' order either way
+        lines = said.splitlines()
+        heads = [lines[i].split(" - ")[0] for i in range(1, len(lines) - 1)
+                 if lines[i - 1] == lines[i + 1] == "=" * 72]
+        self.assertEqual(heads, [name for name, _w, _e in run_all.CHECKS])
+
+    def test_refused_before_anything_runs(self):
+        for argv, why in ((["--alone=no_such_group"], "names no such group: no_such_group"),
+                          (["--alone="], "has an empty name"),
+                          (["--alone=fmu,"], "has an empty name"),
+                          (["--alone=fmu", "--alone=fmu"], "takes --alone= once, not 2 times"),
+                          (["--alone"], "and not '--alone'")):
+            with self.subTest(argv=argv):
+                code, order, _main, _handed, said = self.ran(["--jobs=4"] + argv)
+                self.assertEqual(code, 2)
+                self.assertEqual(order, [])
+                self.assertIn(why, said)
+                self.assertNotIn("passed", said)
+
+    def test_it_is_not_handed_to_the_solver_tier(self):
+        _code, _order, _main, handed, _said = self.ran(["--engines", "--jobs=4", "--alone=fmu"])
+        self.assertEqual(handed, [[]])
 
 
 if __name__ == "__main__":

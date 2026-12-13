@@ -349,6 +349,28 @@ CHECKS = [
 ALONE = ()
 
 
+def alone_groups(argv):
+    """The groups `--alone=a,b` names to run after the pool, one at a time,
+    beside the ones in `ALONE`, for that run only; and why it is refused, or
+    "". Stage 10: the timing runs keep out of the pool the groups that judge
+    by the clock or open a window, while `ALONE`, and every run that does not
+    name it, stays as it was."""
+    given = [a for a in argv if a.startswith("--alone=")]
+    if not given:
+        return set(), ""
+    if len(given) > 1:
+        return set(), "takes --alone= once, not %d times" % len(given)
+    names = given[0].split("=", 1)[1].split(",")
+    if not all(names):
+        return set(), ("--alone= names its groups with a comma between each, and %r "
+                       "has an empty name" % given[0])
+    known = {name for name, _what, _expect in CHECKS}
+    unknown = [name for name in names if name not in known]
+    if unknown:
+        return set(), "--alone= names no such group: " + ", ".join(unknown)
+    return set(names), ""
+
+
 # Each group's start and end, from the clock (stage B5's later item, Gate's
 # R-848 and R-892): a hard line can then set a file's time beside the groups
 # that ran at it. Filled by _run, read when the group's output is printed.
@@ -372,15 +394,17 @@ def _run(name, env):
 
 def main(argv=()):
     """`--jobs=N` runs N groups at a time, the ones in `ALONE` after, one at a
-    time; what is printed is the same, in the same order, either way."""
+    time, and those `--alone=a,b` names with them; what is printed is the
+    same, in the same order, either way."""
     argv = list(argv)
     # An argument it does not take is refused by name, never ignored: an
     # ignored "--only <group>" ran every group, beside a hard line (stage 7b,
     # M2; Gate's ruling of 11 October 2026). With --engines the rest is the
     # solver tier's to read.
-    unknown = [a for a in argv if not a.startswith("--jobs=") and a != "--engines"]
+    unknown = [a for a in argv if not a.startswith("--jobs=")
+               and not a.startswith("--alone=") and a != "--engines"]
     if unknown and "--engines" not in argv:
-        print("run_all.py takes --jobs=N and --engines, and not "
+        print("run_all.py takes --jobs=N, --alone=<group>,<group> and --engines, and not "
               + ", ".join(repr(a) for a in unknown)
               + ": run one group as python tests/test_<group>.py")
         return 2
@@ -394,6 +418,10 @@ def main(argv=()):
             print("run_all.py --engines hands the solver tier " + ", ".join(
                 repr(a) for a in unknown) + ", which it refuses: " + why)
             return 2
+    alone, why = alone_groups(argv)
+    if why:
+        print("run_all.py " + why + "; nothing was run")
+        return 2
     env = dict(os.environ)
     env["PYTHONPATH"] = ROOT + os.pathsep + env.get("PYTHONPATH", "")
     jobs = next((int(a.split("=", 1)[1]) for a in argv
@@ -403,7 +431,8 @@ def main(argv=()):
         from concurrent.futures import ThreadPoolExecutor
         with ThreadPoolExecutor(jobs) as pool:
             together = {name: pool.submit(_run, name, env)
-                        for name, _what, _expect in CHECKS if name not in ALONE}
+                        for name, _what, _expect in CHECKS
+                        if name not in ALONE and name not in alone}
             ran = {name: future.result() for name, future in together.items()}
     failures = []
     for name, what, expect in CHECKS:
@@ -435,7 +464,8 @@ def main(argv=()):
         print()
         import run_engines
         engines = run_engines.main([a for a in argv if a != "--engines"
-                                    and not a.startswith("--jobs=")])
+                                    and not a.startswith("--jobs=")
+                                    and not a.startswith("--alone=")])
         if engines:
             return 1
     return 1 if failures else 0

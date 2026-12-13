@@ -35,6 +35,28 @@ class EveryTestFileIsAGroup(unittest.TestCase):
         self.assertIn("run_all_groups", GROUPS)
 
 
+class TheComparerMasksItsListOnly(unittest.TestCase):
+    """compare_run_all.py reads a serial run beside a parallel one, masking a
+    stated list and nothing else. Its self-test (moves it must see, clock
+    lines and names it must not) runs in every line, not only by hand."""
+
+    def test_its_self_test(self):
+        import contextlib
+        import io
+        import compare_run_all
+        said = io.StringIO()
+        with contextlib.redirect_stdout(said):
+            self.assertEqual(compare_run_all.selftest(), 0, said.getvalue())
+        self.assertIn("SELF-TEST PASSED", said.getvalue())
+
+    def test_the_list(self):
+        import compare_run_all
+        self.assertEqual([what for what, _pattern, _put in compare_run_all.MASKS],
+                         ["the runner's started and ended line", "unittest's time on its Ran line",
+                          "a temporary folder's name",
+                          "a stand-in server's report of a dropped connection"])
+
+
 if __name__ == "__main__":
     print("EVERY TEST FILE IS A RUN_ALL GROUP")
     print(f"{len(FILES)} test files, {len(GROUPS)} groups")
