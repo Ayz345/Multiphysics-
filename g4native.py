@@ -8123,6 +8123,23 @@ def opencourant_series(paths, geometry, frame="body"):
     return {"configurations": configurations, "changes": changes, "origins": origins}
 
 
+def opencourant_threads(options):
+    """The engine's thread count: the connection's threads, 1 when it states none, so a connection, request or
+    reference written before the option runs as it did. A whole number from 1 to this machine's processors
+    (os.cpu_count()); anything else is refused by name before any program starts. It goes to the engine's -nt
+    alone: the starter keeps one domain (-np 1)."""
+    threads = whole_setting("threads", options.get("threads", 1))
+    most = os.cpu_count() or 1
+    if not 1 <= threads <= most:
+        raise ValueError(f"threads is {threads}: state a whole number from 1 to {most}, this machine's processors")
+    return threads
+
+
+def opencourant_engine_command(build, name, n, threads=1):
+    """The engine's command for the deck name's engine file n, on threads threads."""
+    return [os.path.join(build, *OPENCOURANT_ENGINE.split("/")), "-i", f"{name}_{n:04d}.rad", "-nt", str(threads)]
+
+
 @solver(OpenCourantAdapter)
 def solve_opencourant(request, options, folder):
     """
@@ -8143,14 +8160,15 @@ def solve_opencourant(request, options, folder):
         (folder / f"{name}_{n:04d}.rad").write_text(text, encoding="utf-8")
     env = opencourant_env(build)
     timeout = positive(options.get("timeout", 600))
+    threads = opencourant_threads(options)
     run_command([os.path.join(build, *OPENCOURANT_STARTER.split("/")), "-i", f"{name}_0000.rad", "-np", "1"],
                 str(folder), timeout, env)
     if not list(folder.glob(f"{name}_0000_*.rst")):
         raise RuntimeError(f"the starter wrote no restart file; see {folder / (name + '_0000.out')}")
     # one engine per engine file, each on one thread (S10B_PLAN_7 (b), R-851); file n continues from n-1's restart
+    # the thread count is the connection's threads, one unless it states another (opencourant_threads)
     for n in range(1, len(engine_texts) + 1):
-        run_command([os.path.join(build, *OPENCOURANT_ENGINE.split("/")), "-i", f"{name}_{n:04d}.rad", "-nt", "1"],
-                    str(folder), timeout, env)
+        run_command(opencourant_engine_command(build, name, n, threads), str(folder), timeout, env)
         if not (folder / f"{name}T{n:02d}").is_file():
             raise RuntimeError(f"the engine wrote no time history; see {folder / f'{name}_{n:04d}.out'}")
         run_command([os.path.join(build, *OPENCOURANT_TH_TO_CSV.split("/")), f"{name}T{n:02d}"], str(folder),

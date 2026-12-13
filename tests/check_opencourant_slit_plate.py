@@ -3,6 +3,8 @@
     OPENCOURANT_PATH=<the unpacked release's OpenCourant folder> python tests/check_opencourant_slit_plate.py 1.5
     OPENCOURANT_PATH=<as above> python tests/check_opencourant_slit_plate.py 0.75 --isolid 18     E2 (1: E1)
     OPENCOURANT_PATH=<as above> python tests/check_opencourant_slit_plate.py 0.75 --nonlocal 1.5     C, LE_MAX mm
+    OPENCOURANT_PATH=<as above> python tests/check_opencourant_slit_plate.py 0.75 --threads 8     the engine on 8
+                                                                                       threads (1 by default)
     python tests/check_opencourant_slit_plate.py --self-test     the mesh at the three sizes and the deck, no solver
 
 The case (S10B_PLAN_11 and its ERRATUM_1): a quarter of c1's exposed 300 mm x 300 mm (Granum et
@@ -90,6 +92,28 @@ FIELDS_EVERY = 2.5e-5       # s, 81 ANIM times to END
 def run_seconds(size, isolid=24):
     """The solver's timeout for a size and the bricks' Isolid: VARIANT_SECONDS where it names them, else RUN_SECONDS."""
     return VARIANT_SECONDS.get((size, isolid), RUN_SECONDS[size])
+
+
+def threads_option(argv):
+    """(the engine's threads, the other arguments): --threads N at most once, N a whole number from 1 to this
+    machine's processors, in digits; 1 when it is not given. Any other argument that starts with --threads
+    (--threads=8 among them) is refused, as --isolid's are, so a count asked in another form never runs as 1."""
+    threads, rest, seen, k = 1, [], 0, 0
+    most = os.cpu_count() or 1
+    message = f"--threads takes a whole number from 1 to {most}, this machine's processors, once"
+    while k < len(argv):
+        if argv[k].startswith("--threads") and argv[k] != "--threads":
+            raise ValueError(message)
+        if argv[k] != "--threads":
+            rest.append(argv[k])
+            k += 1
+            continue
+        seen += 1
+        if seen > 1 or k + 1 >= len(argv) or argv[k + 1] not in {str(n) for n in range(1, most + 1)}:
+            raise ValueError(message)
+        threads = int(argv[k + 1])
+        k += 2
+    return threads, rest
 
 
 RED = {
@@ -582,7 +606,7 @@ def read_frames(folder, model, grid):
     return got, read_seconds
 
 
-def run(size, build, isolid=24, le_max=None):
+def run(size, build, isolid=24, le_max=None, threads=1):
     import g4native
     import check_opencourant_smoke as smoke
     self_test()
@@ -601,8 +625,11 @@ def run(size, build, isolid=24, le_max=None):
         say(f"  the bricks' Isolid {isolid}, a variant of S10B_PLAN_12 (method E); the shipped brick is 24")
     if le_max is not None:
         say(nonlocal_line(le_max))
+    if threads != 1:
+        say(f"  the engine on {threads} threads (--threads); the shipped check runs it on 1")
     model, grid = plate_model(size, isolid=isolid, le_max=le_max)
-    folder = tempfile.mkdtemp(prefix=f"opencourant_slit_plate_{size}_" + variant_tag(isolid, le_max))
+    folder = tempfile.mkdtemp(prefix=f"opencourant_slit_plate_{size}_" + variant_tag(isolid, le_max)
+                              + (f"threads{threads}_" if threads != 1 else ""))
     path = os.path.join(folder, "model.json")
     with open(path, "x", encoding="utf-8") as handle:
         json.dump(model, handle)
@@ -611,7 +638,8 @@ def run(size, build, isolid=24, le_max=None):
     try:
         with engine:
             result = g4native.NATIVE["opencourant"].SOLVE(
-                None, {"model": path, "build": build, "timeout": run_seconds(size, isolid)}, folder)
+                None, {"model": path, "build": build, "timeout": run_seconds(size, isolid), "threads": threads},
+                folder)
     except Exception as error:
         say(engine.line())
         engine_tail(folder)
@@ -668,6 +696,7 @@ def main(argv):
     try:
         isolid, argv = isolid_option(argv)
         le_max, argv = nonlocal_option(argv)
+        threads, argv = threads_option(argv)
     except ValueError as error:
         print(f"FAIL 0: {error}", flush=True)
         return 1
@@ -691,7 +720,7 @@ def main(argv):
               flush=True)
         return 1
     try:
-        return run(size, os.path.abspath(build), isolid, le_max)
+        return run(size, os.path.abspath(build), isolid, le_max, threads)
     except Red as red:
         try:
             say(str(red))
