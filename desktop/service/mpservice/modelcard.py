@@ -1035,7 +1035,7 @@ def engine_settings(session, use, editable):
         if k in SETTING_KEYS:
             continue
         # the settings a person meets on the shipped examples are named in
-        # the card's words; any other stays its id, marked as one (Batch 2, 11)
+        # the card's words; any other stays its id, marked as one
         known = k in ENGINE_SETTING
         label = app(f"model.engine.setting.{k}") if known else {
             "key": None, "text": k, "source": "core", "from": "the engine use's setting id", "raw_id": True}

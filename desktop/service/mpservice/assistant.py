@@ -258,7 +258,7 @@ STUDY_FIELD = {"kind": "study.section.kind", "duration": "study.field.duration",
 
 def field_label(row, fid):
     """A field's name as the card's own label (a Text with its key), or None
-    where the card has none: the panel never shows a raw field id (Batch 2, 4)."""
+    where the card has none: the panel never shows a raw field id."""
     head = str(row).split(":", 1)[0]
     candidates = []
     if head == "part":
@@ -466,7 +466,7 @@ def snapshot_summary(session, sid):
                 any(p not in s["values"] for p in now if p.rsplit("/", 1)[0] == r):
             cards[card_of(r)]["changed"].append(r)
     # a placeholder the turn took away (a row nobody had stated anything on)
-    # is no change a person would name (Batch 2, 6)
+    # is no change a person would name
     then_sources = s["sources"]
     for c in cards.values():
         c["placeholders"] = [r for r in c["removed"] if r.startswith("part:") and (
@@ -639,7 +639,7 @@ def checkup(session):
     for c, card in cards.items():
         for r in card["rows"]:
             if r["id"] in waiting_rows or str((r.get("refusal") or {}).get("key")).startswith("assistant.row.waiting"):
-                continue        # one finding per fact: the waiting fields say it (Batch 2, 7)
+                continue        # one finding per fact: the waiting fields say it
             if r["status"] in ("needs", "refused", "blocked") and r.get("refusal"):
                 out.append(_finding(f"row:{r['id']}", "blocks", c, r["id"], r["refusal"],
                                     section=(r.get("form") or {}).get("focus") or ROW_SECTION.get(r["kind"])))
@@ -689,7 +689,7 @@ def checkup(session):
     out += geometry_findings(session)
     out += default_findings(session, cards)
     for f in out:
-        # "Go" opens the row at its section: every finding with a row has one (Batch 2, 7)
+        # "Go" opens the row at its section: every finding with a row has one
         if f.get("row") and not f.get("section"):
             f["section"] = ROW_SECTION.get(str(f["row"]).split(":", 1)[0])
         if f.get("row"):
@@ -896,7 +896,7 @@ def ask(session, questions):
         for path in paths:
             definition, dims, why = _askable(session, path, values, forms_seen)
             if why is not None:
-                # one refused field refuses only itself (Batch 2, 3)
+                # one refused field refuses only itself
                 refused.append({"question": n, "field": path, "text": why})
                 continue
             asked.append((path, definition, dims))

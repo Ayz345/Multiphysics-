@@ -733,7 +733,7 @@ applying wrong physics in places. What changed in the contract:
   unit, area_m2, distance_m, line: model.lead.contact.line}`, G = A / (d/2/k_a + d/2/k_b) (g4domain
   HeatLumped l.1028-1041), `line` `model.lead.contacts.from`.
 
-### Batch 2 (2 Dec): the cards
+### The cards, as the live service gives them
 
 - **Placement** (panel 2): a part that leans on a face carries `place` {against, face, gap?} and `place_line`
   (`part.place.leans` {against, face + face_key, face_id}) on its closed row, and its open `place` section

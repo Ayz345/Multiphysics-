@@ -1,5 +1,5 @@
-"""Batch 2 (panel + cards, 2 Dec): where the live service did not match the
-contract, as the assistant panel and the cards' engineers found it."""
+"""The panel and the cards: where the live service did not match the
+contract, as found when the assistant panel and the cards were built."""
 
 import json
 import os

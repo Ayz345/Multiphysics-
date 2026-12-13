@@ -101,7 +101,7 @@ class Words(unittest.TestCase):
         c = support.Client()
         flow = stress_goal(c)
         chip = next(s for s in flow["sentence"] if s["card"] == "B2.quantity:g2")
-        self.assertEqual(chip["label"]["key"], "sentence.goal.reduce", "its reduction is said (batch 10)")
+        self.assertEqual(chip["label"]["key"], "sentence.goal.reduce", "its reduction is said")
         self.assertEqual(chip["label"]["args"]["quantity"], "Von Mises equivalent stress")
         self.assertEqual(chip["parts"]["quantity"]["id"], "stress_vm")
 

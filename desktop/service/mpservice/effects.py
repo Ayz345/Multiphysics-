@@ -304,7 +304,7 @@ def stack_end(session, part, face):
 
 
 def axis_word(axis):
-    """An axis in the card's words ("radius" was an id on a Turkish card, Batch 2, 12)."""
+    """An axis in the card's words ("radius" was an id on a Turkish card)."""
     name = "radius" if axis == "r" else str(axis)
     return word(app(f"axis.{name}")) if f"axis.{name}" in _keys() else Word(name, id=name)
 

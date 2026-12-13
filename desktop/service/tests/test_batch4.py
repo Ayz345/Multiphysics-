@@ -111,7 +111,7 @@ class OneRun(unittest.TestCase):
         listed = {s["name"]: s for s in c.call("result.signals", folder=self.folder)["signals"]}
         temperature = listed[name]
         help_text = c.call("catalog.goal_quantities")
-        # the quantity's short name and the body, by key (batch 5, item 7)
+        # the quantity's short name and the body, by key
         self.assertEqual(temperature["label"]["key"], "signal.label")
         self.assertEqual(temperature["label"]["args"], {"quantity": "temperature", "quantity_id": "temperature", "body": "Body 1"})
         self.assertEqual(temperature["label_parts"]["quantity"]["name_source"], "id")

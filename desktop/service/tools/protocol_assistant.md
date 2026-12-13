@@ -87,7 +87,7 @@ Every field of every card carries `source`:
 | method | params | result |
 |---|---|---|
 | `study.confirm` | `fields?: [path]` or `all?: true`, `card?`, `open?` | ThoughtReply of `card` (default: the first field's card); every listed `proposed` becomes `confirmed` |
-| `assistant.ask` | `questions: [{field: path, prompt: Text or string, why?}]` (or `fields: [path]`; `part:<name>/size.<dim>` asks one dimension) | `{questions: [{id, n, card, rows, field, fields, dims, prompt, kind, units, unit, choices?, search?, search_kind?, label, section}], refused: [{question, field, text}], flow_pending}`: each askable field marked `waiting`, each other one refused alone (Batch 2); the form's kind, units and choices come from the field itself (closed lists), not from the model |
+| `assistant.ask` | `questions: [{field: path, prompt: Text or string, why?}]` (or `fields: [path]`; `part:<name>/size.<dim>` asks one dimension) | `{questions: [{id, n, card, rows, field, fields, dims, prompt, kind, units, unit, choices?, search?, search_kind?, label, section}], refused: [{question, field, text}], flow_pending}`: each askable field marked `waiting`, each other one refused alone; the form's kind, units and choices come from the field itself (closed lists), not from the model |
 
 ### One rule for a loss to the surroundings' area
 
@@ -174,7 +174,7 @@ as the person's own edits (no `source`), and the questions it shows are `assista
 `checkup.line`, `checkup.proposal`, `checkup.estimates`, `checkup.default.*`, `checkup.geometry.near`,
 `checkup.geometry.overlap`, `checkup.geometry.lost_contact`.
 
-### Batch 2 (2 Dec): where the live service did not match
+### Where the live service did not match
 
 - `geometry.scene` bodies carry `waiting` (bool), `waiting_fields` (`size` and/or `material`) and, for a size
   asked by dimension, `waiting_dims`: the stage draws a waiting part outlined (its 0.1 m box is a placeholder).

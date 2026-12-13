@@ -1196,7 +1196,7 @@ def question_card(session, open_):
     needs_limit = _needs_limit(session)
     for n, goal in enumerate(study.goals, 1):
         ref = session.goal_ref(goal)
-        # the pill says what the study kind really gives of what was chosen (Batch 2, 9)
+        # the pill says what the study kind really gives of what was chosen
         show = [f for f in forms.forms_of(study, ref) if kind_form(study, f)["available"]] or ["number"]
         has_limit = goal.limit is not None or bool(goal.against)
         limit = _limit_words(session, goal)
@@ -1476,7 +1476,7 @@ def vary_words(t):
             owner, _sep, name = target[len(head):].rpartition(".params.")
             label, _sep, value = t["words"]["text"].partition(": ")
             # in the card's words where it has them; the catalogue's English
-            # only as a marked fallback (Batch 2, 12)
+            # only as a marked fallback
             setting = (word(app(f"model.plain.{owner}")) if f"model.plain.{owner}" in TEXTS else
                        word(app(f"model.plain.engine.{owner}")) if f"model.plain.engine.{owner}" in TEXTS else
                        Word(label, args={"source": "core"}))
@@ -1507,7 +1507,7 @@ def vary_section(session):
 
 # ---------------------------------------------------------------------------
 # Card 4: model (first version: the resolver's rows and the contract; the
-# levels, solvers, links and lead inputs come at checkpoint 2)
+# levels, solvers, links and lead inputs come in its second version)
 # ---------------------------------------------------------------------------
 
 def model_card(session, open_):

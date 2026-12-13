@@ -292,7 +292,7 @@ export interface ThoughtCard {
   loops?: Loop[];
   contract?: Json;
   run?: Json;
-  /** model card (checkpoint 2): the strip's row and link ids, null with one solver; the verdict */
+  /** model card: the strip's row and link ids, null with one solver; the verdict */
   chain?: { nodes: string[]; edges: string[] } | null;
   one_solver?: boolean;
   verdict?: Json;

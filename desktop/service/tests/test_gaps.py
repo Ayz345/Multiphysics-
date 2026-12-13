@@ -268,7 +268,7 @@ class Geometry(unittest.TestCase):
         self.assertEqual(found["found"][0]["between"], ["Left", "Right"])
         self.assertAlmostEqual(found["found"][0]["area_m2"], 0.02 * 0.02)
         self.assertEqual(found["by_body"]["Left"]["found"], [0])
-        # a counted sentence, by its form's key (item 3 of batch 5)
+        # a counted sentence, by its form's key
         self.assertEqual(found["words"]["text"], "1 contact found")
         self.assertEqual((found["words"]["key"], found["words"]["plural"]),
                          ("A2.contacts.one", {"of": "A2.contacts", "count": 1}))

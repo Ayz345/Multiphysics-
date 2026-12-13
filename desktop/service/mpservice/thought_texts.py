@@ -493,7 +493,7 @@ T = {
     "study.type.screen": ("What physics is needed", "Hangi fizik gerekli"),
     "study.type.regression": ("Did anything move", "Bir şey değişti mi"),
 
-    # -- Card 4 (first version; checkpoint 2 completes it) ----------------------------
+    # -- Card 4 (first version; the second completes it) ------------------------------
     "model.rigor.pill": ("How careful: {rigor}", "Titizlik: {rigor}"),
     "model.rigor.sizing": ("Rough sizing", "Kaba boyutlandırma"),
     "model.rigor.design": ("Design", "Tasarım"),
@@ -925,7 +925,7 @@ T = {
     'checkup.contract.missing': ('{count} things the model leaves open or below your rigor: see the list.', 'Modelin açık bıraktığı ya da titizliğinin altında kalan {count} şey: listeye bak.'),
     'checkup.contract.missing.one': ('One thing the model leaves open or below your rigor: see it.', 'Modelin açık bıraktığı ya da titizliğinin altında kalan bir şey: ona bak.'),
     'checkup.contract.missing.other': ('{count} things the model leaves open or below your rigor: see the list.', 'Modelin açık bıraktığı ya da titizliğinin altında kalan {count} şey: listeye bak.'),
-    # -- Card 4, the model card (checkpoint 2) ------------------------------------
+    # -- Card 4, the model card (second version) ----------------------------------
     "effects.time.engine_misses": ("It lasts {lasts} {lasts_unit}, less than the step of {step} {step_unit}: the 3-D mesh solver of {parts} samples it once per step and would not see it.", "{lasts} {lasts_unit} sürüyor, {step} {step_unit} adımdan kısa: {parts} için üç boyutlu ağ çözücüsü onu adım başına bir kez örnekler ve görmeyebilir."),
     "model.contract.condition": ("{load}: {value} {value_unit} in {where}", "{load}: {where} içinde {value} {value_unit}"),
     "effects.loss.not_on_mesh": ("Heat loss to the surroundings is not carried to a part solved on a 3-D mesh: {parts}.", "3 boyutlu ağda çözülen parçaya çevreye ısı kaybı taşınmıyor: {parts}."),

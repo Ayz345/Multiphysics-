@@ -157,7 +157,7 @@ def goal_answer(saved, goal, bodies, ref):
     except Exception:
         value = None
     # the line under the number in the card's words: the core's sentence
-    # (12 digits in K) stays under `describe` (Batch 2, 12)
+    # (12 digits in K) stays under `describe`
     out["line"] = goal_line_words(goal, value, unit)
     try:
         out["value"] = g4studytypes.goal_value(saved, goal, bodies)
@@ -384,7 +384,7 @@ def trust_strip(saved):
                        bands={"fine_at_or_below": 1e-10, "look_at_or_below": 1e-6,
                               "from": "g4report._balance_verdict"}))
     sweeps, residual = saved.coupling_effort()
-    # said only where solvers exchanged something, in keyed words (Batch 2, 10)
+    # said only where solvers exchanged something, in keyed words
     exchanges = len(saved.coupling or [])
     items.append(_item("coupling", None, {"exchanges": exchanges, "worst_sweeps": sweeps,
                                           "worst_residual": residual},
@@ -485,7 +485,7 @@ def signals(folder):
         spec = g4catalog.quantity(q or quantity)
         node = NODE.match(str(q or quantity or ""))
         if spec is None and node:
-            # a through-the-thickness node's temperature ("Tube:T1"): kelvin, node n (Batch 2, 12)
+            # a through-the-thickness node's temperature ("Tube:T1"): kelvin, node n
             spec = g4catalog.quantity("temperature")
         out.append({"name": name, "label": ctext(g4viz.label_of(name), "g4viz.label_of"),
                     "quantity": q or quantity, "body": region or body, "kind": rank,

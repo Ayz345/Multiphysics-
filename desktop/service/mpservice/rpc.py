@@ -163,7 +163,7 @@ class Service:
         with core.core_call():
             out = geometry.scene(self.session)
         # a part whose size or material waits for the person's answer: the
-        # stage draws it outlined (Batch 2, 1); its 0.1 m box is a placeholder
+        # stage draws it outlined; its 0.1 m box is a placeholder
         sources = self.session.sources or {}
         for body in out.get("bodies") or []:
             row = f"part:{body['name']}"

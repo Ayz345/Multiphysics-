@@ -104,7 +104,7 @@ class Settings(unittest.TestCase):
         note = got["runs_root_note"]
         self.assertIn(note["key"], ("settings.runs_root_note", "settings.runs_root_note.syncs"))
         self.assertEqual(note["runs_root"], got["settings"]["runs_root"])
-        self.assertTrue(got["runs_root_proposal"]["applied"], "the local default is applied (batch 11)")
+        self.assertTrue(got["runs_root_proposal"]["applied"], "the local default is applied")
         self.assertFalse(got["runs_root_proposal"]["syncs"])
 
 
