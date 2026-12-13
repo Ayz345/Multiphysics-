@@ -8165,8 +8165,7 @@ def solve_opencourant(request, options, folder):
                 str(folder), timeout, env)
     if not list(folder.glob(f"{name}_0000_*.rst")):
         raise RuntimeError(f"the starter wrote no restart file; see {folder / (name + '_0000.out')}")
-    # one engine per engine file, each on one thread (S10B_PLAN_7 (b), R-851); file n continues from n-1's restart
-    # the thread count is the connection's threads, one unless it states another (opencourant_threads)
+    # one engine per engine file, on the connection's thread count; file n continues from n-1's restart
     for n in range(1, len(engine_texts) + 1):
         run_command(opencourant_engine_command(build, name, n, threads), str(folder), timeout, env)
         if not (folder / f"{name}T{n:02d}").is_file():
