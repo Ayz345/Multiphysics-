@@ -1,0 +1,20 @@
+{
+ "request": {
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "service.hello"
+ },
+ "response": {
+  "jsonrpc": "2.0",
+  "id": 1,
+  "result": {
+   "service": "mpservice",
+   "version": "0.1.0",
+   "protocol": "mpservice/1",
+   "core": "C:\\Multiphysics",
+   "python": "3.13.7",
+   "bytecode": false,
+   "probes": "python"
+  }
+ }
+}

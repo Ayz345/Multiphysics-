@@ -1,0 +1,1572 @@
+{
+ "_from": "service/tools/capture_thought.py (the running service, in process; pinned by tests/test_thought.py)",
+ "_story": "A",
+ "_state": "Effects, 'how in time' open on the heating: constant, its totals over the day",
+ "request": {
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "thought.card",
+  "params": {
+   "card": "effects",
+   "open": {
+    "row": "effect:e1",
+    "section": "time"
+   }
+  }
+ },
+ "result": {
+  "card": {
+   "id": "effects",
+   "title": {
+    "key": "thought.effects.title",
+    "text": "What happens to it?",
+    "source": "app"
+   },
+   "note": {
+    "key": "thought.effects.note",
+    "text": "Whatever acts on it from outside goes here: how much, where, and how in time.",
+    "source": "app"
+   },
+   "assumptions": [
+    {
+     "id": "insulated",
+     "text": {
+      "key": "effects.assume.insulated.one",
+      "text": "Kutu 1 is taken as insulated from its surroundings: no heat leaves it, so it can only warm up.",
+      "source": "app",
+      "args": {
+       "parts": [
+        "Kutu 1"
+       ],
+       "count": 1
+      },
+      "plural": {
+       "of": "effects.assume.insulated",
+       "count": 1
+      }
+     },
+     "about": {
+      "kind": "heat_loss",
+      "parts": [
+       "Kutu 1"
+      ]
+     }
+    }
+   ],
+   "rows": [
+    {
+     "id": "effect:e1",
+     "kind": "effect",
+     "name": {
+      "key": "effect.kind.heating",
+      "text": "Heating",
+      "source": "app"
+     },
+     "line": {
+      "key": "effect.line.heating",
+      "text": "100 W",
+      "source": "app",
+      "args": {
+       "amount": 100,
+       "amount_unit": "W"
+      },
+      "shown": {
+       "amount": "100"
+      }
+     },
+     "pills": [
+      {
+       "id": "where",
+       "text": {
+        "key": "effect.where.whole",
+        "text": "The whole of Kutu 1",
+        "source": "app",
+        "args": {
+         "part": "Kutu 1"
+        }
+       },
+       "opens": "where",
+       "tone": "plain"
+      },
+      {
+       "id": "time",
+       "text": {
+        "key": "time.constant",
+        "text": "Constant",
+        "source": "app"
+       },
+       "opens": "time",
+       "tone": "plain"
+      }
+     ],
+     "status": "ok",
+     "refusal": null,
+     "highlight": {
+      "parts": [
+       "Kutu 1"
+      ],
+      "face": null
+     },
+     "can_remove": true,
+     "form": {
+      "sections": [
+       {
+        "id": "amount",
+        "label": {
+         "key": "effect.section.amount",
+         "text": "How much",
+         "source": "app"
+        },
+        "fields": [
+         {
+          "id": "power",
+          "label": {
+           "key": "effect.amount.heating",
+           "text": "Heating power",
+           "source": "app"
+          },
+          "kind": "number_unit",
+          "value": 100,
+          "unit": "W",
+          "units": [
+           "W",
+           "kW"
+          ],
+          "default": null,
+          "required": true,
+          "assumed": false,
+          "from": "you",
+          "hint": {
+           "key": "effect.note.heat_load",
+           "text": "A heater, a process next to it, anything the model is not asked to work out itself.",
+           "source": "app"
+          },
+          "help": null,
+          "minimum": null,
+          "maximum": null,
+          "choices": null,
+          "typical": [
+           {
+            "label": {
+             "key": "effect.typical.heat_load.small",
+             "text": "A small heater, 100 W",
+             "source": "app",
+             "args": {
+              "value": 100,
+              "value_unit": "W"
+             },
+             "shown": {
+              "value": "100"
+             }
+            },
+            "value": 100.0,
+            "unit": "W"
+           },
+           {
+            "label": {
+             "key": "effect.typical.heat_load.kilowatt",
+             "text": "One kilowatt, 1 kW",
+             "source": "app",
+             "args": {
+              "value": 1,
+              "value_unit": "kW"
+             },
+             "shown": {
+              "value": "1"
+             }
+            },
+            "value": 1000.0,
+            "unit": "W"
+           }
+          ],
+          "source": "stated"
+         }
+        ],
+        "info": [
+         {
+          "key": "effect.amount.per_part",
+          "text": "The amount goes into each part named, not shared between them.",
+          "source": "app"
+         }
+        ]
+       },
+       {
+        "id": "where",
+        "label": {
+         "key": "effect.section.where",
+         "text": "Where",
+         "source": "app"
+        },
+        "fields": [
+         {
+          "id": "parts",
+          "label": {
+           "key": "effect.where.part",
+           "text": "Part",
+           "source": "app"
+          },
+          "kind": "parts",
+          "value": [
+           "Kutu 1"
+          ],
+          "unit": null,
+          "units": [],
+          "default": null,
+          "required": false,
+          "assumed": false,
+          "from": "you",
+          "hint": null,
+          "help": null,
+          "minimum": null,
+          "maximum": null,
+          "choices": [
+           {
+            "id": "Kutu 1",
+            "label": {
+             "key": null,
+             "text": "Kutu 1",
+             "source": "study"
+            }
+           }
+          ],
+          "single": false,
+          "every": {
+           "key": "effect.where.every",
+           "text": "Every part",
+           "source": "app"
+          },
+          "source": "default"
+         }
+        ],
+        "info": [],
+        "choices": [
+         {
+          "id": "whole",
+          "label": {
+           "key": "effect.where.choice.whole",
+           "text": "The whole part",
+           "source": "app"
+          },
+          "chosen": true
+         }
+        ]
+       },
+       {
+        "id": "time",
+        "label": {
+         "key": "effect.section.time",
+         "text": "How in time",
+         "source": "app"
+        },
+        "fields": [],
+        "choices": [
+         {
+          "id": "constant",
+          "label": {
+           "key": "time.constant",
+           "text": "Constant",
+           "source": "app"
+          },
+          "chosen": true,
+          "more": false
+         },
+         {
+          "id": "pulse",
+          "label": {
+           "key": "time.pulse",
+           "text": "Pulse",
+           "source": "app"
+          },
+          "chosen": false,
+          "more": false
+         },
+         {
+          "id": "ramp",
+          "label": {
+           "key": "time.ramp",
+           "text": "Ramp",
+           "source": "app"
+          },
+          "chosen": false,
+          "more": false
+         },
+         {
+          "id": "step",
+          "label": {
+           "key": "time.step",
+           "text": "Step",
+           "source": "app"
+          },
+          "chosen": false,
+          "more": false
+         },
+         {
+          "id": "table",
+          "label": {
+           "key": "time.table",
+           "text": "Table",
+           "source": "app"
+          },
+          "chosen": false,
+          "more": false
+         },
+         {
+          "id": "repeat",
+          "label": {
+           "key": "time.repeat",
+           "text": "Repeating pulse",
+           "source": "app"
+          },
+          "chosen": false,
+          "more": true
+         },
+         {
+          "id": "decay",
+          "label": {
+           "key": "time.decay",
+           "text": "Decay",
+           "source": "app"
+          },
+          "chosen": false,
+          "more": true
+         }
+        ],
+        "info": [],
+        "curve": {
+         "t_s": [
+          0.0,
+          216.0,
+          432.0,
+          648.0,
+          864.0,
+          1080.0,
+          1296.0,
+          1512.0,
+          1728.0,
+          1944.0,
+          2160.0,
+          2376.0,
+          2592.0,
+          2808.0,
+          3024.0,
+          3240.0,
+          3456.0,
+          3672.0,
+          3888.0,
+          4104.0,
+          4320.0,
+          4536.0,
+          4752.0,
+          4968.0,
+          5184.0,
+          5400.0,
+          5616.0,
+          5832.0,
+          6048.0,
+          6264.0,
+          6480.0,
+          6696.0,
+          6912.0,
+          7128.0,
+          7344.0,
+          7560.0,
+          7776.0,
+          7992.0,
+          8208.0,
+          8424.0,
+          8640.0,
+          8856.0,
+          9072.0,
+          9288.0,
+          9504.0,
+          9720.0,
+          9936.0,
+          10152.0,
+          10368.0,
+          10584.0,
+          10800.0,
+          11016.0,
+          11232.0,
+          11448.0,
+          11664.0,
+          11880.0,
+          12096.0,
+          12312.0,
+          12528.0,
+          12744.0,
+          12960.0,
+          13176.0,
+          13392.0,
+          13608.0,
+          13824.0,
+          14040.0,
+          14256.0,
+          14472.0,
+          14688.0,
+          14904.0,
+          15120.0,
+          15336.0,
+          15552.0,
+          15768.0,
+          15984.0,
+          16200.0,
+          16416.0,
+          16632.0,
+          16848.0,
+          17064.0,
+          17280.0,
+          17496.0,
+          17712.0,
+          17928.0,
+          18144.0,
+          18360.0,
+          18576.0,
+          18792.0,
+          19008.0,
+          19224.0,
+          19440.0,
+          19656.0,
+          19872.0,
+          20088.0,
+          20304.0,
+          20520.0,
+          20736.0,
+          20952.0,
+          21168.0,
+          21384.0,
+          21600.0,
+          21816.0,
+          22032.0,
+          22248.0,
+          22464.0,
+          22680.0,
+          22896.0,
+          23112.0,
+          23328.0,
+          23544.0,
+          23760.0,
+          23976.0,
+          24192.0,
+          24408.0,
+          24624.0,
+          24840.0,
+          25056.0,
+          25272.0,
+          25488.0,
+          25704.0,
+          25920.0,
+          26136.0,
+          26352.0,
+          26568.0,
+          26784.0,
+          27000.0,
+          27216.0,
+          27432.0,
+          27648.0,
+          27864.0,
+          28080.0,
+          28296.0,
+          28512.0,
+          28728.0,
+          28944.0,
+          29160.0,
+          29376.0,
+          29592.0,
+          29808.0,
+          30024.0,
+          30240.0,
+          30456.0,
+          30672.0,
+          30888.0,
+          31104.0,
+          31320.0,
+          31536.0,
+          31752.0,
+          31968.0,
+          32184.0,
+          32400.0,
+          32616.0,
+          32832.0,
+          33048.0,
+          33264.0,
+          33480.0,
+          33696.0,
+          33912.0,
+          34128.0,
+          34344.0,
+          34560.0,
+          34776.0,
+          34992.0,
+          35208.0,
+          35424.0,
+          35640.0,
+          35856.0,
+          36072.0,
+          36288.0,
+          36504.0,
+          36720.0,
+          36936.0,
+          37152.0,
+          37368.0,
+          37584.0,
+          37800.0,
+          38016.0,
+          38232.0,
+          38448.0,
+          38664.0,
+          38880.0,
+          39096.0,
+          39312.0,
+          39528.0,
+          39744.0,
+          39960.0,
+          40176.0,
+          40392.0,
+          40608.0,
+          40824.0,
+          41040.0,
+          41256.0,
+          41472.0,
+          41688.0,
+          41904.0,
+          42120.0,
+          42336.0,
+          42552.0,
+          42768.0,
+          42984.0,
+          43200.0,
+          43416.0,
+          43632.0,
+          43848.0,
+          44064.0,
+          44280.0,
+          44496.0,
+          44712.0,
+          44928.0,
+          45144.0,
+          45360.0,
+          45576.0,
+          45792.0,
+          46008.0,
+          46224.0,
+          46440.0,
+          46656.0,
+          46872.0,
+          47088.0,
+          47304.0,
+          47520.0,
+          47736.0,
+          47952.0,
+          48168.0,
+          48384.0,
+          48600.0,
+          48816.0,
+          49032.0,
+          49248.0,
+          49464.0,
+          49680.0,
+          49896.0,
+          50112.0,
+          50328.0,
+          50544.0,
+          50760.0,
+          50976.0,
+          51192.0,
+          51408.0,
+          51624.0,
+          51840.0,
+          52056.0,
+          52272.0,
+          52488.0,
+          52704.0,
+          52920.0,
+          53136.0,
+          53352.0,
+          53568.0,
+          53784.0,
+          54000.0,
+          54216.0,
+          54432.0,
+          54648.0,
+          54864.0,
+          55080.0,
+          55296.0,
+          55512.0,
+          55728.0,
+          55944.0,
+          56160.0,
+          56376.0,
+          56592.0,
+          56808.0,
+          57024.0,
+          57240.0,
+          57456.0,
+          57672.0,
+          57888.0,
+          58104.0,
+          58320.0,
+          58536.0,
+          58752.0,
+          58968.0,
+          59184.0,
+          59400.0,
+          59616.0,
+          59832.0,
+          60048.0,
+          60264.0,
+          60480.0,
+          60696.0,
+          60912.0,
+          61128.0,
+          61344.0,
+          61560.0,
+          61776.0,
+          61992.0,
+          62208.0,
+          62424.0,
+          62640.0,
+          62856.0,
+          63072.0,
+          63288.0,
+          63504.0,
+          63720.0,
+          63936.0,
+          64152.0,
+          64368.0,
+          64584.0,
+          64800.0,
+          65016.0,
+          65232.0,
+          65448.0,
+          65664.0,
+          65880.0,
+          66096.0,
+          66312.0,
+          66528.0,
+          66744.0,
+          66960.0,
+          67176.0,
+          67392.0,
+          67608.0,
+          67824.0,
+          68040.0,
+          68256.0,
+          68472.0,
+          68688.0,
+          68904.0,
+          69120.0,
+          69336.0,
+          69552.0,
+          69768.0,
+          69984.0,
+          70200.0,
+          70416.0,
+          70632.0,
+          70848.0,
+          71064.0,
+          71280.0,
+          71496.0,
+          71712.0,
+          71928.0,
+          72144.0,
+          72360.0,
+          72576.0,
+          72792.0,
+          73008.0,
+          73224.0,
+          73440.0,
+          73656.0,
+          73872.0,
+          74088.0,
+          74304.0,
+          74520.0,
+          74736.0,
+          74952.0,
+          75168.0,
+          75384.0,
+          75600.0,
+          75816.0,
+          76032.0,
+          76248.0,
+          76464.0,
+          76680.0,
+          76896.0,
+          77112.0,
+          77328.0,
+          77544.0,
+          77760.0,
+          77976.0,
+          78192.0,
+          78408.0,
+          78624.0,
+          78840.0,
+          79056.0,
+          79272.0,
+          79488.0,
+          79704.0,
+          79920.0,
+          80136.0,
+          80352.0,
+          80568.0,
+          80784.0,
+          81000.0,
+          81216.0,
+          81432.0,
+          81648.0,
+          81864.0,
+          82080.0,
+          82296.0,
+          82512.0,
+          82728.0,
+          82944.0,
+          83160.0,
+          83376.0,
+          83592.0,
+          83808.0,
+          84024.0,
+          84240.0,
+          84456.0,
+          84672.0,
+          84888.0,
+          85104.0,
+          85320.0,
+          85536.0,
+          85752.0,
+          85968.0,
+          86184.0,
+          86400.0
+         ],
+         "value": [
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0,
+          100.0
+         ],
+         "unit": "W",
+         "duration_s": 86400.0,
+         "edges_s": [],
+         "from": "g4nuc.ProfileSource.value",
+         "t_unit": "day"
+        },
+        "totals": {
+         "total": {
+          "value": 8640000.0,
+          "unit": "J"
+         },
+         "if_constant": {
+          "value": 8640000.0,
+          "unit": "J"
+         },
+         "line": {
+          "key": "effects.total.energy.constant",
+          "text": "Total 8.64 MJ in 1 day.",
+          "source": "app",
+          "args": {
+           "total": 8.64,
+           "total_unit": "MJ",
+           "duration": 1,
+           "duration_unit": "day"
+          },
+          "shown": {
+           "total": "8.64",
+           "duration": "1"
+          }
+         }
+        },
+        "combined": []
+       }
+      ],
+      "focus": "time"
+     },
+     "effect": {
+      "id": "e1",
+      "kind": "heating",
+      "amounts": {
+       "power": {
+        "value": 100,
+        "unit": "W"
+       }
+      },
+      "where": {
+       "parts": [
+        "Kutu 1"
+       ]
+      },
+      "time": {
+       "shape": "constant"
+      }
+     },
+     "editable": true,
+     "marks": {
+      "action": null,
+      "waiting": 0,
+      "proposed": 0,
+      "defaults": 2,
+      "estimates": 0,
+      "text": null
+     }
+    }
+   ],
+   "add": [
+    {
+     "id": "effect:heating",
+     "kind": "heating",
+     "label": {
+      "key": "effect.kind.heating",
+      "text": "Heating",
+      "source": "app"
+     },
+     "group": "main",
+     "applies_to": [
+      "Kutu 1"
+     ],
+     "available": true,
+     "why_not": null,
+     "time_shapes": true,
+     "faces": false
+    },
+    {
+     "id": "effect:heat_loss",
+     "kind": "heat_loss",
+     "label": {
+      "key": "effect.kind.heat_loss",
+      "text": "Heat loss to surroundings",
+      "source": "app"
+     },
+     "group": "main",
+     "applies_to": [
+      "Kutu 1"
+     ],
+     "available": true,
+     "why_not": null,
+     "time_shapes": false,
+     "faces": true
+    },
+    {
+     "id": "effect:fluid_cooling",
+     "kind": "fluid_cooling",
+     "label": {
+      "key": "effect.kind.fluid_cooling",
+      "text": "Cooling by a fluid",
+      "source": "app"
+     },
+     "group": "main",
+     "applies_to": [
+      "Kutu 1"
+     ],
+     "available": true,
+     "why_not": null,
+     "time_shapes": true,
+     "faces": true
+    },
+    {
+     "id": "effect:held",
+     "kind": "held",
+     "label": {
+      "key": "effect.kind.held",
+      "text": "Held at a fixed temperature",
+      "source": "app"
+     },
+     "group": "main",
+     "applies_to": [
+      "Kutu 1"
+     ],
+     "available": true,
+     "why_not": null,
+     "time_shapes": false,
+     "faces": true
+    },
+    {
+     "id": "effect:mechanical",
+     "kind": "mechanical",
+     "label": {
+      "key": "effect.kind.mechanical",
+      "text": "Mechanical load",
+      "source": "app"
+     },
+     "group": "main",
+     "applies_to": [
+      "Kutu 1"
+     ],
+     "available": true,
+     "why_not": null,
+     "time_shapes": false,
+     "faces": false
+    },
+    {
+     "id": "effect:pressure",
+     "kind": "pressure",
+     "label": {
+      "key": "effect.kind.pressure",
+      "text": "Ambient pressure",
+      "source": "app"
+     },
+     "group": "other",
+     "applies_to": [],
+     "available": false,
+     "why_not": {
+      "key": "effects.refusal.one_per_part",
+      "text": "One Ambient pressure per part: Kutu 1 already has one.",
+      "source": "app",
+      "args": {
+       "kind": "Ambient pressure",
+       "parts": "Kutu 1",
+       "bodies": [
+        "Kutu 1"
+       ]
+      }
+     },
+     "time_shapes": false,
+     "faces": false
+    },
+    {
+     "id": "effect:dose",
+     "kind": "dose",
+     "label": {
+      "key": "effect.kind.dose",
+      "text": "Radiation dose",
+      "source": "app"
+     },
+     "group": "other",
+     "applies_to": [
+      "Kutu 1"
+     ],
+     "available": true,
+     "why_not": null,
+     "time_shapes": true,
+     "faces": false
+    },
+    {
+     "id": "effect:neutron_flux",
+     "kind": "neutron_flux",
+     "label": {
+      "key": "effect.kind.neutron_flux",
+      "text": "Neutron flux",
+      "source": "app"
+     },
+     "group": "other",
+     "applies_to": [
+      "Kutu 1"
+     ],
+     "available": true,
+     "why_not": null,
+     "time_shapes": true,
+     "faces": false
+    },
+    {
+     "id": "effect:lattice_damage",
+     "kind": "lattice_damage",
+     "label": {
+      "key": "effect.kind.lattice_damage",
+      "text": "Lattice damage rate",
+      "source": "app"
+     },
+     "group": "other",
+     "applies_to": [
+      "Kutu 1"
+     ],
+     "available": true,
+     "why_not": null,
+     "time_shapes": false,
+     "faces": false
+    },
+    {
+     "id": "effect:current",
+     "kind": "current",
+     "label": {
+      "key": "effect.kind.current",
+      "text": "Electric current",
+      "source": "app"
+     },
+     "group": "other",
+     "applies_to": [
+      "Kutu 1"
+     ],
+     "available": true,
+     "why_not": null,
+     "time_shapes": true,
+     "faces": false
+    },
+    {
+     "id": "other",
+     "kind": null,
+     "label": {
+      "key": "effect.kind.other",
+      "text": "Other effects",
+      "source": "app"
+     },
+     "group": "toggle",
+     "available": true
+    }
+   ],
+   "complete": true,
+   "needs": null,
+   "open": {
+    "row": "effect:e1",
+    "section": "time"
+   },
+   "combined": []
+  },
+  "flow": {
+   "version": "thought/1",
+   "rail": [
+    {
+     "id": "system",
+     "label": {
+      "key": "rail.system",
+      "text": "System",
+      "source": "app"
+     },
+     "state": "done"
+    },
+    {
+     "id": "effects",
+     "label": {
+      "key": "rail.effects",
+      "text": "Effects",
+      "source": "app"
+     },
+     "state": "done"
+    },
+    {
+     "id": "question",
+     "label": {
+      "key": "rail.question",
+      "text": "Question",
+      "source": "app"
+     },
+     "state": "done"
+    },
+    {
+     "id": "model",
+     "label": {
+      "key": "rail.model",
+      "text": "Model",
+      "source": "app"
+     },
+     "state": "here"
+    },
+    {
+     "id": "answer",
+     "label": {
+      "key": "rail.answer",
+      "text": "Answer",
+      "source": "app"
+     },
+     "state": "later"
+    }
+   ],
+   "cards": [
+    {
+     "id": "system",
+     "title": {
+      "key": "thought.system.title",
+      "text": "What is it made of?",
+      "source": "app"
+     },
+     "label": {
+      "key": "rail.system",
+      "text": "System",
+      "source": "app"
+     },
+     "reached": true,
+     "complete": true,
+     "needs": null,
+     "pending": {
+      "proposed": 0,
+      "waiting": 0
+     }
+    },
+    {
+     "id": "effects",
+     "title": {
+      "key": "thought.effects.title",
+      "text": "What happens to it?",
+      "source": "app"
+     },
+     "label": {
+      "key": "rail.effects",
+      "text": "Effects",
+      "source": "app"
+     },
+     "reached": true,
+     "complete": true,
+     "needs": null,
+     "pending": {
+      "proposed": 0,
+      "waiting": 0
+     }
+    },
+    {
+     "id": "question",
+     "title": {
+      "key": "thought.question.title",
+      "text": "What do you want to find out?",
+      "source": "app"
+     },
+     "label": {
+      "key": "rail.question",
+      "text": "Question",
+      "source": "app"
+     },
+     "reached": true,
+     "complete": true,
+     "needs": null,
+     "pending": {
+      "proposed": 0,
+      "waiting": 0
+     }
+    },
+    {
+     "id": "model",
+     "title": {
+      "key": "thought.model.title",
+      "text": "This is how it will be computed",
+      "source": "app"
+     },
+     "label": {
+      "key": "rail.model",
+      "text": "Model",
+      "source": "app"
+     },
+     "reached": false,
+     "complete": false,
+     "needs": {
+      "key": "model.needs.resolve",
+      "text": "The model is worked out when you come here.",
+      "source": "app"
+     },
+     "pending": {
+      "proposed": 0,
+      "waiting": 0
+     }
+    }
+   ],
+   "current": "model",
+   "current_rule": {
+    "key": "thought.current.live",
+    "text": "The first card that still needs something.",
+    "source": "app"
+   },
+   "title": {
+    "key": null,
+    "text": "How much does the block heat up in a day?",
+    "source": "you"
+   },
+   "resolved": false,
+   "opened_as": "new",
+   "pending": {
+    "confirm": 0,
+    "confirm_fields": 0,
+    "waiting": 0
+   },
+   "file": {
+    "path": null,
+    "has_path": false,
+    "writable": false,
+    "not_writable_because": null,
+    "copy_of": null,
+    "opened_as_copy": false,
+    "copy_words": null
+   },
+   "said_on_load": []
+  }
+ }
+}

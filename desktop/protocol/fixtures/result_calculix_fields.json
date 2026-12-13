@@ -1,0 +1,71 @@
+{
+ "folder": "C:\\Multiphysics\\desktop\\service\\.tmp\\capture\\runs\\20261130-174843-calculix-elastic-thermal-cube-verificati\\saved",
+ "fields": [
+  {
+   "name": "engine_fem_per_step.displacement.mesh@Body",
+   "quantity": "displacement",
+   "body": "Body",
+   "rank": "mesh_field",
+   "samples": 2,
+   "times": [
+    0.0,
+    1.0
+   ],
+   "on": "mesh",
+   "components": 1,
+   "kind": "local",
+   "location": "point",
+   "cells": 1,
+   "points": 8,
+   "cell_type": "hexahedron",
+   "faces": [],
+   "read_as": [
+    "value"
+   ]
+  },
+  {
+   "name": "engine_fem_per_step.strain.mesh@Body",
+   "quantity": "strain",
+   "body": "Body",
+   "rank": "mesh_field",
+   "samples": 2,
+   "times": [
+    0.0,
+    1.0
+   ],
+   "on": "mesh",
+   "components": 1,
+   "kind": "local",
+   "location": "point",
+   "cells": 1,
+   "points": 8,
+   "cell_type": "hexahedron",
+   "faces": [],
+   "read_as": [
+    "value"
+   ]
+  },
+  {
+   "name": "engine_fem_per_step.stress_vm.mesh@Body",
+   "quantity": "stress_vm",
+   "body": "Body",
+   "rank": "mesh_field",
+   "samples": 2,
+   "times": [
+    0.0,
+    1.0
+   ],
+   "on": "mesh",
+   "components": 1,
+   "kind": "local",
+   "location": "point",
+   "cells": 1,
+   "points": 8,
+   "cell_type": "hexahedron",
+   "faces": [],
+   "read_as": [
+    "value"
+   ]
+  }
+ ]
+}

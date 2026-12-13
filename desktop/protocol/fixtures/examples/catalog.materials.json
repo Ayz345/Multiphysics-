@@ -1,0 +1,267 @@
+{
+ "request": {
+  "jsonrpc": "2.0",
+  "id": 18,
+  "method": "catalog.materials",
+  "params": {
+   "query": "steel"
+  }
+ },
+ "response": {
+  "jsonrpc": "2.0",
+  "id": 18,
+  "result": {
+   "library": [
+    {
+     "name": "316 stainless steel",
+     "category": "Structural",
+     "phase": "solid",
+     "density_g_cm3": 8.0,
+     "density_stated": true,
+     "basis": "mass",
+     "components": [
+      [
+       "Iron",
+       65.0
+      ],
+      [
+       "Chromium",
+       17.0
+      ],
+      [
+       "Nickel",
+       12.0
+      ],
+      [
+       "Molybdenum",
+       2.5
+      ],
+      [
+       "Manganese",
+       2.0
+      ],
+      [
+       "Silicon",
+       1.0
+      ]
+     ],
+     "note": {
+      "key": null,
+      "text": "The usual austenitic pressure boundary.",
+      "source": "core",
+      "from": "g4molecule.Material.note"
+     },
+     "measured": [
+      {
+       "name": "conductivity",
+       "value": 16.2,
+       "unit": "W/m/K"
+      },
+      {
+       "name": "specific_heat",
+       "value": 500.0,
+       "unit": "J/kg/K"
+      },
+      {
+       "name": "melting_point",
+       "value": 1673.0,
+       "unit": "K"
+      },
+      {
+       "name": "expansion",
+       "value": 1.6e-05,
+       "unit": "1/K"
+      },
+      {
+       "name": "youngs_modulus",
+       "value": 193000000000.0,
+       "unit": "Pa"
+      },
+      {
+       "name": "poisson_ratio",
+       "value": 0.27,
+       "unit": ""
+      },
+      {
+       "name": "yield_strength",
+       "value": 290000000.0,
+       "unit": "Pa"
+      },
+      {
+       "name": "resistivity",
+       "value": 7.4e-07,
+       "unit": "ohm.m"
+      },
+      {
+       "name": "emissivity",
+       "value": 0.35,
+       "unit": ""
+      },
+      {
+       "name": "displacement_energy",
+       "value": 40.0,
+       "unit": "eV"
+      }
+     ]
+    },
+    {
+     "name": "304 stainless steel",
+     "category": "Structural",
+     "phase": "solid",
+     "density_g_cm3": 8.0,
+     "density_stated": true,
+     "basis": "mass",
+     "components": [
+      [
+       "Iron",
+       70.0
+      ],
+      [
+       "Chromium",
+       19.0
+      ],
+      [
+       "Nickel",
+       9.0
+      ],
+      [
+       "Manganese",
+       2.0
+      ]
+     ],
+     "note": null,
+     "measured": [
+      {
+       "name": "conductivity",
+       "value": 16.2,
+       "unit": "W/m/K"
+      },
+      {
+       "name": "specific_heat",
+       "value": 500.0,
+       "unit": "J/kg/K"
+      },
+      {
+       "name": "melting_point",
+       "value": 1673.0,
+       "unit": "K"
+      },
+      {
+       "name": "expansion",
+       "value": 1.73e-05,
+       "unit": "1/K"
+      },
+      {
+       "name": "youngs_modulus",
+       "value": 193000000000.0,
+       "unit": "Pa"
+      },
+      {
+       "name": "poisson_ratio",
+       "value": 0.29,
+       "unit": ""
+      },
+      {
+       "name": "yield_strength",
+       "value": 215000000.0,
+       "unit": "Pa"
+      },
+      {
+       "name": "resistivity",
+       "value": 7.2e-07,
+       "unit": "ohm.m"
+      },
+      {
+       "name": "emissivity",
+       "value": 0.35,
+       "unit": ""
+      },
+      {
+       "name": "displacement_energy",
+       "value": 40.0,
+       "unit": "eV"
+      }
+     ]
+    },
+    {
+     "name": "Carbon steel",
+     "category": "Structural",
+     "phase": "solid",
+     "density_g_cm3": 7.85,
+     "density_stated": true,
+     "basis": "mass",
+     "components": [
+      [
+       "Iron",
+       99.2
+      ],
+      [
+       "Manganese",
+       0.8
+      ]
+     ],
+     "note": null,
+     "measured": [
+      {
+       "name": "conductivity",
+       "value": 50.0,
+       "unit": "W/m/K"
+      },
+      {
+       "name": "specific_heat",
+       "value": 470.0,
+       "unit": "J/kg/K"
+      },
+      {
+       "name": "melting_point",
+       "value": 1723.0,
+       "unit": "K"
+      },
+      {
+       "name": "expansion",
+       "value": 1.2e-05,
+       "unit": "1/K"
+      },
+      {
+       "name": "youngs_modulus",
+       "value": 200000000000.0,
+       "unit": "Pa"
+      },
+      {
+       "name": "poisson_ratio",
+       "value": 0.29,
+       "unit": ""
+      },
+      {
+       "name": "yield_strength",
+       "value": 250000000.0,
+       "unit": "Pa"
+      },
+      {
+       "name": "resistivity",
+       "value": 1.6e-07,
+       "unit": "ohm.m"
+      }
+     ]
+    }
+   ],
+   "categories": [
+    "Water and coolants",
+    "Fuels",
+    "Structural",
+    "Moderators and reflectors",
+    "Absorbers and shielding",
+    "Gases",
+    "Organics and detectors"
+   ],
+   "substances": [],
+   "mine": [],
+   "catalog": {
+    "path": "C:\\Multiphysics\\desktop\\service\\.tmp\\capture\\catalog\\catalog.json",
+    "found": false,
+    "problem": null
+   },
+   "substances_library": []
+  }
+ }
+}

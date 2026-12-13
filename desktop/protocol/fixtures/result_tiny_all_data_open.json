@@ -1,0 +1,486 @@
+{
+ "folder": "C:\\Multiphysics\\desktop\\service\\.tmp\\capture\\runs\\20261130-232150-steel-block-how-hot\\saved",
+ "run_folder": "C:\\Multiphysics\\desktop\\service\\.tmp\\capture\\runs\\20261130-232150-steel-block-how-hot",
+ "title": "Steel block, how hot",
+ "study_type": "transient",
+ "record": {
+  "schema": "geant4app.saved_run",
+  "version": 4,
+  "saved_at": "2026-11-30T23:21:52+03:00",
+  "study_digest": "5713b757fda3ce1b94dcdf96dbd12f0c43243fbc0ddfad1a30f954e0a7553f50"
+ },
+ "within": null,
+ "said": [],
+ "cancelled": false,
+ "cancelled_words": null,
+ "samples": 121,
+ "t_end_s": 7200.0,
+ "goals": [
+  {
+   "goal": "g1",
+   "ask": "How hot does it get?",
+   "quantity": "temperature",
+   "where": [
+    "Body 1"
+   ],
+   "reduce": "",
+   "unit": "K",
+   "describe": {
+    "key": null,
+    "text": "temperature [K] in Body 1 - temperature must stay below 373.15 K",
+    "source": "core",
+    "from": "g4study.Goal.describe"
+   },
+   "limit": {
+    "source": "yours",
+    "source_words": {
+     "key": null,
+     "text": "your limit",
+     "source": "core",
+     "from": "g4study.SOURCE_WORDS"
+    },
+    "judged": {
+     "id": "yours",
+     "label": {
+      "key": null,
+      "text": "your limit",
+      "source": "core",
+      "from": "g4catalog.Criterion.label"
+     },
+     "compare": "max",
+     "value": 373.15,
+     "unit": "K",
+     "describe": {
+      "key": null,
+      "text": "temperature must stay below 373.15 K",
+      "source": "core",
+      "from": "g4catalog.Criterion.describe"
+     },
+     "source": {
+      "key": null,
+      "text": "yours",
+      "source": "core",
+      "from": "g4catalog.Criterion.source"
+     }
+    },
+    "shown": [],
+    "said": null,
+    "placeholder": false,
+    "placeholder_words": null,
+    "shown_unit": "°C",
+    "shown_value": 100.0
+   },
+   "share": false,
+   "bodies": [
+    {
+     "body": "Body 1",
+     "signal": "model.temperature@Body 1",
+     "final": 473.15000000000003,
+     "max": 473.15000000000003,
+     "min": 293.15000000000003,
+     "max_at_s": 7200.0,
+     "min_at_s": 0.0,
+     "waiting_samples": 0,
+     "held_from_s": null,
+     "verdict": {
+      "passed": false,
+      "worst": 473.15000000000003,
+      "limit": 373.15,
+      "margin": 100.00000000000006,
+      "words": {
+       "key": "result.fail",
+       "text": "FAIL against your limit (373.15 K), margin 100",
+       "source": "app",
+       "args": {
+        "label": "your limit",
+        "limit": "373.15",
+        "unit": " K",
+        "margin": "100"
+       }
+      }
+     },
+     "time_beyond_s": 4000.0,
+     "extreme": {
+      "value": 473.1500000000009,
+      "operator": "max",
+      "t": 7200.0,
+      "field": "model.temperature.profile@Body 1",
+      "along": 0.975,
+      "along_means": {
+       "key": "result.along",
+       "text": "A place along the body's own coordinate, from 0 at its start to 1 at its end: the centre of the cell that held the largest value.",
+       "source": "app"
+      },
+      "from": "g4system.Result.hottest (a profile cell's centre)"
+     },
+     "account": [
+      {
+       "what": {
+        "key": null,
+        "text": "above your limit",
+        "source": "core",
+        "from": "g4studytypes.goal_account"
+       },
+       "said": {
+        "key": null,
+        "text": "4000 s of the 7200 s answered, taken as a line between samples - a peak between two samples is not seen",
+        "source": "core",
+        "from": "g4studytypes.goal_account"
+       }
+      }
+     ]
+    }
+   ],
+   "value": 473.15000000000003,
+   "value_body": "Body 1",
+   "value_max": 473.15000000000003,
+   "crossing": {
+    "never": false,
+    "at_s": 3200.0,
+    "body": "Body 1"
+   },
+   "passed": false,
+   "forms": [
+    "number",
+    "over_time",
+    "through_part",
+    "everything"
+   ],
+   "assumptions": [
+    {
+     "key": "assumption.insulated",
+     "text": "No heat leaves Body 1: nothing was said about its surroundings, so it is taken as perfectly insulated.",
+     "source": "app",
+     "args": {
+      "body": "Body 1",
+      "goal_quantity_id": "temperature"
+     }
+    },
+    {
+     "key": "assumption.zero.dose_rate",
+     "text": "Body 1 is not irradiated: no dose rate was stated.",
+     "source": "app",
+     "args": {
+      "quantity": "Dose rate",
+      "quantity_id": "dose_rate",
+      "body": "Body 1",
+      "goal_quantity_id": "temperature"
+     }
+    }
+   ],
+   "flat": false,
+   "flat_words": null,
+   "views": {
+    "over_time": {
+     "signals": [
+      {
+       "body": "Body 1",
+       "signal": "model.temperature@Body 1"
+      }
+     ]
+    },
+    "through_part": {
+     "available": true,
+     "profiles": [
+      {
+       "body": "Body 1",
+       "signal": "model.temperature.profile@Body 1",
+       "samples": 121
+      },
+      {
+       "body": "Body 1",
+       "signal": "model.temperature@Body 1",
+       "samples": 121
+      }
+     ],
+     "fields": [],
+     "missing_bodies": [],
+     "why_not": null
+    }
+   }
+  }
+ ],
+ "study_result": {
+  "study_type": "transient",
+  "summary": [
+   {
+    "key": null,
+    "text": "One run over the clock you set.",
+    "source": "core",
+    "from": "g4studytypes.StudyResult.summary"
+   },
+   {
+    "key": null,
+    "text": "121 samples, 125 solver steps.",
+    "source": "core",
+    "from": "g4studytypes.StudyResult.summary"
+   }
+  ],
+  "describe": [
+   {
+    "key": null,
+    "text": "One run over the clock you set.",
+    "source": "core",
+    "from": "g4studytypes.StudyResult.describe"
+   },
+   {
+    "key": null,
+    "text": "121 samples, 125 solver steps.",
+    "source": "core",
+    "from": "g4studytypes.StudyResult.describe"
+   }
+  ],
+  "answer": null,
+  "estimates": [],
+  "best": "the run",
+  "runs": [
+   {
+    "index": 0,
+    "label": "the run",
+    "assignments": {},
+    "ok": true,
+    "error": "",
+    "cancelled": false,
+    "goals": [
+     {
+      "goal": "g1",
+      "quantity": "temperature",
+      "final": 473.15000000000003,
+      "max": 473.15000000000003,
+      "min": 293.15000000000003,
+      "body": "Body 1"
+     }
+    ]
+   }
+  ],
+  "vary": [],
+  "figure": {
+   "kind": "single"
+  }
+ },
+ "trust": {
+  "state": "look",
+  "state_measured": "fine",
+  "items": [
+   {
+    "id": "balances",
+    "label": {
+     "key": "trust.balances",
+     "text": "Conservation residuals",
+     "source": "app"
+    },
+    "value": {},
+    "state": "look",
+    "words": {
+     "key": null,
+     "text": "No conservation residual was reported. Nothing here checked that what went in came out.",
+     "source": "core",
+     "from": "g4report._balance_verdict"
+    },
+    "flagged_by": "g4report._balance_verdict",
+    "bands": {
+     "fine_at_or_below": 1e-10,
+     "look_at_or_below": 1e-06,
+     "from": "g4report._balance_verdict"
+    },
+    "reason": "not_reported",
+    "reason_words": {
+     "key": "trust.reason.not_reported",
+     "text": "Not reported: this model reports no conservation residual to check.",
+     "source": "app"
+    },
+    "expert_fields": [
+     "flagged_by",
+     "bands"
+    ],
+    "depth": "detail"
+   },
+   {
+    "id": "coupling",
+    "label": {
+     "key": "trust.coupling",
+     "text": "Coupling exchanges",
+     "source": "app"
+    },
+    "value": {
+     "exchanges": 121,
+     "worst_sweeps": 1,
+     "worst_residual": 0.0
+    },
+    "state": null,
+    "words": null,
+    "flagged_by": null,
+    "depth": "expert"
+   },
+   {
+    "id": "steps",
+    "label": {
+     "key": "trust.steps",
+     "text": "Steps",
+     "source": "app"
+    },
+    "value": {
+     "steps": 125,
+     "rejected": 0,
+     "samples": 121,
+     "wall_time_s": 0.12975668907165527,
+     "jacobian": {
+      "structure": "sparse",
+      "states": 20,
+      "nonzeros": 58,
+      "evaluations": 4,
+      "declared_by": [
+       "model"
+      ]
+     }
+    },
+    "state": null,
+    "words": null,
+    "flagged_by": null,
+    "expert_fields": [
+     "value.wall_time_s",
+     "value.jacobian"
+    ],
+    "depth": "detail"
+   },
+   {
+    "id": "stiff",
+    "label": {
+     "key": "trust.stiff",
+     "text": "Stiffness",
+     "source": "app"
+    },
+    "value": false,
+    "state": null,
+    "words": null,
+    "flagged_by": null,
+    "depth": "detail"
+   },
+   {
+    "id": "noise",
+    "label": {
+     "key": "trust.noise",
+     "text": "Monte Carlo noise",
+     "source": "app"
+    },
+    "value": [],
+    "state": null,
+    "words": null,
+    "flagged_by": null,
+    "depth": "detail"
+   },
+   {
+    "id": "sweep_balances",
+    "label": {
+     "key": "trust.sweep_balances",
+     "text": "Residuals answered within sweeps",
+     "source": "app"
+    },
+    "value": 0,
+    "state": null,
+    "words": null,
+    "flagged_by": null,
+    "depth": "expert"
+   }
+  ],
+  "note": {
+   "key": "trust.note",
+   "text": "A state is given only where the run itself flags one; elsewhere the numbers stand alone.",
+   "source": "app"
+  }
+ },
+ "account": {
+  "notes": [
+   {
+    "key": null,
+    "text": "Ambient pressure: 101325 Pa in every body - nothing in this model reads pressure, so it has no effect on the answer.",
+    "source": "core",
+    "from": "the run's compile (notes)"
+   },
+   {
+    "key": null,
+    "text": "coolant_temperature in Body 1 has nothing feeding it, so it is zero.",
+    "source": "core",
+    "from": "the run's compile (notes)"
+   },
+   {
+    "key": null,
+    "text": "dose_rate in Body 1 has nothing feeding it, so it is zero.",
+    "source": "core",
+    "from": "the run's compile (notes)"
+   },
+   {
+    "key": null,
+    "text": "htc in Body 1 has nothing feeding it, so it is zero.",
+    "source": "core",
+    "from": "the run's compile (notes)"
+   },
+   {
+    "key": null,
+    "text": "goal g1: judged by your limit, temperature must stay below 373.15 K.",
+    "source": "core",
+    "from": "the run's compile (notes)"
+   }
+  ],
+  "problems": [],
+  "unavailable": []
+ },
+ "live_series": {
+  "key": "result.no_live",
+  "text": "A run's numbers arrive when it has finished: they are kept in memory until its end, so there is no live curve - only the log, the state and the run counts while it runs.",
+  "source": "app"
+ },
+ "messages": [],
+ "messages_time": {
+  "key": "result.no_message_time",
+  "text": "A run's messages are recorded without the time each was said.",
+  "source": "app"
+ },
+ "all_data": {
+  "signals": 26,
+  "profiles": 2,
+  "fields": 0,
+  "engine_calls": 0,
+  "engine_calls_words": {
+   "key": "result.engine_calls.count.other",
+   "text": "0 solver calls",
+   "source": "app",
+   "args": {
+    "count": 0
+   },
+   "plural": {
+    "of": "result.engine_calls.count",
+    "count": 0
+   }
+  },
+  "exports": [
+   {
+    "id": "report",
+    "label": {
+     "key": "result.export.report",
+     "text": "Report (HTML)",
+     "source": "app"
+    }
+   },
+   {
+    "id": "csv",
+    "label": {
+     "key": "result.export.csv",
+     "text": "Every signal (CSV)",
+     "source": "app"
+    }
+   },
+   {
+    "id": "paraview",
+    "label": {
+     "key": "result.export.paraview",
+     "text": "Fields for ParaView",
+     "source": "app"
+    }
+   }
+  ],
+  "export_with": "result.export {folder, out, what}"
+ },
+ "warnings": [],
+ "lead": "all_data"
+}

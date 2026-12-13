@@ -28,6 +28,18 @@ import g4molecule as g  # noqa: E402
 
 REFUSED = "refused"
 
+# what a desktop build or run leaves beside the desktop app's own sources: not
+# the app's strings, and a tree of thousands of files when present
+BUILD_TREES = tuple(os.path.join(ROOT, *parts) for parts in (
+    ("desktop", "app", "node_modules"),
+    ("desktop", "app", "src-tauri", "target"),
+    ("desktop", "service", ".tmp")))
+
+
+def in_build_tree(path):
+    path = os.path.abspath(path)
+    return any(path.startswith(tree + os.sep) for tree in BUILD_TREES)
+
 # spelling: (what the reader before stage 7b read, what it reads now).
 # The first column was taken from 9b6cf20's parse_formula on a clean export
 # (stage7b_measurements/first/formula_old_column.txt).
@@ -232,6 +244,7 @@ class NothingTheAppShipsMoves(unittest.TestCase):
         found = set()
         for path in glob.glob(os.path.join(ROOT, "**", "*.py"), recursive=True):
             if (os.sep + ".venv" in path or os.sep + "retired" + os.sep in path
+                    or in_build_tree(path)
                     or os.path.abspath(path) == os.path.abspath(__file__)
                     or os.path.basename(path).startswith("repro_")):
                 # this file's own spellings are the table's cases, and a
@@ -278,6 +291,16 @@ class NothingTheAppShipsMoves(unittest.TestCase):
                     moved.append(text)
         self.assertGreater(read, 150)       # 170 on 8ca2717, the probes left out
         self.assertEqual(moved, [])
+
+    def test_the_walk_leaves_out_the_desktop_build_trees_only(self):
+        left_out = [os.path.join(ROOT, "desktop", "app", "node_modules", "pkg", "gyp", "x.py"),
+                    os.path.join(ROOT, "desktop", "app", "src-tauri", "target", "debug", "x.py"),
+                    os.path.join(ROOT, "desktop", "service", ".tmp", "capture", "x.py")]
+        kept = [os.path.join(ROOT, "desktop", "service", "mpservice", "core.py"),
+                os.path.join(ROOT, "desktop", "app", "node_modules_notes.py"),
+                os.path.join(ROOT, "g4molecule.py")]
+        self.assertEqual([in_build_tree(p) for p in left_out], [True, True, True])
+        self.assertEqual([in_build_tree(p) for p in kept], [False, False, False])
 
     def test_no_shipped_study_or_example_has_a_read_note(self):
         import g4study

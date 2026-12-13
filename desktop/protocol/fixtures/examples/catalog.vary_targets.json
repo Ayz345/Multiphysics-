@@ -1,0 +1,299 @@
+{
+ "request": {
+  "jsonrpc": "2.0",
+  "id": 66,
+  "method": "catalog.vary_targets"
+ },
+ "response": {
+  "jsonrpc": "2.0",
+  "id": 66,
+  "result": {
+   "targets": [
+    {
+     "target": "loads.ambient_pressure",
+     "words": {
+      "key": null,
+      "text": "Ambient pressure",
+      "source": "core",
+      "from": "g4catalog.Load.label"
+     },
+     "unit": "Pa",
+     "value": 101325.0,
+     "numeric": true,
+     "from": "g4studytypes.apply_assignment",
+     "internal": false,
+     "group": "yours"
+    },
+    {
+     "target": "loads.heat_load",
+     "words": {
+      "key": null,
+      "text": "Heating power",
+      "source": "core",
+      "from": "g4catalog.Load.label"
+     },
+     "unit": "W",
+     "value": 100.0,
+     "numeric": true,
+     "from": "g4studytypes.apply_assignment",
+     "internal": false,
+     "group": "yours"
+    },
+    {
+     "target": "schedule.t_end",
+     "words": {
+      "key": "B4.prompt",
+      "text": "How long shall we watch it?",
+      "source": "app"
+     },
+     "unit": "s",
+     "value": 7200.0,
+     "numeric": true,
+     "from": "VaryDialog._targets",
+     "internal": false,
+     "group": "yours"
+    },
+    {
+     "target": "domains.heat.params.nodes",
+     "words": {
+      "key": null,
+      "text": "Temperature: Nodes through the thickness",
+      "source": "core",
+      "from": "g4catalog (capability and parameter labels)"
+     },
+     "unit": "",
+     "value": 20,
+     "numeric": true,
+     "from": "VaryDialog._targets",
+     "internal": true,
+     "group": "model"
+    },
+    {
+     "target": "domains.heat.params.left_temperature",
+     "words": {
+      "key": null,
+      "text": "Temperature: Near face held at",
+      "source": "core",
+      "from": "g4catalog (capability and parameter labels)"
+     },
+     "unit": "K",
+     "value": 0.0,
+     "numeric": true,
+     "from": "VaryDialog._targets",
+     "internal": true,
+     "group": "model"
+    },
+    {
+     "target": "domains.heat.params.right_temperature",
+     "words": {
+      "key": null,
+      "text": "Temperature: Far face held at",
+      "source": "core",
+      "from": "g4catalog (capability and parameter labels)"
+     },
+     "unit": "K",
+     "value": 0.0,
+     "numeric": true,
+     "from": "VaryDialog._targets",
+     "internal": true,
+     "group": "model"
+    },
+    {
+     "target": "domains.heat.params.geometry",
+     "words": {
+      "key": null,
+      "text": "Temperature: Solve it as",
+      "source": "core",
+      "from": "g4catalog (capability and parameter labels)"
+     },
+     "unit": "",
+     "value": "auto",
+     "numeric": false,
+     "from": "VaryDialog._targets",
+     "internal": true,
+     "group": "model"
+    },
+    {
+     "target": "domains.heat.params.k_of_T",
+     "words": {
+      "key": null,
+      "text": "Temperature: Conductivity against temperature",
+      "source": "core",
+      "from": "g4catalog (capability and parameter labels)"
+     },
+     "unit": "",
+     "value": "",
+     "numeric": false,
+     "from": "VaryDialog._targets",
+     "internal": true,
+     "group": "model"
+    },
+    {
+     "target": "domains.heat.params.cp_of_T",
+     "words": {
+      "key": null,
+      "text": "Temperature: Specific heat against temperature",
+      "source": "core",
+      "from": "g4catalog (capability and parameter labels)"
+     },
+     "unit": "",
+     "value": "",
+     "numeric": false,
+     "from": "VaryDialog._targets",
+     "internal": true,
+     "group": "model"
+    },
+    {
+     "target": "domains.heat.params.heat_remainder",
+     "words": {
+      "key": null,
+      "text": "Temperature: Where the rest of the heat goes",
+      "source": "core",
+      "from": "g4catalog (capability and parameter labels)"
+     },
+     "unit": "",
+     "value": "volume",
+     "numeric": false,
+     "from": "VaryDialog._targets",
+     "internal": true,
+     "group": "model"
+    },
+    {
+     "target": "domains.heat.params.contact_face",
+     "words": {
+      "key": null,
+      "text": "Temperature: The face that touches a neighbour",
+      "source": "core",
+      "from": "g4catalog (capability and parameter labels)"
+     },
+     "unit": "",
+     "value": "auto",
+     "numeric": false,
+     "from": "VaryDialog._targets",
+     "internal": true,
+     "group": "model"
+    },
+    {
+     "target": "domains.heat.params.orientation",
+     "words": {
+      "key": null,
+      "text": "Temperature: Which way a slab's thickness runs",
+      "source": "core",
+      "from": "g4catalog (capability and parameter labels)"
+     },
+     "unit": "",
+     "value": "",
+     "numeric": false,
+     "from": "VaryDialog._targets",
+     "internal": true,
+     "group": "model"
+    },
+    {
+     "target": "domains.heat.params.cooled_face",
+     "words": {
+      "key": null,
+      "text": "Temperature: The face a fluid flows against",
+      "source": "core",
+      "from": "g4catalog (capability and parameter labels)"
+     },
+     "unit": "",
+     "value": "none",
+     "numeric": false,
+     "from": "VaryDialog._targets",
+     "internal": true,
+     "group": "model"
+    },
+    {
+     "target": "domains.heat.params.gap_width",
+     "words": {
+      "key": null,
+      "text": "Temperature: Cold gap width",
+      "source": "core",
+      "from": "g4catalog (capability and parameter labels)"
+     },
+     "unit": "m",
+     "value": 0.0,
+     "numeric": true,
+     "from": "VaryDialog._targets",
+     "internal": true,
+     "group": "model"
+    },
+    {
+     "target": "domains.heat.params.gap_gas_conductivity",
+     "words": {
+      "key": null,
+      "text": "Temperature: Conductivity of what is in the gap",
+      "source": "core",
+      "from": "g4catalog (capability and parameter labels)"
+     },
+     "unit": "W/m/K",
+     "value": 0.0,
+     "numeric": true,
+     "from": "VaryDialog._targets",
+     "internal": true,
+     "group": "model"
+    },
+    {
+     "target": "domains.heat.params.gap_min_width",
+     "words": {
+      "key": null,
+      "text": "Temperature: Roughness floor",
+      "source": "core",
+      "from": "g4catalog (capability and parameter labels)"
+     },
+     "unit": "m",
+     "value": 0.0,
+     "numeric": true,
+     "from": "VaryDialog._targets",
+     "internal": true,
+     "group": "model"
+    },
+    {
+     "target": "domains.heat.params.gap_reference_temperature",
+     "words": {
+      "key": null,
+      "text": "Temperature: Where the gap was measured",
+      "source": "core",
+      "from": "g4catalog (capability and parameter labels)"
+     },
+     "unit": "K",
+     "value": null,
+     "numeric": false,
+     "from": "VaryDialog._targets",
+     "internal": true,
+     "group": "model"
+    },
+    {
+     "target": "domains.heat.params.gap_conductance",
+     "words": {
+      "key": null,
+      "text": "Temperature: Contact conductance",
+      "source": "core",
+      "from": "g4catalog (capability and parameter labels)"
+     },
+     "unit": "W/m2/K",
+     "value": 0.0,
+     "numeric": true,
+     "from": "VaryDialog._targets",
+     "internal": true,
+     "group": "model"
+    },
+    {
+     "target": "domains.heat.params.reduction",
+     "words": {
+      "key": null,
+      "text": "Temperature: One temperature for this body means",
+      "source": "core",
+      "from": "g4catalog (capability and parameter labels)"
+     },
+     "unit": "",
+     "value": "mean",
+     "numeric": false,
+     "from": "VaryDialog._targets",
+     "internal": true,
+     "group": "model"
+    }
+   ]
+  }
+ }
+}

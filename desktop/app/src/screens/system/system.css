@@ -1,0 +1,637 @@
+/* Package "system": A2 parts, its list for many parts, and the side doors.
+   Monochrome; text sits on local scrims (rows, fields); flat surfaces inside the glass card. */
+
+/* ---------------------------------------------------------------- the list */
+
+.sys-list-wrap {
+  margin-top: 18px;
+}
+.sys-search {
+  height: 40px;
+  margin-bottom: 8px;
+}
+.sys-search .search-input {
+  font-size: 14px;
+}
+.sys-list {
+  margin-top: 4px;
+}
+.sys-list.is-long {
+  max-height: min(276px, calc(100vh - 524px));
+  min-height: 132px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding-right: 4px;
+  scrollbar-width: none;
+  overscroll-behavior: contain;
+}
+.sys-list .part-row {
+  flex-direction: column;
+  align-items: stretch;
+  flex: none;
+}
+.part-line {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.part-main:focus-visible,
+.sys-fold:focus-visible,
+.sys-door:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.7);
+  outline-offset: -2px;
+}
+.part-name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.part-count {
+  flex: none;
+  font-size: 12px;
+  color: var(--text-1);
+  opacity: 0.85;
+}
+.part-tag {
+  flex: none;
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: var(--flat-2);
+  font-size: 11px;
+  color: var(--text-2);
+}
+.sys-fold {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 26px;
+  height: 30px;
+  margin-left: 4px;
+  border-radius: 8px;
+  color: var(--text-2);
+}
+.sys-fold:hover {
+  background: var(--flat-2);
+  color: var(--text-1);
+}
+.sys-group .part-main {
+  padding-left: 4px;
+}
+.part-confirm {
+  align-items: center;
+}
+.part-confirm-q {
+  margin-right: 6px;
+  font-size: 12px;
+  color: var(--text-1);
+  white-space: nowrap;
+}
+.sys-doors {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 6px;
+  overflow: hidden;
+  padding: 0 12px 10px 36px;
+}
+.sys-door {
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 9px;
+  background: var(--flat-2);
+  font-size: 12px;
+  color: var(--text-1);
+}
+.sys-door:hover {
+  background: rgba(255, 255, 255, 0.13);
+}
+.sys-later {
+  flex-basis: 100%;
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+/* ---------------------------------------------------------------- notes, states */
+
+.sys-note {
+  margin: 10px 0 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-2);
+}
+.sys-warn {
+  margin: 10px 0 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--warn);
+}
+.sys-drag-hint {
+  margin-top: 12px;
+}
+.sys-loading {
+  flex: none;
+  margin-top: 16px;
+}
+.sys-more {
+  color: var(--text-2);
+}
+.mother .search {
+  margin-top: 8px;
+}
+.sys-search-s {
+  height: 38px;
+}
+.sys-mothers.is-long {
+  max-height: 168px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding-right: 4px;
+  scrollbar-width: none;
+}
+
+/* ---------------------------------------------------------------- layered */
+
+.lay-top {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 14px;
+  align-items: start;
+  margin-top: 18px;
+}
+.lay-top .field {
+  margin-top: 0;
+}
+.lay-top .field-label,
+.lay-shape .field-label {
+  margin-bottom: 6px;
+  font-size: 12px;
+}
+.lay-top .text-input {
+  height: 42px;
+}
+.lay-shape .segmented {
+  height: 42px;
+  align-items: center;
+}
+.lay-body {
+  display: grid;
+  grid-template-columns: 136px 1fr;
+  gap: 18px;
+  align-items: start;
+  margin-top: 16px;
+}
+.lay-fig {
+  margin: 0;
+}
+.lay-drawing {
+  display: block;
+  width: 136px;
+  height: 136px;
+  margin-top: 26px;
+  overflow: visible;
+}
+.lay-ring-no {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  fill: #f4f4f5;
+}
+.lay-outer {
+  margin: 10px 0 0;
+  font-size: 12px;
+  text-align: center;
+  color: var(--text-2);
+}
+.lay-rings-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.lay-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lay-ring {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.lay-ring .nu-field {
+  flex: 1;
+  min-width: 0;
+  grid-template-columns: 64px 1fr;
+  column-gap: 8px;
+}
+.lay-ring .nu-field .refusal {
+  grid-column: 1 / -1;
+}
+.lay-ring .nu-label {
+  font-size: 12px;
+  line-height: 1.25;
+  color: var(--text-2);
+}
+.lay-ring .nu-box {
+  height: 38px;
+  padding: 0 10px;
+}
+.lay-ring .nu-input {
+  font-size: 16px;
+}
+.lay-ring.is-active .nu-label {
+  color: var(--text-1);
+}
+.lay-drop,
+.lay-drop-space {
+  flex: none;
+  width: 26px;
+}
+.lay-add {
+  margin-top: 4px;
+  margin-left: 70px;
+}
+.lay-where {
+  display: grid;
+  grid-template-columns: 76px repeat(3, 1fr);
+  gap: 8px;
+  align-items: center;
+  margin-top: 14px;
+}
+.lay-len {
+  grid-column: span 3;
+}
+.lay-len-err {
+  grid-column: 2 / -1;
+  margin: 0;
+}
+
+/* ---------------------------------------------------------------- turn */
+
+.turn .unit-row {
+  margin-bottom: 4px;
+}
+.turn .fields {
+  margin-top: 18px;
+}
+.sys-chips {
+  display: flex;
+  gap: 6px;
+  margin-top: 12px;
+  padding-left: 124px;
+}
+.sys-chip {
+  height: 28px;
+  padding: 0 11px;
+  border-radius: var(--r-pill);
+  background: var(--flat-2);
+  font-size: 12px;
+  color: var(--text-1);
+}
+.sys-chip:hover {
+  background: rgba(255, 255, 255, 0.13);
+}
+.sys-chip.is-on {
+  background: rgba(255, 255, 255, 0.22);
+}
+.sys-off {
+  margin-top: 18px;
+  padding-left: 0;
+}
+
+/* ---------------------------------------------------------------- repeat */
+
+.rp-kinds {
+  margin-top: 20px;
+}
+.rp-grid {
+  display: grid;
+  grid-template-columns: 76px repeat(3, 1fr);
+  gap: 8px;
+  align-items: center;
+  margin-top: 16px;
+}
+.rp-row-k {
+  font-size: 12px;
+  color: var(--text-2);
+}
+.rp-in {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 40px;
+  padding: 0 10px;
+  border-radius: var(--r-small);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(6, 6, 9, 0.62);
+}
+.rp-in:focus-within {
+  border-color: rgba(255, 255, 255, 0.4);
+}
+.rp-k {
+  flex: none;
+  font-size: 11px;
+  color: var(--text-2);
+}
+.rp-v {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  font-size: 15px;
+  color: var(--text-1);
+  text-align: right;
+}
+.rp-u {
+  flex: none;
+  font-size: 11px;
+  color: var(--text-2);
+}
+.rp .unit-row {
+  margin: 14px 0 6px;
+}
+.rp .switch-row {
+  margin-top: 6px;
+}
+.rp-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 200px;
+  margin-top: 16px;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+.rp-place {
+  display: grid;
+  grid-template-columns: 20px repeat(3, 1fr) 24px;
+  gap: 6px;
+  align-items: center;
+}
+.rp-sum {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  margin-top: 18px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: linear-gradient(var(--flat-1), var(--flat-1)), var(--text-scrim);
+}
+.rp-n {
+  font-size: 24px;
+  color: var(--text-1);
+}
+.rp-n-k {
+  font-size: 13px;
+  color: var(--text-2);
+}
+.rp-limit {
+  flex-basis: 100%;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-2);
+}
+.rp-problems {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--warn);
+}
+
+/* ---------------------------------------------------------------- the Detail drawer */
+
+.sys-detail-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-1);
+}
+.sys-detail-note {
+  margin: 6px 0 12px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-2);
+}
+
+/* ---------------------------------------------------------------- what the core says of a place (said) */
+
+.sys-said {
+  margin-top: 12px;
+  padding: 10px 12px;
+  max-height: 196px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: none;
+  border-radius: var(--r-tiny);
+  background: linear-gradient(var(--flat-1), var(--flat-1)), var(--text-scrim);
+}
+.sys-doors .sys-said {
+  flex-basis: 100%;
+  margin: 0 0 6px;
+}
+.parts-table .sys-said {
+  margin-top: 8px;
+}
+.sys-said-head {
+  margin: 0 0 6px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.sys-said ul {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sys-said li {
+  display: flex;
+  gap: 9px;
+  align-items: baseline;
+}
+.sys-said-mark {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  transform: translateY(-1px);
+  background: var(--text-2);
+}
+.sys-said li.is-warn .sys-said-mark {
+  background: var(--warn);
+}
+.sys-said-body {
+  display: grid;
+  gap: 2px;
+}
+.sys-said-text {
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text-1);
+}
+.sys-said li.is-warn .sys-said-text {
+  color: var(--warn);
+}
+.sys-said-means {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-2);
+}
+.sys-said-go {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.part-said {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+.part-said.is-warn {
+  background: var(--warn);
+}
+.part-said.is-note {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.3px var(--text-2);
+}
+
+/* the remove question: its own line under the row */
+.part-confirm-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+  padding: 2px 10px 10px 36px;
+}
+.part-confirm-line .part-confirm-q {
+  font-size: 13px;
+  color: var(--text-1);
+  white-space: normal;
+  min-width: 0;
+}
+.part-confirm-acts {
+  display: flex;
+  flex: none;
+  gap: 6px;
+}
+
+/* the contacts in the Detail drawer */
+.sys-contacts {
+  margin: 10px 0 14px;
+}
+.sys-contacts-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 6px;
+  font-size: 13px;
+  color: var(--text-1);
+}
+.sys-contacts-words {
+  color: var(--text-2);
+}
+.sys-contacts-list {
+  display: grid;
+  gap: 4px;
+  margin: 0 0 6px;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.sys-contacts-list li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 10px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: var(--flat-1);
+}
+.sys-contacts-list li.is-current {
+  background: var(--flat-2);
+  color: var(--text-1);
+}
+.sys-contacts-who {
+  color: var(--text-1);
+}
+.lay-mother {
+  display: grid;
+  grid-template-columns: 76px 1fr;
+  gap: 8px;
+  align-items: start;
+  margin-top: 10px;
+}
+.lay-mother > .rp-row-k {
+  padding-top: 7px;
+}
+.lay-mother-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.lay-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 12px 0 6px;
+  border-radius: 10px;
+  background: linear-gradient(var(--flat-1), var(--flat-1)), var(--text-scrim);
+  font-size: 13px;
+  color: var(--text-2);
+}
+.lay-pill kbd {
+  min-width: 18px;
+  padding: 0 4px;
+  border-radius: 5px;
+  background: var(--flat-2);
+  font-size: 11px;
+  color: var(--text-2);
+}
+.lay-pill:hover {
+  color: var(--text-1);
+}
+.lay-pill.is-on {
+  background: linear-gradient(var(--flat-3), var(--flat-3)), var(--text-scrim);
+  box-shadow: inset 0 0 0 1px var(--hairline-strong);
+  color: var(--text-1);
+}
+.lay-pill:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.7);
+  outline-offset: 1px;
+}
+.lay-mother-note {
+  margin-top: 6px;
+}
+.lay-mother > .lay-mother-note,
+.lay-mother > .sys-warn,
+.lay-mother > .refusal {
+  grid-column: 2;
+  margin-top: 0;
+}
+
+/* contrast on glass (audited against the pixels behind, 4.5:1) */
+.a2-card .a2-steps-title {
+  color: #b9b9c1;
+}
+.lay-pill kbd {
+  color: var(--text-1);
+}
+.lay-ring-no {
+  paint-order: stroke;
+  stroke: rgba(8, 8, 11, 0.85);
+  stroke-width: 3px;
+}

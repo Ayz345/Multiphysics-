@@ -1,0 +1,76 @@
+{
+ "request": {
+  "jsonrpc": "2.0",
+  "id": 23,
+  "method": "matter.properties",
+  "params": {
+   "body": "Body 1",
+   "names": [
+    "conductivity",
+    "specific_heat",
+    "melting_point",
+    "density"
+   ]
+  }
+ },
+ "response": {
+  "jsonrpc": "2.0",
+  "id": 23,
+  "result": {
+   "body": "Body 1",
+   "properties": [
+    {
+     "name": "conductivity",
+     "label": "Thermal conductivity",
+     "value": 16.2,
+     "unit": "W/m/K",
+     "tier": "measured",
+     "word": "MEASURED",
+     "source": {
+      "key": null,
+      "text": "measured for this material",
+      "source": "core",
+      "from": "g4props"
+     }
+    },
+    {
+     "name": "specific_heat",
+     "label": "Specific heat",
+     "value": 500.0,
+     "unit": "J/kg/K",
+     "tier": "measured",
+     "word": "MEASURED",
+     "source": {
+      "key": null,
+      "text": "measured for this material",
+      "source": "core",
+      "from": "g4props"
+     }
+    },
+    {
+     "name": "melting_point",
+     "label": "Melting point",
+     "value": 1673.0,
+     "unit": "K",
+     "tier": "measured",
+     "word": "MEASURED",
+     "source": {
+      "key": null,
+      "text": "measured for this material",
+      "source": "core",
+      "from": "g4props"
+     }
+    },
+    {
+     "name": "density",
+     "refused": {
+      "key": null,
+      "text": "'density' is not a material property this app holds; it holds conductivity, specific_heat, melting_point, expansion, youngs_modulus, poisson_ratio, yield_strength, emissivity, resistivity, viscosity, displacement_energy.",
+      "source": "core",
+      "from": "g4props.not_a_property"
+     }
+    }
+   ]
+  }
+ }
+}

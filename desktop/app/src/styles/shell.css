@@ -1,0 +1,903 @@
+/* ================================================================ stage */
+
+.stage {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+}
+.stage-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.stage-labels {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.dim-label {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  padding: 3px 7px;
+  border-radius: 7px;
+  background: rgba(5, 5, 6, 0.78);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 11.5px;
+  line-height: 1.3;
+  color: var(--text-1);
+  white-space: nowrap;
+  transition:
+    background-color var(--dur-react) var(--ease-out),
+    color var(--dur-react) var(--ease-out);
+}
+.dim-u {
+  color: var(--text-2);
+}
+.dim-label.is-active {
+  background: #fff;
+  color: #050506;
+}
+.dim-label.is-active .dim-u {
+  color: rgba(5, 5, 6, 0.6);
+}
+
+.scale-bar {
+  position: fixed;
+  right: 60px;
+  bottom: 38px;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  opacity: 0;
+  pointer-events: none;
+}
+.scale-bar-line {
+  height: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  border-top: 0;
+}
+.scale-bar-label {
+  font-size: 11px;
+  color: var(--text-2);
+}
+
+/* ================================================================ title bar */
+
+.titlebar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  height: var(--titlebar-h);
+  padding-left: 18px;
+  background: linear-gradient(180deg, rgba(5, 5, 6, 0.55), rgba(5, 5, 6, 0));
+}
+.titlebar-brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 100%;
+  padding-left: 2px;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  color: var(--text-1);
+  opacity: 0.9;
+}
+.brand-mark {
+  position: relative;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.72);
+  box-shadow: inset 0 0 6px rgba(255, 255, 255, 0.22);
+}
+.brand-mark::after {
+  content: "";
+  position: absolute;
+  inset: 3.5px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.85);
+}
+
+/* the This machine pill and its summary */
+.machine {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 100%;
+  margin-right: 6px;
+}
+.machine-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 28px;
+  padding: 0 11px;
+  border-radius: var(--r-pill);
+  font-size: 12px;
+  color: var(--text-2);
+  white-space: nowrap;
+  background: rgba(255, 255, 255, 0.045);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.09);
+  transition:
+    background-color var(--dur-react) var(--ease-out),
+    color var(--dur-react) var(--ease-out);
+}
+.machine-pill:hover,
+.machine-pill.is-on {
+  color: var(--text-1);
+  background: rgba(255, 255, 255, 0.09);
+}
+.machine-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.85);
+}
+.machine-pop.glass {
+  position: absolute;
+  top: 40px;
+  right: 0;
+  z-index: 70;
+  width: 320px;
+  padding: 18px;
+  cursor: default;
+}
+.machine-pop-t {
+  margin: 0 0 4px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text-1);
+}
+.machine-pop-sub {
+  margin: 0 0 12px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-2);
+}
+.machine-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.machine-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: rgba(5, 5, 7, 0.55);
+  font-size: 12.5px;
+  color: var(--text-1);
+}
+.machine-row-name {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.machine-row-state {
+  flex: none;
+  max-width: 60%;
+  font-size: 11.5px;
+  color: var(--text-2);
+  text-align: right;
+}
+.machine-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--hairline);
+}
+.machine-runs {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  font-size: 12px;
+}
+.machine-runs-k {
+  color: var(--text-2);
+}
+.machine-runs-v {
+  overflow: hidden;
+  font-size: 11.5px;
+  color: var(--text-1);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.machine-link {
+  align-self: flex-start;
+  font-size: 12px;
+  color: var(--text-2);
+  text-decoration: underline;
+  text-decoration-color: rgba(255, 255, 255, 0.22);
+  text-underline-offset: 3px;
+}
+.machine-link:hover {
+  color: var(--text-1);
+}
+.titlebar-spacer {
+  flex: 1;
+  height: 100%;
+}
+.titlebar-actions {
+  display: flex;
+  align-items: center;
+  height: 100%;
+}
+.tb-btn {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 100%;
+  color: var(--text-2);
+  transition:
+    background-color var(--dur-react) var(--ease-out),
+    color var(--dur-react) var(--ease-out);
+}
+.tb-win {
+  width: 46px;
+}
+.tb-btn:hover,
+.tb-btn.is-on {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-1);
+}
+.tb-close:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+.tb-btn:focus-visible {
+  outline-offset: -3px;
+}
+.tb-sep {
+  width: 1px;
+  height: 14px;
+  margin: 0 6px;
+  background: var(--hairline);
+}
+
+.popover {
+  position: absolute;
+  z-index: 70;
+  border-radius: 20px;
+}
+.settings {
+  top: 42px;
+  right: 152px;
+  width: 300px;
+  padding: 18px 18px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.settings-group {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.settings-label {
+  font-size: 14px;
+  color: var(--text-1);
+}
+
+/* ================================================================ path rail */
+
+/* the station rail is pill glass (a tall pill), its right edge at --rail-right */
+.rail.glass {
+  position: fixed;
+  left: var(--rail-x);
+  top: 50%;
+  z-index: 20;
+  box-sizing: border-box;
+  width: var(--rail-w);
+  height: 296px;
+  margin-top: -148px;
+  padding: 18px 14px 18px 15px;
+  /* a tall pill's round cap left the top hairline hanging outside the glass and crowded the first
+     station: the rail is a rounded sheet, like the plaques */
+  border-radius: 24px;
+}
+.rail.glass::after {
+  left: 26px;
+  right: 34%;
+}
+.rail-track {
+  position: absolute;
+  left: 19px;
+  top: 26px;
+  bottom: 26px;
+  width: 1px;
+  background: rgba(255, 255, 255, 0.09);
+}
+.rail-fill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0.92));
+  transition: height var(--dur-station) var(--ease-in-out);
+}
+/* the meniscus at the front of the liquid */
+.rail-drop {
+  position: absolute;
+  left: -2px;
+  bottom: -4px;
+  width: 5px;
+  height: 8px;
+  border-radius: 3px 3px 3px 3px / 3px 3px 5px 5px;
+  background: #fff;
+  box-shadow: 0 0 12px 2px rgba(255, 255, 255, 0.45);
+  transition: opacity 400ms var(--ease-out);
+  /* read as a stray blob under the current station: not drawn */
+  display: none;
+}
+.rail-stations {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rail-station {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 16px;
+  min-width: 0;
+}
+/* a station that goes to its card (B5): the whole line is the button */
+.rail-go {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  height: 22px;
+  margin: -3px -6px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.rail-go:hover .rail-label {
+  color: var(--text-1);
+}
+.rail-go:focus-visible {
+  outline: 1px solid rgba(255, 255, 255, 0.55);
+  outline-offset: 0;
+}
+.rail-dot {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--void);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.3);
+  transition:
+    background-color 600ms var(--ease-out),
+    box-shadow 600ms var(--ease-out);
+}
+.rail-label {
+  overflow: hidden;
+  font-size: 12px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: #8b8b94;
+  transition: color 600ms var(--ease-out);
+}
+.rail-station.is-done .rail-dot {
+  background: rgba(255, 255, 255, 0.8);
+  box-shadow: none;
+}
+.rail-station.is-done .rail-label {
+  color: var(--text-2);
+}
+.rail-station.is-current .rail-dot {
+  background: #fff;
+  box-shadow:
+    0 0 0 4px rgba(255, 255, 255, 0.08),
+    0 0 14px rgba(255, 255, 255, 0.5);
+}
+.rail-station.is-current .rail-label {
+  color: var(--text-1);
+  font-weight: 500;
+}
+
+/* ================================================================ sentence bar */
+
+.bar-slot {
+  position: fixed;
+  top: 46px;
+  left: 0;
+  right: 0;
+  z-index: 45;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+.sentence-bar {
+  min-width: 260px;
+  max-width: 560px;
+  overflow: hidden;
+  pointer-events: auto;
+}
+.sentence-bar.is-open {
+  width: 560px;
+}
+.bar-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 40px;
+  padding: 0 16px 0 20px;
+  color: var(--text-1);
+  text-align: left;
+}
+.bar-head:focus-visible {
+  outline-offset: -3px;
+  border-radius: 999px;
+}
+.bar-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 430;
+  letter-spacing: -0.005em;
+  line-height: 1.4;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  transition: opacity 120ms linear;
+}
+.bar-text.is-full {
+  padding: 12px 0 4px;
+  font-size: 16px;
+  white-space: normal;
+}
+.bar-count {
+  display: grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.1);
+  font-size: 11px;
+  color: var(--text-2);
+}
+.bar-chev {
+  flex: none;
+  color: var(--text-2);
+}
+.bar-panel {
+  padding: 2px 20px 18px;
+}
+.bar-panel-title {
+  margin: 8px 0 12px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.bar-group {
+  display: grid;
+  grid-template-columns: 64px 1fr;
+  align-items: start;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+.bar-station {
+  padding-top: 7px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.bar-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.bar-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 8px;
+}
+.bar-edit {
+  height: 30px;
+  margin-right: -10px;
+  font-size: 12px;
+}
+.bar-foot .bar-hint {
+  margin: 0;
+}
+.bar-empty,
+.bar-hint {
+  margin: 12px 0 0;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+/* ================================================================ detail handle + drawer */
+
+.detail-handle.glass {
+  position: fixed;
+  right: 0;
+  top: 50%;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 30px;
+  height: 116px;
+  margin-top: -58px;
+  border-radius: 14px 0 0 14px;
+  color: var(--text-2);
+  transition:
+    width var(--dur-react) var(--ease-out),
+    color var(--dur-react) var(--ease-out);
+}
+.detail-handle.glass[hidden] {
+  display: none;
+}
+.detail-handle.glass::after {
+  display: none;
+}
+.detail-handle:hover,
+.detail-handle.is-open {
+  width: 34px;
+  color: var(--text-1);
+}
+.detail-grip {
+  width: 2px;
+  height: 20px;
+  border-radius: 1px;
+  background: currentColor;
+  opacity: 0.6;
+}
+.detail-handle-label {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  font-size: 11px;
+  letter-spacing: 0.02em;
+}
+
+.drawer.glass {
+  position: fixed;
+  top: 48px;
+  right: 16px;
+  bottom: 16px;
+  z-index: 55;
+  display: flex;
+  flex-direction: column;
+  width: 384px;
+}
+.drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 22px 24px 10px 28px;
+}
+.drawer-title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 350;
+  letter-spacing: -0.025em;
+}
+.drawer-close {
+  display: grid;
+  place-items: center;
+  padding: 4px;
+  border-radius: 8px;
+}
+.drawer-close:hover kbd {
+  color: var(--text-1);
+  border-color: rgba(255, 255, 255, 0.24);
+}
+.drawer-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 8px 28px 16px;
+}
+.drawer-foot {
+  padding: 18px 28px 24px;
+  border-top: 1px solid var(--hairline);
+}
+.facts {
+  margin: 0;
+}
+.fact {
+  margin: 0 0 18px;
+}
+.fact dt,
+.facts-title {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-2);
+}
+.fact dd {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text-1);
+}
+.fact-code {
+  display: inline-block;
+  padding: 5px 9px;
+  border-radius: 8px;
+  background: var(--flat-1);
+  font-size: 12.5px !important;
+  word-break: break-all;
+}
+.facts-section {
+  margin-top: 8px;
+  padding-top: 18px;
+  border-top: 1px solid var(--hairline);
+}
+.facts-empty {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.parts-table {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.parts-table li {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--flat-1);
+}
+.parts-table li.is-draft {
+  outline: 1px dashed rgba(255, 255, 255, 0.2);
+  outline-offset: -1px;
+  background: transparent;
+}
+.pt-head {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 6px;
+  font-size: 14px;
+}
+.pt-shape {
+  font-size: 12px;
+  color: var(--text-2);
+}
+.pt-params {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  font-size: 12px;
+  color: var(--text-1);
+}
+.pt-k {
+  color: var(--text-2);
+}
+
+/* ================================================================ bottom row */
+
+.bottom-row {
+  position: fixed;
+  /* a screen whose card stands elsewhere aligns its bottom row with it (--bottom-left) */
+  left: var(--bottom-left, var(--content-left));
+  right: 200px;
+  bottom: 28px;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  pointer-events: none;
+}
+.bottom-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: auto;
+}
+.bottom-back {
+  padding-left: 14px;
+}
+.key-hints {
+  display: flex;
+  gap: 18px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  color: #80808a;
+}
+.key-hints li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.key-hints kbd {
+  color: var(--text-2);
+}
+
+/* ================================================================ the flying sentence */
+
+.flight {
+  position: fixed;
+  z-index: 80;
+  margin: 0;
+  color: var(--text-1);
+  font-family: var(--font-sans);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* ================================================================ stage legend and markers */
+
+/* the scale plaque: plaque glass at the lower right, the stage writes its lines */
+.stage-legend.glass {
+  position: fixed;
+  right: 60px;
+  bottom: 84px;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(320px, 28vw);
+  padding: 14px 18px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 300ms var(--ease-out);
+}
+.stage-legend.glass[style*="opacity: 1"] {
+  pointer-events: auto;
+}
+.stage-legend-unit:not(:empty) {
+  margin-left: 4px;
+}
+/* the scale plaque's floor is .62 (home.css sets it with Home's plaque), its small words #c4c4cc */
+.stage-legend.glass {
+  --lg-floor: rgba(8, 8, 11, 0.62);
+}
+.stage-legend .scale-lines-q,
+.stage-legend .scale-lines-row,
+.stage-legend .scale-lines-unit,
+.stage-legend .run-time-v {
+  color: #c4c4cc;
+}
+.stage-legend-extra:empty {
+  display: none;
+}
+/* a label over a part: pill glass */
+.stage-marker {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.072), rgba(255, 255, 255, 0.026)),
+    var(--lg-floor-pill);
+  -webkit-backdrop-filter: var(--lg-blur-pill);
+  backdrop-filter: var(--lg-blur-pill);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), inset 0 0 0 1px rgba(255, 255, 255, 0.12), 0 8px 24px rgba(0, 0, 0, 0.55);
+  font-size: 11px;
+  color: var(--text-1);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.stage-marker-lock {
+  padding: 5px;
+}
+.stage-marker-lock span {
+  padding-right: 3px;
+}
+
+/* ================================================================ notice */
+
+.notice.glass {
+  position: fixed;
+  right: 24px;
+  bottom: 96px;
+  z-index: 58;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  max-width: 420px;
+  padding: 12px 14px 12px 18px;
+  border-radius: 16px;
+  font-size: 13px;
+  color: var(--text-1);
+}
+.notice-close {
+  flex: none;
+}
+
+/* ================================================================ sentence bar: save line */
+
+/* the whole place is said, never cut: the line takes its own row and wraps at any character of a long path */
+.bar-foot {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+.bar-save {
+  flex: 1 1 100%;
+  min-width: 0;
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+.bar-actions {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  margin-left: auto;
+}
+/* a long answer wraps inside its chip instead of running past the bar */
+.bar-group {
+  grid-template-columns: 64px minmax(0, 1fr);
+}
+.bar-chips .chip-answer {
+  height: auto;
+  min-height: 32px;
+  padding-block: 6px;
+  border-radius: 16px;
+  white-space: normal;
+  text-align: left;
+  line-height: 1.35;
+}
+/* the drawer's text sits on its own dark, like a card's: a solid part behind it no longer shows through the words */
+.drawer.glass .drawer-head,
+.drawer.glass .fact,
+.drawer.glass .facts-section,
+.drawer.glass .drawer-foot {
+  position: relative;
+  isolation: isolate;
+}
+.drawer.glass .drawer-head::before,
+.drawer.glass .fact::before,
+.drawer.glass .drawer-foot::before {
+  content: "";
+  position: absolute;
+  inset: -6px -12px;
+  z-index: -1;
+  border-radius: 14px;
+  /* darker than --text-scrim: the secondary text keeps 4.5:1 even over pure white behind the glass
+     (measured: 0.62 gave 3.3:1 there, 0.8 is past the 0.73 it needs) */
+  background: rgba(6, 6, 9, 0.8);
+  pointer-events: none;
+}
+.drawer.glass .drawer-head::before {
+  inset: 12px 14px 0 18px;
+}
+.drawer.glass .drawer-foot::before {
+  inset: 8px 14px 10px;
+}

@@ -1,0 +1,599 @@
+{
+ "request": {
+  "jsonrpc": "2.0",
+  "id": 36,
+  "method": "catalog.loads"
+ },
+ "response": {
+  "jsonrpc": "2.0",
+  "id": 36,
+  "result": {
+   "loads": [
+    {
+     "id": "ambient_pressure",
+     "label": {
+      "key": null,
+      "text": "Ambient pressure",
+      "source": "core",
+      "from": "g4catalog.Load.label"
+     },
+     "question": {
+      "key": null,
+      "text": "What pressure is it under?",
+      "source": "core",
+      "from": "g4catalog.Load.question"
+     },
+     "quantity": "pressure",
+     "unit": "Pa",
+     "default": 101325.0,
+     "typical": [
+      {
+       "label": {
+        "key": null,
+        "text": "1 atm, sea level",
+        "source": "core",
+        "from": "g4catalog.Load.typical"
+       },
+       "value": 101325.0
+      },
+      {
+       "label": {
+        "key": null,
+        "text": "Vacuum",
+        "source": "core",
+        "from": "g4catalog.Load.typical"
+       },
+       "value": 0.0
+      },
+      {
+       "label": {
+        "key": null,
+        "text": "PWR primary, 155 bar",
+        "source": "core",
+        "from": "g4catalog.Load.typical"
+       },
+       "value": 15500000.0
+      },
+      {
+       "label": {
+        "key": null,
+        "text": "BWR, 70 bar",
+        "source": "core",
+        "from": "g4catalog.Load.typical"
+       },
+       "value": 7000000.0
+      },
+      {
+       "label": {
+        "key": null,
+        "text": "Gas cylinder, 200 bar",
+        "source": "core",
+        "from": "g4catalog.Load.typical"
+       },
+       "value": 20000000.0
+      }
+     ],
+     "common": true,
+     "above": null,
+     "above_why": null,
+     "note": {
+      "key": null,
+      "text": "One atmosphere unless it is inside a vessel or outside one.",
+      "source": "core",
+      "from": "g4catalog.Load.note"
+     },
+     "applies_when": "has_matter",
+     "bodies": [
+      "Body 1"
+     ],
+     "display_units": [
+      {
+       "unit": "Pa",
+       "scale": 1.0,
+       "offset": 0.0,
+       "catalogue_unit": "Pa"
+      },
+      {
+       "unit": "kPa",
+       "scale": 1000.0,
+       "offset": 0.0,
+       "catalogue_unit": "Pa"
+      },
+      {
+       "unit": "MPa",
+       "scale": 1000000.0,
+       "offset": 0.0,
+       "catalogue_unit": "Pa"
+      },
+      {
+       "unit": "GPa",
+       "scale": 1000000000.0,
+       "offset": 0.0,
+       "catalogue_unit": "Pa"
+      },
+      {
+       "unit": "bar",
+       "scale": 100000.0,
+       "offset": 0.0,
+       "catalogue_unit": "Pa"
+      },
+      {
+       "unit": "atm",
+       "scale": 101325.0,
+       "offset": 0.0,
+       "catalogue_unit": "Pa"
+      }
+     ]
+    },
+    {
+     "id": "heat_load",
+     "label": {
+      "key": null,
+      "text": "Heating power",
+      "source": "core",
+      "from": "g4catalog.Load.label"
+     },
+     "question": {
+      "key": null,
+      "text": "How much heat is going into it?",
+      "source": "core",
+      "from": "g4catalog.Load.question"
+     },
+     "quantity": "heat_source",
+     "unit": "W",
+     "default": 0.0,
+     "typical": [
+      {
+       "label": {
+        "key": null,
+        "text": "A small heater, 100 W",
+        "source": "core",
+        "from": "g4catalog.Load.typical"
+       },
+       "value": 100.0
+      },
+      {
+       "label": {
+        "key": null,
+        "text": "A kilowatt",
+        "source": "core",
+        "from": "g4catalog.Load.typical"
+       },
+       "value": 1000.0
+      }
+     ],
+     "common": false,
+     "above": null,
+     "above_why": null,
+     "note": {
+      "key": null,
+      "text": "A heater, a neighbouring process, anything the model is not being asked to work out for itself.",
+      "source": "core",
+      "from": "g4catalog.Load.note"
+     },
+     "applies_when": "has_matter",
+     "bodies": [
+      "Body 1"
+     ],
+     "display_units": [
+      {
+       "unit": "W",
+       "scale": 1.0,
+       "offset": 0.0,
+       "catalogue_unit": "W"
+      },
+      {
+       "unit": "kW",
+       "scale": 1000.0,
+       "offset": 0.0,
+       "catalogue_unit": "W"
+      },
+      {
+       "unit": "MW",
+       "scale": 1000000.0,
+       "offset": 0.0,
+       "catalogue_unit": "W"
+      }
+     ]
+    },
+    {
+     "id": "dose_rate",
+     "label": {
+      "key": null,
+      "text": "Dose rate",
+      "source": "core",
+      "from": "g4catalog.Load.label"
+     },
+     "question": {
+      "key": null,
+      "text": "How hard is it being irradiated?",
+      "source": "core",
+      "from": "g4catalog.Load.question"
+     },
+     "quantity": "dose_rate",
+     "unit": "Gy/s",
+     "default": 0.0,
+     "typical": [
+      {
+       "label": {
+        "key": null,
+        "text": "A strong gamma cell, 10 Gy/s",
+        "source": "core",
+        "from": "g4catalog.Load.typical"
+       },
+       "value": 10.0
+      },
+      {
+       "label": {
+        "key": null,
+        "text": "In-core, 1000 Gy/s",
+        "source": "core",
+        "from": "g4catalog.Load.typical"
+       },
+       "value": 1000.0
+      }
+     ],
+     "common": false,
+     "above": null,
+     "above_why": null,
+     "note": {
+      "key": null,
+      "text": "Energy deposited per kilogram per second. State this when you do not want transport computed for it.",
+      "source": "core",
+      "from": "g4catalog.Load.note"
+     },
+     "applies_when": "has_matter",
+     "bodies": [
+      "Body 1"
+     ],
+     "display_units": [
+      {
+       "unit": "Gy/s",
+       "scale": 1.0,
+       "offset": 0.0,
+       "catalogue_unit": "Gy/s"
+      }
+     ]
+    },
+    {
+     "id": "niel_rate",
+     "label": {
+      "key": null,
+      "text": "Displacement dose rate",
+      "source": "core",
+      "from": "g4catalog.Load.label"
+     },
+     "question": {
+      "key": null,
+      "text": "How fast is it taking lattice damage?",
+      "source": "core",
+      "from": "g4catalog.Load.question"
+     },
+     "quantity": "niel_rate",
+     "unit": "Gy/s",
+     "default": 0.0,
+     "typical": [],
+     "common": false,
+     "above": null,
+     "above_why": null,
+     "note": {
+      "key": null,
+      "text": "The non-ionising part only. Never the same number as the dose rate, and usually a small fraction of it.",
+      "source": "core",
+      "from": "g4catalog.Load.note"
+     },
+     "applies_when": "solid",
+     "bodies": [
+      "Body 1"
+     ],
+     "display_units": [
+      {
+       "unit": "Gy/s",
+       "scale": 1.0,
+       "offset": 0.0,
+       "catalogue_unit": "Gy/s"
+      }
+     ]
+    },
+    {
+     "id": "applied_stress",
+     "label": {
+      "key": null,
+      "text": "Applied stress",
+      "source": "core",
+      "from": "g4catalog.Load.label"
+     },
+     "question": {
+      "key": null,
+      "text": "What load is on it?",
+      "source": "core",
+      "from": "g4catalog.Load.question"
+     },
+     "quantity": "applied_stress",
+     "unit": "Pa",
+     "default": 0.0,
+     "typical": [
+      {
+       "label": {
+        "key": null,
+        "text": "100 MPa",
+        "source": "core",
+        "from": "g4catalog.Load.typical"
+       },
+       "value": 100000000.0
+      },
+      {
+       "label": {
+        "key": null,
+        "text": "Half of typical steel yield",
+        "source": "core",
+        "from": "g4catalog.Load.typical"
+       },
+       "value": 100000000.0
+      }
+     ],
+     "common": false,
+     "above": null,
+     "above_why": null,
+     "note": {
+      "key": null,
+      "text": "A mechanical load from outside - internal pressure on a wall, the weight of what it carries, a bolt preload.",
+      "source": "core",
+      "from": "g4catalog.Load.note"
+     },
+     "applies_when": "solid",
+     "bodies": [
+      "Body 1"
+     ],
+     "display_units": [
+      {
+       "unit": "Pa",
+       "scale": 1.0,
+       "offset": 0.0,
+       "catalogue_unit": "Pa"
+      },
+      {
+       "unit": "kPa",
+       "scale": 1000.0,
+       "offset": 0.0,
+       "catalogue_unit": "Pa"
+      },
+      {
+       "unit": "MPa",
+       "scale": 1000000.0,
+       "offset": 0.0,
+       "catalogue_unit": "Pa"
+      },
+      {
+       "unit": "GPa",
+       "scale": 1000000000.0,
+       "offset": 0.0,
+       "catalogue_unit": "Pa"
+      },
+      {
+       "unit": "bar",
+       "scale": 100000.0,
+       "offset": 0.0,
+       "catalogue_unit": "Pa"
+      },
+      {
+       "unit": "atm",
+       "scale": 101325.0,
+       "offset": 0.0,
+       "catalogue_unit": "Pa"
+      }
+     ]
+    },
+    {
+     "id": "applied_force",
+     "label": {
+      "key": null,
+      "text": "Applied force",
+      "source": "core",
+      "from": "g4catalog.Load.label"
+     },
+     "question": {
+      "key": null,
+      "text": "What force is on it?",
+      "source": "core",
+      "from": "g4catalog.Load.question"
+     },
+     "quantity": "force",
+     "unit": "N",
+     "default": 0.0,
+     "typical": [],
+     "common": false,
+     "above": null,
+     "above_why": null,
+     "note": null,
+     "applies_when": "solid",
+     "bodies": [
+      "Body 1"
+     ],
+     "display_units": [
+      {
+       "unit": "N",
+       "scale": 1.0,
+       "offset": 0.0,
+       "catalogue_unit": "N"
+      }
+     ]
+    },
+    {
+     "id": "strain_rate",
+     "label": {
+      "key": null,
+      "text": "Imposed strain rate",
+      "source": "core",
+      "from": "g4catalog.Load.label"
+     },
+     "question": {
+      "key": null,
+      "text": "Is it being stretched or compressed at a set rate?",
+      "source": "core",
+      "from": "g4catalog.Load.question"
+     },
+     "quantity": "strain_rate",
+     "unit": "1/s",
+     "default": 0.0,
+     "typical": [],
+     "common": false,
+     "above": null,
+     "above_why": null,
+     "note": {
+      "key": null,
+      "text": "For a test piece pulled at a fixed rate, rather than one under a fixed load.",
+      "source": "core",
+      "from": "g4catalog.Load.note"
+     },
+     "applies_when": "solid",
+     "bodies": [
+      "Body 1"
+     ],
+     "display_units": [
+      {
+       "unit": "1/s",
+       "scale": 1.0,
+       "offset": 0.0,
+       "catalogue_unit": "1/s"
+      }
+     ]
+    },
+    {
+     "id": "neutron_flux",
+     "label": {
+      "key": null,
+      "text": "Neutron flux",
+      "source": "core",
+      "from": "g4catalog.Load.label"
+     },
+     "question": {
+      "key": null,
+      "text": "What neutron flux is it in?",
+      "source": "core",
+      "from": "g4catalog.Load.question"
+     },
+     "quantity": "neutron_flux",
+     "unit": "n/cm2/s",
+     "default": 0.0,
+     "typical": [
+      {
+       "label": {
+        "key": null,
+        "text": "Research reactor thermal, 1e13",
+        "source": "core",
+        "from": "g4catalog.Load.typical"
+       },
+       "value": 10000000000000.0
+      },
+      {
+       "label": {
+        "key": null,
+        "text": "Power reactor fast, 1e14",
+        "source": "core",
+        "from": "g4catalog.Load.typical"
+       },
+       "value": 100000000000000.0
+      }
+     ],
+     "common": false,
+     "above": null,
+     "above_why": null,
+     "note": null,
+     "applies_when": "has_matter",
+     "bodies": [
+      "Body 1"
+     ],
+     "display_units": [
+      {
+       "unit": "n/cm2/s",
+       "scale": 1.0,
+       "offset": 0.0,
+       "catalogue_unit": "n/cm2/s"
+      }
+     ]
+    },
+    {
+     "id": "current",
+     "label": {
+      "key": null,
+      "text": "Electrical current",
+      "source": "core",
+      "from": "g4catalog.Load.label"
+     },
+     "question": {
+      "key": null,
+      "text": "What current is flowing through it?",
+      "source": "core",
+      "from": "g4catalog.Load.question"
+     },
+     "quantity": "current",
+     "unit": "A",
+     "default": 0.0,
+     "typical": [],
+     "common": false,
+     "above": null,
+     "above_why": null,
+     "note": null,
+     "applies_when": "has_matter",
+     "bodies": [
+      "Body 1"
+     ],
+     "display_units": [
+      {
+       "unit": "A",
+       "scale": 1.0,
+       "offset": 0.0,
+       "catalogue_unit": "A"
+      }
+     ]
+    },
+    {
+     "id": "mass_flow",
+     "label": {
+      "key": null,
+      "text": "Coolant flow",
+      "source": "core",
+      "from": "g4catalog.Load.label"
+     },
+     "question": {
+      "key": null,
+      "text": "How much coolant flows past it?",
+      "source": "core",
+      "from": "g4catalog.Load.question"
+     },
+     "quantity": "mass_flow",
+     "unit": "kg/s",
+     "default": 0.0,
+     "typical": [],
+     "common": false,
+     "above": 0.0,
+     "above_why": {
+      "key": null,
+      "text": "a stopped pump is not a coolant held at its inlet",
+      "source": "core",
+      "from": "g4catalog.Load.above_why"
+     },
+     "note": {
+      "key": null,
+      "text": "The coolant's mass flow, read by a coolant method on the same body (convection.correlation's m_dot). With none, the coolant is held at its inlet temperature, as if it were endless.",
+      "source": "core",
+      "from": "g4catalog.Load.note"
+     },
+     "applies_when": "has_matter",
+     "bodies": [
+      "Body 1"
+     ],
+     "display_units": [
+      {
+       "unit": "kg/s",
+       "scale": 1.0,
+       "offset": 0.0,
+       "catalogue_unit": "kg/s"
+      }
+     ]
+    }
+   ]
+  }
+ }
+}

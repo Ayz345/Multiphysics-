@@ -1,0 +1,15 @@
+node_modules/
+dist/
+target/
+__pycache__/
+*.pyc
+.tmp/
+.vite/
+*.log
+app/src-tauri/gen/
+# this machine's own: the helper's Python environment (anthropic SDK) and the configs that point at it
+.venv-assistant/
+app/multiphysics.config.json
+service/mpservice.config.json
+# what the evaluation runner writes
+assistant/eval_out/

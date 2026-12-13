@@ -1,0 +1,30 @@
+{
+ "request": {
+  "jsonrpc": "2.0",
+  "id": 169,
+  "method": "flow.answer",
+  "params": {
+   "card": "Z9.nothing",
+   "value": 1
+  }
+ },
+ "response": {
+  "jsonrpc": "2.0",
+  "id": 169,
+  "error": {
+   "code": -32000,
+   "message": "There is no card 'Z9.nothing' in the flow now.",
+   "data": {
+    "code": "no_such_card",
+    "text": {
+     "key": "error.no_such_card",
+     "text": "There is no card 'Z9.nothing' in the flow now.",
+     "source": "app",
+     "args": {
+      "card": "Z9.nothing"
+     }
+    }
+   }
+  }
+ }
+}

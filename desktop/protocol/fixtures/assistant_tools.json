@@ -1,0 +1,3386 @@
+{
+ "state": "assistant.tools for story B's vocabulary",
+ "request": {
+  "method": "assistant.tools"
+ },
+ "result": {
+  "version": "assistant/1",
+  "count": 31,
+  "tools": [
+   {
+    "name": "part.add",
+    "card": "system",
+    "description": "Add a part. To put it beside another part, give `place` (against, face, gap): never a centre you worked out. A size the person did not say is asked, not given.",
+    "input_schema": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "shape"
+     ],
+     "properties": {
+      "shape": {
+       "enum": [
+        "box",
+        "tube",
+        "sphere",
+        "layered"
+       ]
+      },
+      "name": {
+       "type": "string"
+      },
+      "size": {
+       "type": "object",
+       "additionalProperties": false,
+       "properties": {
+        "x": {
+         "type": "number"
+        },
+        "y": {
+         "type": "number"
+        },
+        "z": {
+         "type": "number"
+        },
+        "outer_diameter": {
+         "type": "number"
+        },
+        "inner_diameter": {
+         "type": "number"
+        },
+        "length": {
+         "type": "number"
+        }
+       }
+      },
+      "unit": {
+       "enum": [
+        "mm",
+        "cm",
+        "m"
+       ]
+      },
+      "position": {
+       "type": "object",
+       "additionalProperties": false,
+       "properties": {
+        "x": {
+         "type": "number"
+        },
+        "y": {
+         "type": "number"
+        },
+        "z": {
+         "type": "number"
+        }
+       }
+      },
+      "pos_unit": {
+       "enum": [
+        "mm",
+        "cm",
+        "m"
+       ]
+      },
+      "mother": {
+       "type": "string"
+      },
+      "layers": {
+       "type": "object"
+      },
+      "material": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "source"
+       ],
+       "properties": {
+        "source": {
+         "enum": [
+          "library",
+          "substance",
+          "mine",
+          "custom",
+          "empty",
+          "starter"
+         ]
+        },
+        "name": {
+         "type": "string"
+        },
+        "components": {
+         "type": "array",
+         "items": {
+          "type": "array"
+         }
+        },
+        "basis": {
+         "enum": [
+          "mole",
+          "mass"
+         ]
+        },
+        "density": {
+         "type": "number"
+        },
+        "phase": {
+         "type": "string"
+        },
+        "from": {
+         "type": "string"
+        },
+        "keep_in_catalog": {
+         "type": "boolean"
+        }
+       }
+      },
+      "temperature": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "value",
+        "unit"
+       ],
+       "properties": {
+        "value": {
+         "type": "number"
+        },
+        "unit": {
+         "type": "string",
+         "enum": [
+          "C",
+          "K"
+         ]
+        }
+       }
+      },
+      "place": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "against",
+        "face"
+       ],
+       "properties": {
+        "against": {
+         "enum": [
+          "Hücre A",
+          "Bariyer AB",
+          "Hücre B",
+          "Bariyer BC",
+          "Hücre C"
+         ]
+        },
+        "face": {
+         "enum": [
+          "x-",
+          "x+",
+          "y-",
+          "y+",
+          "z-",
+          "z+",
+          "end-",
+          "end+"
+         ]
+        },
+        "gap": {
+         "type": "object",
+         "additionalProperties": false,
+         "required": [
+          "value",
+          "unit"
+         ],
+         "properties": {
+          "value": {
+           "type": "number"
+          },
+          "unit": {
+           "type": "string",
+           "enum": [
+            "mm",
+            "cm",
+            "m"
+           ]
+          }
+         }
+        }
+       }
+      },
+      "open": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "row"
+       ],
+       "properties": {
+        "row": {
+         "type": "string"
+        },
+        "section": {
+         "type": "string"
+        }
+       }
+      },
+      "dry_run": {
+       "type": "boolean"
+      },
+      "source": {
+       "enum": [
+        "stated",
+        "catalogue",
+        "proposed"
+       ]
+      },
+      "sources": {
+       "type": "object",
+       "additionalProperties": {
+        "enum": [
+         "stated",
+         "catalogue",
+         "proposed"
+        ]
+       },
+       "description": "a different source for some of the values this edit writes, by parameter path (\"amounts.power\", \"time.start\", \"size\") or field id"
+      },
+      "quotes": {
+       "type": "object",
+       "additionalProperties": {
+        "type": "string"
+       },
+       "description": "the person's exact words every stated value reads from, by field id (\"size\", \"power\", \"start\"), by parameter path (\"amounts.power\", \"size.x\") or by field path (\"part:A/size\"); \"*\" for every field of the edit"
+      },
+      "catalogue": {
+       "type": "object",
+       "additionalProperties": {
+        "type": "string"
+       },
+       "description": "the catalogue entry a catalogue value is taken from, by parameter path: load:<id>, load:<id>/typical/<n>, param:<capability>/<method>/<name>, coupling:<iters|tol|relax>"
+      }
+     }
+    }
+   },
+   {
+    "name": "part.add_combined",
+    "card": "system",
+    "description": "One solid made of pieces (boxes, tubes, spheres) the person described: `op` fuse joins them, cut takes the `with` pieces out of `of`, common keeps what they share. OpenCASCADE builds and measures it and refuses what is not one solid. Every size is the person's, quoted; a size they did not say is asked, never given. A position they described in words (on top of, spread evenly, in the middle, right through) is a rule (`on`, `spread`, `centred_on`, `through`): the service works it out; never a position you computed. A shape that cannot be made of boxes, tubes and spheres with sizes is not built: say so, and that a STEP or BREP file can be brought in.",
+    "input_schema": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "op",
+      "of",
+      "with"
+     ],
+     "properties": {
+      "op": {
+       "enum": [
+        "cut",
+        "fuse",
+        "common"
+       ]
+      },
+      "of": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "shape"
+       ],
+       "properties": {
+        "shape": {
+         "enum": [
+          "box",
+          "tube",
+          "sphere"
+         ]
+        },
+        "size": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "x": {
+           "type": "number"
+          },
+          "y": {
+           "type": "number"
+          },
+          "z": {
+           "type": "number"
+          },
+          "outer_diameter": {
+           "type": "number"
+          },
+          "inner_diameter": {
+           "type": "number"
+          },
+          "length": {
+           "type": "number"
+          }
+         }
+        },
+        "unit": {
+         "enum": [
+          "mm",
+          "cm",
+          "m"
+         ]
+        },
+        "position": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "x": {
+           "type": "number"
+          },
+          "y": {
+           "type": "number"
+          },
+          "z": {
+           "type": "number"
+          }
+         },
+         "description": "the piece's centre in the part's own frame (the first piece's centre is its origin); leave it out where a rule places the piece"
+        },
+        "pos_unit": {
+         "enum": [
+          "mm",
+          "cm",
+          "m"
+         ]
+        },
+        "rotation": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "axis": {
+           "type": "array",
+           "items": {
+            "type": "number"
+           }
+          },
+          "angle": {
+           "type": "number"
+          }
+         }
+        },
+        "on": {
+         "type": "object",
+         "additionalProperties": false,
+         "required": [
+          "piece",
+          "face"
+         ],
+         "description": "rests on that piece's face, centred on it; the position is worked out by the service",
+         "properties": {
+          "piece": {
+           "type": [
+            "string",
+            "integer"
+           ],
+           "description": "\"of\", or the index of an earlier piece in `with`"
+          },
+          "face": {
+           "enum": [
+            "x-",
+            "x+",
+            "y-",
+            "y+",
+            "z-",
+            "z+"
+           ]
+          }
+         }
+        },
+        "spread": {
+         "type": "object",
+         "additionalProperties": false,
+         "required": [
+          "count",
+          "along"
+         ],
+         "description": "with `on`: `count` copies along an axis of the face, the end ones flush with its edges, equal gaps (worked out by the service); `count` is the person's number, quoted",
+         "properties": {
+          "count": {
+           "type": "integer",
+           "minimum": 2
+          },
+          "along": {
+           "enum": [
+            "x",
+            "y",
+            "z"
+           ]
+          }
+         }
+        },
+        "centred_on": {
+         "type": [
+          "string",
+          "integer"
+         ],
+         "description": "\"of\", or the index of an earlier piece in `with`"
+        },
+        "through": {
+         "type": "boolean",
+         "description": "with centred_on, a tube: right through the piece it is centred on (its length worked out)"
+        }
+       }
+      },
+      "with": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+         "shape"
+        ],
+        "properties": {
+         "shape": {
+          "enum": [
+           "box",
+           "tube",
+           "sphere"
+          ]
+         },
+         "size": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+           "x": {
+            "type": "number"
+           },
+           "y": {
+            "type": "number"
+           },
+           "z": {
+            "type": "number"
+           },
+           "outer_diameter": {
+            "type": "number"
+           },
+           "inner_diameter": {
+            "type": "number"
+           },
+           "length": {
+            "type": "number"
+           }
+          }
+         },
+         "unit": {
+          "enum": [
+           "mm",
+           "cm",
+           "m"
+          ]
+         },
+         "position": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+           "x": {
+            "type": "number"
+           },
+           "y": {
+            "type": "number"
+           },
+           "z": {
+            "type": "number"
+           }
+          },
+          "description": "the piece's centre in the part's own frame (the first piece's centre is its origin); leave it out where a rule places the piece"
+         },
+         "pos_unit": {
+          "enum": [
+           "mm",
+           "cm",
+           "m"
+          ]
+         },
+         "rotation": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+           "axis": {
+            "type": "array",
+            "items": {
+             "type": "number"
+            }
+           },
+           "angle": {
+            "type": "number"
+           }
+          }
+         },
+         "on": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+           "piece",
+           "face"
+          ],
+          "description": "rests on that piece's face, centred on it; the position is worked out by the service",
+          "properties": {
+           "piece": {
+            "type": [
+             "string",
+             "integer"
+            ],
+            "description": "\"of\", or the index of an earlier piece in `with`"
+           },
+           "face": {
+            "enum": [
+             "x-",
+             "x+",
+             "y-",
+             "y+",
+             "z-",
+             "z+"
+            ]
+           }
+          }
+         },
+         "spread": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+           "count",
+           "along"
+          ],
+          "description": "with `on`: `count` copies along an axis of the face, the end ones flush with its edges, equal gaps (worked out by the service); `count` is the person's number, quoted",
+          "properties": {
+           "count": {
+            "type": "integer",
+            "minimum": 2
+           },
+           "along": {
+            "enum": [
+             "x",
+             "y",
+             "z"
+            ]
+           }
+          }
+         },
+         "centred_on": {
+          "type": [
+           "string",
+           "integer"
+          ],
+          "description": "\"of\", or the index of an earlier piece in `with`"
+         },
+         "through": {
+          "type": "boolean",
+          "description": "with centred_on, a tube: right through the piece it is centred on (its length worked out)"
+         }
+        }
+       },
+       "minItems": 1
+      },
+      "name": {
+       "type": "string"
+      },
+      "position": {
+       "type": "object",
+       "additionalProperties": false,
+       "properties": {
+        "x": {
+         "type": "number"
+        },
+        "y": {
+         "type": "number"
+        },
+        "z": {
+         "type": "number"
+        }
+       }
+      },
+      "pos_unit": {
+       "enum": [
+        "mm",
+        "cm",
+        "m"
+       ]
+      },
+      "open": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "row"
+       ],
+       "properties": {
+        "row": {
+         "type": "string"
+        },
+        "section": {
+         "type": "string"
+        }
+       }
+      },
+      "dry_run": {
+       "type": "boolean"
+      },
+      "source": {
+       "enum": [
+        "stated",
+        "catalogue",
+        "proposed"
+       ]
+      },
+      "sources": {
+       "type": "object",
+       "additionalProperties": {
+        "enum": [
+         "stated",
+         "catalogue",
+         "proposed"
+        ]
+       },
+       "description": "a different source for some of the values this edit writes, by parameter path (\"amounts.power\", \"time.start\", \"size\") or field id"
+      },
+      "quotes": {
+       "type": "object",
+       "additionalProperties": {
+        "type": "string"
+       },
+       "description": "the person's exact words every stated value reads from, by field id (\"size\", \"power\", \"start\"), by parameter path (\"amounts.power\", \"size.x\") or by field path (\"part:A/size\"); \"*\" for every field of the edit"
+      },
+      "catalogue": {
+       "type": "object",
+       "additionalProperties": {
+        "type": "string"
+       },
+       "description": "the catalogue entry a catalogue value is taken from, by parameter path: load:<id>, load:<id>/typical/<n>, param:<capability>/<method>/<name>, coupling:<iters|tol|relax>"
+      }
+     }
+    }
+   },
+   {
+    "name": "part.edit",
+    "card": "system",
+    "description": "The system card's edit part.edit.",
+    "input_schema": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "part"
+     ],
+     "properties": {
+      "part": {
+       "enum": [
+        "Hücre A",
+        "Bariyer AB",
+        "Hücre B",
+        "Bariyer BC",
+        "Hücre C"
+       ]
+      },
+      "changes": {
+       "type": "object",
+       "additionalProperties": false,
+       "properties": {
+        "name": {
+         "type": "string"
+        },
+        "shape": {
+         "enum": [
+          "box",
+          "tube",
+          "sphere"
+         ]
+        },
+        "size": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "x": {
+           "type": "number"
+          },
+          "y": {
+           "type": "number"
+          },
+          "z": {
+           "type": "number"
+          },
+          "outer_diameter": {
+           "type": "number"
+          },
+          "inner_diameter": {
+           "type": "number"
+          },
+          "length": {
+           "type": "number"
+          }
+         }
+        },
+        "unit": {
+         "enum": [
+          "mm",
+          "cm",
+          "m"
+         ]
+        },
+        "position": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "x": {
+           "type": "number"
+          },
+          "y": {
+           "type": "number"
+          },
+          "z": {
+           "type": "number"
+          }
+         }
+        },
+        "pos_unit": {
+         "enum": [
+          "mm",
+          "cm",
+          "m"
+         ]
+        },
+        "mother": {
+         "type": "string"
+        },
+        "inner": {
+         "type": "object",
+         "additionalProperties": false,
+         "required": [
+          "value",
+          "unit"
+         ],
+         "properties": {
+          "value": {
+           "type": "number"
+          },
+          "unit": {
+           "type": "string",
+           "enum": [
+            "mm",
+            "cm",
+            "m"
+           ]
+          }
+         }
+        },
+        "thickness": {
+         "type": "object",
+         "additionalProperties": false,
+         "required": [
+          "value",
+          "unit"
+         ],
+         "properties": {
+          "value": {
+           "type": "number"
+          },
+          "unit": {
+           "type": "string",
+           "enum": [
+            "mm",
+            "cm",
+            "m"
+           ]
+          }
+         }
+        },
+        "temperature": {
+         "type": "object",
+         "additionalProperties": false,
+         "required": [
+          "value",
+          "unit"
+         ],
+         "properties": {
+          "value": {
+           "type": "number"
+          },
+          "unit": {
+           "type": "string",
+           "enum": [
+            "C",
+            "K"
+           ]
+          }
+         }
+        },
+        "turn": {
+         "type": [
+          "object",
+          "null"
+         ],
+         "additionalProperties": false,
+         "properties": {
+          "axis": {
+           "type": "array",
+           "items": {
+            "type": "number"
+           }
+          },
+          "angle": {
+           "type": "number"
+          }
+         }
+        },
+        "repeat": {
+         "type": [
+          "object",
+          "null"
+         ]
+        }
+       }
+      },
+      "place": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "against",
+        "face"
+       ],
+       "properties": {
+        "against": {
+         "enum": [
+          "Hücre A",
+          "Bariyer AB",
+          "Hücre B",
+          "Bariyer BC",
+          "Hücre C"
+         ]
+        },
+        "face": {
+         "enum": [
+          "x-",
+          "x+",
+          "y-",
+          "y+",
+          "z-",
+          "z+",
+          "end-",
+          "end+"
+         ]
+        },
+        "gap": {
+         "type": "object",
+         "additionalProperties": false,
+         "required": [
+          "value",
+          "unit"
+         ],
+         "properties": {
+          "value": {
+           "type": "number"
+          },
+          "unit": {
+           "type": "string",
+           "enum": [
+            "mm",
+            "cm",
+            "m"
+           ]
+          }
+         }
+        }
+       }
+      },
+      "open": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "row"
+       ],
+       "properties": {
+        "row": {
+         "type": "string"
+        },
+        "section": {
+         "type": "string"
+        }
+       }
+      },
+      "dry_run": {
+       "type": "boolean"
+      },
+      "source": {
+       "enum": [
+        "stated",
+        "catalogue",
+        "proposed"
+       ]
+      },
+      "sources": {
+       "type": "object",
+       "additionalProperties": {
+        "enum": [
+         "stated",
+         "catalogue",
+         "proposed"
+        ]
+       },
+       "description": "a different source for some of the values this edit writes, by parameter path (\"amounts.power\", \"time.start\", \"size\") or field id"
+      },
+      "quotes": {
+       "type": "object",
+       "additionalProperties": {
+        "type": "string"
+       },
+       "description": "the person's exact words every stated value reads from, by field id (\"size\", \"power\", \"start\"), by parameter path (\"amounts.power\", \"size.x\") or by field path (\"part:A/size\"); \"*\" for every field of the edit"
+      },
+      "catalogue": {
+       "type": "object",
+       "additionalProperties": {
+        "type": "string"
+       },
+       "description": "the catalogue entry a catalogue value is taken from, by parameter path: load:<id>, load:<id>/typical/<n>, param:<capability>/<method>/<name>, coupling:<iters|tol|relax>"
+      }
+     }
+    }
+   },
+   {
+    "name": "part.add_layer",
+    "card": "system",
+    "description": "The system card's edit part.add_layer.",
+    "input_schema": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "part"
+     ],
+     "properties": {
+      "part": {
+       "enum": [
+        "Hücre A",
+        "Bariyer AB",
+        "Hücre B",
+        "Bariyer BC",
+        "Hücre C"
+       ]
+      },
+      "thickness": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "value",
+        "unit"
+       ],
+       "properties": {
+        "value": {
+         "type": "number"
+        },
+        "unit": {
+         "type": "string",
+         "enum": [
+          "mm",
+          "cm",
+          "m"
+         ]
+        }
+       }
+      },
+      "open": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "row"
+       ],
+       "properties": {
+        "row": {
+         "type": "string"
+        },
+        "section": {
+         "type": "string"
+        }
+       }
+      },
+      "dry_run": {
+       "type": "boolean"
+      },
+      "source": {
+       "enum": [
+        "stated",
+        "catalogue",
+        "proposed"
+       ]
+      },
+      "sources": {
+       "type": "object",
+       "additionalProperties": {
+        "enum": [
+         "stated",
+         "catalogue",
+         "proposed"
+        ]
+       },
+       "description": "a different source for some of the values this edit writes, by parameter path (\"amounts.power\", \"time.start\", \"size\") or field id"
+      },
+      "quotes": {
+       "type": "object",
+       "additionalProperties": {
+        "type": "string"
+       },
+       "description": "the person's exact words every stated value reads from, by field id (\"size\", \"power\", \"start\"), by parameter path (\"amounts.power\", \"size.x\") or by field path (\"part:A/size\"); \"*\" for every field of the edit"
+      },
+      "catalogue": {
+       "type": "object",
+       "additionalProperties": {
+        "type": "string"
+       },
+       "description": "the catalogue entry a catalogue value is taken from, by parameter path: load:<id>, load:<id>/typical/<n>, param:<capability>/<method>/<name>, coupling:<iters|tol|relax>"
+      }
+     }
+    }
+   },
+   {
+    "name": "part.remove",
+    "card": "system",
+    "description": "The system card's edit part.remove.",
+    "input_schema": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "part"
+     ],
+     "properties": {
+      "part": {
+       "enum": [
+        "Hücre A",
+        "Bariyer AB",
+        "Hücre B",
+        "Bariyer BC",
+        "Hücre C"
+       ]
+      },
+      "all_instances": {
+       "type": "boolean"
+      },
+      "open": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "row"
+       ],
+       "properties": {
+        "row": {
+         "type": "string"
+        },
+        "section": {
+         "type": "string"
+        }
+       }
+      },
+      "dry_run": {
+       "type": "boolean"
+      },
+      "source": {
+       "enum": [
+        "stated",
+        "catalogue",
+        "proposed"
+       ]
+      },
+      "sources": {
+       "type": "object",
+       "additionalProperties": {
+        "enum": [
+         "stated",
+         "catalogue",
+         "proposed"
+        ]
+       },
+       "description": "a different source for some of the values this edit writes, by parameter path (\"amounts.power\", \"time.start\", \"size\") or field id"
+      },
+      "quotes": {
+       "type": "object",
+       "additionalProperties": {
+        "type": "string"
+       },
+       "description": "the person's exact words every stated value reads from, by field id (\"size\", \"power\", \"start\"), by parameter path (\"amounts.power\", \"size.x\") or by field path (\"part:A/size\"); \"*\" for every field of the edit"
+      },
+      "catalogue": {
+       "type": "object",
+       "additionalProperties": {
+        "type": "string"
+       },
+       "description": "the catalogue entry a catalogue value is taken from, by parameter path: load:<id>, load:<id>/typical/<n>, param:<capability>/<method>/<name>, coupling:<iters|tol|relax>"
+      }
+     }
+    }
+   },
+   {
+    "name": "part.material",
+    "card": "system",
+    "description": "Give parts a material: a library id from catalog.search (check it with assistant.check_material), or a recipe of substance ids.",
+    "input_schema": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "parts",
+      "choice"
+     ],
+     "properties": {
+      "parts": {
+       "type": "array",
+       "items": {
+        "enum": [
+         "Hücre A",
+         "Bariyer AB",
+         "Hücre B",
+         "Bariyer BC",
+         "Hücre C"
+        ]
+       }
+      },
+      "choice": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "source"
+       ],
+       "properties": {
+        "source": {
+         "enum": [
+          "library",
+          "substance",
+          "mine",
+          "custom",
+          "empty",
+          "starter"
+         ]
+        },
+        "name": {
+         "type": "string"
+        },
+        "components": {
+         "type": "array",
+         "items": {
+          "type": "array"
+         }
+        },
+        "basis": {
+         "enum": [
+          "mole",
+          "mass"
+         ]
+        },
+        "density": {
+         "type": "number"
+        },
+        "phase": {
+         "type": "string"
+        },
+        "from": {
+         "type": "string"
+        },
+        "keep_in_catalog": {
+         "type": "boolean"
+        }
+       }
+      },
+      "open": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "row"
+       ],
+       "properties": {
+        "row": {
+         "type": "string"
+        },
+        "section": {
+         "type": "string"
+        }
+       }
+      },
+      "dry_run": {
+       "type": "boolean"
+      },
+      "source": {
+       "enum": [
+        "stated",
+        "catalogue",
+        "proposed"
+       ]
+      },
+      "sources": {
+       "type": "object",
+       "additionalProperties": {
+        "enum": [
+         "stated",
+         "catalogue",
+         "proposed"
+        ]
+       },
+       "description": "a different source for some of the values this edit writes, by parameter path (\"amounts.power\", \"time.start\", \"size\") or field id"
+      },
+      "quotes": {
+       "type": "object",
+       "additionalProperties": {
+        "type": "string"
+       },
+       "description": "the person's exact words every stated value reads from, by field id (\"size\", \"power\", \"start\"), by parameter path (\"amounts.power\", \"size.x\") or by field path (\"part:A/size\"); \"*\" for every field of the edit"
+      },
+      "catalogue": {
+       "type": "object",
+       "additionalProperties": {
+        "type": "string"
+       },
+       "description": "the catalogue entry a catalogue value is taken from, by parameter path: load:<id>, load:<id>/typical/<n>, param:<capability>/<method>/<name>, coupling:<iters|tol|relax>"
+      }
+     }
+    }
+   },
+   {
+    "name": "part.property",
+    "card": "system",
+    "description": "The system card's edit part.property.",
+    "input_schema": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "part",
+      "name"
+     ],
+     "properties": {
+      "part": {
+       "enum": [
+        "Hücre A",
+        "Bariyer AB",
+        "Hücre B",
+        "Bariyer BC",
+        "Hücre C"
+       ]
+      },
+      "name": {
+       "type": "string"
+      },
+      "value": {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      "unit": {
+       "type": "string",
+       "description": "the value's unit (g/cm3 for a density, W/m/K, J/kg/K...): assistant.apply checks it and converts to the property's own unit"
+      },
+      "open": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "row"
+       ],
+       "properties": {
+        "row": {
+         "type": "string"
+        },
+        "section": {
+         "type": "string"
+        }
+       }
+      },
+      "dry_run": {
+       "type": "boolean"
+      },
+      "source": {
+       "enum": [
+        "stated",
+        "catalogue",
+        "proposed"
+       ]
+      },
+      "sources": {
+       "type": "object",
+       "additionalProperties": {
+        "enum": [
+         "stated",
+         "catalogue",
+         "proposed"
+        ]
+       },
+       "description": "a different source for some of the values this edit writes, by parameter path (\"amounts.power\", \"time.start\", \"size\") or field id"
+      },
+      "quotes": {
+       "type": "object",
+       "additionalProperties": {
+        "type": "string"
+       },
+       "description": "the person's exact words every stated value reads from, by field id (\"size\", \"power\", \"start\"), by parameter path (\"amounts.power\", \"size.x\") or by field path (\"part:A/size\"); \"*\" for every field of the edit"
+      },
+      "catalogue": {
+       "type": "object",
+       "additionalProperties": {
+        "type": "string"
+       },
+       "description": "the catalogue entry a catalogue value is taken from, by parameter path: load:<id>, load:<id>/typical/<n>, param:<capability>/<method>/<name>, coupling:<iters|tol|relax>"
+      }
+     }
+    }
+   },
+   {
+    "name": "contact.set",
+    "card": "system",
+    "description": "The system card's edit contact.set.",
+    "input_schema": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "between"
+     ],
+     "properties": {
+      "between": {
+       "type": "array",
+       "items": {
+        "enum": [
+         "Hücre A",
+         "Bariyer AB",
+         "Hücre B",
+         "Bariyer BC",
+         "Hücre C"
+        ]
+       }
+      },
+      "resistance": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "value",
+        "unit"
+       ],
+       "properties": {
+        "value": {
+         "type": "number"
+        },
+        "unit": {
+         "type": "string",
+         "enum": [
+          "m2K/W"
+         ]
+        }
+       }
+      },
+      "open": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "row"
+       ],
+       "properties": {
+        "row": {
+         "type": "string"
+        },
+        "section": {
+         "type": "string"
+        }
+       }
+      },
+      "dry_run": {
+       "type": "boolean"
+      },
+      "source": {
+       "enum": [
+        "stated",
+        "catalogue",
+        "proposed"
+       ]
+      },
+      "sources": {
+       "type": "object",
+       "additionalProperties": {
+        "enum": [
+         "stated",
+         "catalogue",
+         "proposed"
+        ]
+       },
+       "description": "a different source for some of the values this edit writes, by parameter path (\"amounts.power\", \"time.start\", \"size\") or field id"
+      },
+      "quotes": {
+       "type": "object",
+       "additionalProperties": {
+        "type": "string"
+       },
+       "description": "the person's exact words every stated value reads from, by field id (\"size\", \"power\", \"start\"), by parameter path (\"amounts.power\", \"size.x\") or by field path (\"part:A/size\"); \"*\" for every field of the edit"
+      },
+      "catalogue": {
+       "type": "object",
+       "additionalProperties": {
+        "type": "string"
+       },
+       "description": "the catalogue entry a catalogue value is taken from, by parameter path: load:<id>, load:<id>/typical/<n>, param:<capability>/<method>/<name>, coupling:<iters|tol|relax>"
+      }
+     }
+    }
+   },
+   {
+    "name": "effect.add",
+    "card": "effects",
+    "description": "The effects card's edit effect.add.",
+    "input_schema": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "kind"
+     ],
+     "properties": {
+      "kind": {
+       "enum": [
+        "heating",
+        "heat_loss",
+        "fluid_cooling",
+        "held",
+        "mechanical",
+        "pressure",
+        "dose",
+        "neutron_flux",
+        "lattice_damage",
+        "current"
+       ]
+      },
+      "sub": {
+       "type": "string"
+      },
+      "parts": {
+       "type": "array",
+       "items": {
+        "enum": [
+         "Hücre A",
+         "Bariyer AB",
+         "Hücre B",
+         "Bariyer BC",
+         "Hücre C"
+        ]
+       }
+      },
+      "open": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "row"
+       ],
+       "properties": {
+        "row": {
+         "type": "string"
+        },
+        "section": {
+         "type": "string"
+        }
+       }
+      },
+      "dry_run": {
+       "type": "boolean"
+      },
+      "source": {
+       "enum": [
+        "stated",
+        "catalogue",
+        "proposed"
+       ]
+      },
+      "sources": {
+       "type": "object",
+       "additionalProperties": {
+        "enum": [
+         "stated",
+         "catalogue",
+         "proposed"
+        ]
+       },
+       "description": "a different source for some of the values this edit writes, by parameter path (\"amounts.power\", \"time.start\", \"size\") or field id"
+      },
+      "quotes": {
+       "type": "object",
+       "additionalProperties": {
+        "type": "string"
+       },
+       "description": "the person's exact words every stated value reads from, by field id (\"size\", \"power\", \"start\"), by parameter path (\"amounts.power\", \"size.x\") or by field path (\"part:A/size\"); \"*\" for every field of the edit"
+      },
+      "catalogue": {
+       "type": "object",
+       "additionalProperties": {
+        "type": "string"
+       },
+       "description": "the catalogue entry a catalogue value is taken from, by parameter path: load:<id>, load:<id>/typical/<n>, param:<capability>/<method>/<name>, coupling:<iters|tol|relax>"
+      }
+     }
+    }
+   },
+   {
+    "name": "effect.set",
+    "card": "effects",
+    "description": "Set an effect's amounts ({value, unit}), its parts and its time shape.",
+    "input_schema": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "effect"
+     ],
+     "properties": {
+      "effect": {
+       "type": "string"
+      },
+      "amounts": {
+       "type": "object",
+       "additionalProperties": false,
+       "properties": {
+        "power": {
+         "type": [
+          "object",
+          "null"
+         ],
+         "additionalProperties": false,
+         "required": [
+          "value"
+         ],
+         "properties": {
+          "value": {
+           "type": "number"
+          },
+          "unit": {
+           "type": "string"
+          }
+         }
+        },
+        "surroundings": {
+         "type": [
+          "object",
+          "null"
+         ],
+         "additionalProperties": false,
+         "required": [
+          "value"
+         ],
+         "properties": {
+          "value": {
+           "type": "number"
+          },
+          "unit": {
+           "type": "string"
+          }
+         }
+        },
+        "h": {
+         "type": [
+          "object",
+          "null"
+         ],
+         "additionalProperties": false,
+         "required": [
+          "value"
+         ],
+         "properties": {
+          "value": {
+           "type": "number"
+          },
+          "unit": {
+           "type": "string"
+          }
+         }
+        },
+        "temperature": {
+         "type": [
+          "object",
+          "null"
+         ],
+         "additionalProperties": false,
+         "required": [
+          "value"
+         ],
+         "properties": {
+          "value": {
+           "type": "number"
+          },
+          "unit": {
+           "type": "string"
+          }
+         }
+        },
+        "inlet": {
+         "type": [
+          "object",
+          "null"
+         ],
+         "additionalProperties": false,
+         "required": [
+          "value"
+         ],
+         "properties": {
+          "value": {
+           "type": "number"
+          },
+          "unit": {
+           "type": "string"
+          }
+         }
+        },
+        "flow": {
+         "type": [
+          "object",
+          "null"
+         ],
+         "additionalProperties": false,
+         "required": [
+          "value"
+         ],
+         "properties": {
+          "value": {
+           "type": "number"
+          },
+          "unit": {
+           "type": "string"
+          }
+         }
+        },
+        "cp": {
+         "type": [
+          "object",
+          "null"
+         ],
+         "additionalProperties": false,
+         "required": [
+          "value"
+         ],
+         "properties": {
+          "value": {
+           "type": "number"
+          },
+          "unit": {
+           "type": "string"
+          }
+         }
+        },
+        "pressure": {
+         "type": [
+          "object",
+          "null"
+         ],
+         "additionalProperties": false,
+         "required": [
+          "value"
+         ],
+         "properties": {
+          "value": {
+           "type": "number"
+          },
+          "unit": {
+           "type": "string"
+          }
+         }
+        },
+        "rate": {
+         "type": [
+          "object",
+          "null"
+         ],
+         "additionalProperties": false,
+         "required": [
+          "value"
+         ],
+         "properties": {
+          "value": {
+           "type": "number"
+          },
+          "unit": {
+           "type": "string"
+          }
+         }
+        },
+        "flux": {
+         "type": [
+          "object",
+          "null"
+         ],
+         "additionalProperties": false,
+         "required": [
+          "value"
+         ],
+         "properties": {
+          "value": {
+           "type": "number"
+          },
+          "unit": {
+           "type": "string"
+          }
+         }
+        },
+        "current": {
+         "type": [
+          "object",
+          "null"
+         ],
+         "additionalProperties": false,
+         "required": [
+          "value"
+         ],
+         "properties": {
+          "value": {
+           "type": "number"
+          },
+          "unit": {
+           "type": "string"
+          }
+         }
+        },
+        "load": {
+         "type": [
+          "object",
+          "null"
+         ],
+         "additionalProperties": false,
+         "required": [
+          "value"
+         ],
+         "properties": {
+          "value": {
+           "type": "number"
+          },
+          "unit": {
+           "type": "string"
+          }
+         }
+        },
+        "hydraulic_diameter": {
+         "type": [
+          "object",
+          "null"
+         ],
+         "additionalProperties": false,
+         "required": [
+          "value"
+         ],
+         "properties": {
+          "value": {
+           "type": "number"
+          },
+          "unit": {
+           "type": "string"
+          }
+         }
+        },
+        "flow_area": {
+         "type": [
+          "object",
+          "null"
+         ],
+         "additionalProperties": false,
+         "required": [
+          "value"
+         ],
+         "properties": {
+          "value": {
+           "type": "number"
+          },
+          "unit": {
+           "type": "string"
+          }
+         }
+        },
+        "fluid_conductivity": {
+         "type": [
+          "object",
+          "null"
+         ],
+         "additionalProperties": false,
+         "required": [
+          "value"
+         ],
+         "properties": {
+          "value": {
+           "type": "number"
+          },
+          "unit": {
+           "type": "string"
+          }
+         }
+        },
+        "viscosity": {
+         "type": [
+          "object",
+          "null"
+         ],
+         "additionalProperties": false,
+         "required": [
+          "value"
+         ],
+         "properties": {
+          "value": {
+           "type": "number"
+          },
+          "unit": {
+           "type": "string"
+          }
+         }
+        }
+       }
+      },
+      "where": {
+       "type": "object",
+       "additionalProperties": false,
+       "properties": {
+        "parts": {
+         "type": "array",
+         "items": {
+          "enum": [
+           "Hücre A",
+           "Bariyer AB",
+           "Hücre B",
+           "Bariyer BC",
+           "Hücre C"
+          ]
+         }
+        },
+        "part": {
+         "enum": [
+          "Hücre A",
+          "Bariyer AB",
+          "Hücre B",
+          "Bariyer BC",
+          "Hücre C"
+         ]
+        },
+        "face": {
+         "type": "string"
+        }
+       }
+      },
+      "time": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "shape"
+       ],
+       "properties": {
+        "shape": {
+         "enum": [
+          "constant",
+          "pulse",
+          "ramp",
+          "step",
+          "table",
+          "repeat",
+          "decay"
+         ]
+        },
+        "start": {
+         "type": "object",
+         "additionalProperties": false,
+         "required": [
+          "value",
+          "unit"
+         ],
+         "properties": {
+          "value": {
+           "type": "number"
+          },
+          "unit": {
+           "type": "string",
+           "enum": [
+            "s",
+            "min",
+            "h",
+            "day",
+            "year"
+           ]
+          }
+         }
+        },
+        "lasts": {
+         "type": "object",
+         "additionalProperties": false,
+         "required": [
+          "value",
+          "unit"
+         ],
+         "properties": {
+          "value": {
+           "type": "number"
+          },
+          "unit": {
+           "type": "string",
+           "enum": [
+            "s",
+            "min",
+            "h",
+            "day",
+            "year"
+           ]
+          }
+         }
+        },
+        "every": {
+         "type": "object",
+         "additionalProperties": false,
+         "required": [
+          "value",
+          "unit"
+         ],
+         "properties": {
+          "value": {
+           "type": "number"
+          },
+          "unit": {
+           "type": "string",
+           "enum": [
+            "s",
+            "min",
+            "h",
+            "day",
+            "year"
+           ]
+          }
+         }
+        },
+        "tau": {
+         "type": "object",
+         "additionalProperties": false,
+         "required": [
+          "value",
+          "unit"
+         ],
+         "properties": {
+          "value": {
+           "type": "number"
+          },
+          "unit": {
+           "type": "string",
+           "enum": [
+            "s",
+            "min",
+            "h",
+            "day",
+            "year"
+           ]
+          }
+         }
+        },
+        "until": {
+         "type": "object",
+         "additionalProperties": false,
+         "required": [
+          "value",
+          "unit"
+         ],
+         "properties": {
+          "value": {
+           "type": "number"
+          },
+          "unit": {
+           "type": "string",
+           "enum": [
+            "s",
+            "min",
+            "h",
+            "day",
+            "year"
+           ]
+          }
+         }
+        },
+        "outside": {
+         "type": "object",
+         "additionalProperties": false,
+         "required": [
+          "value",
+          "unit"
+         ],
+         "properties": {
+          "value": {
+           "type": "number"
+          },
+          "unit": {
+           "type": "string"
+          }
+         }
+        },
+        "points": {
+         "type": "array",
+         "items": {
+          "type": "array"
+         }
+        },
+        "points_text": {
+         "type": "string"
+        },
+        "time_unit": {
+         "enum": [
+          "s",
+          "min",
+          "h",
+          "day",
+          "year"
+         ]
+        },
+        "value_unit": {
+         "type": "string"
+        }
+       }
+      },
+      "sub": {
+       "type": "string"
+      },
+      "open": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "row"
+       ],
+       "properties": {
+        "row": {
+         "type": "string"
+        },
+        "section": {
+         "type": "string"
+        }
+       }
+      },
+      "dry_run": {
+       "type": "boolean"
+      },
+      "source": {
+       "enum": [
+        "stated",
+        "catalogue",
+        "proposed"
+       ]
+      },
+      "sources": {
+       "type": "object",
+       "additionalProperties": {
+        "enum": [
+         "stated",
+         "catalogue",
+         "proposed"
+        ]
+       },
+       "description": "a different source for some of the values this edit writes, by parameter path (\"amounts.power\", \"time.start\", \"size\") or field id"
+      },
+      "quotes": {
+       "type": "object",
+       "additionalProperties": {
+        "type": "string"
+       },
+       "description": "the person's exact words every stated value reads from, by field id (\"size\", \"power\", \"start\"), by parameter path (\"amounts.power\", \"size.x\") or by field path (\"part:A/size\"); \"*\" for every field of the edit"
+      },
+      "catalogue": {
+       "type": "object",
+       "additionalProperties": {
+        "type": "string"
+       },
+       "description": "the catalogue entry a catalogue value is taken from, by parameter path: load:<id>, load:<id>/typical/<n>, param:<capability>/<method>/<name>, coupling:<iters|tol|relax>"
+      }
+     }
+    }
+   },
+   {
+    "name": "effect.remove",
+    "card": "effects",
+    "description": "The effects card's edit effect.remove.",
+    "input_schema": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "effect"
+     ],
+     "properties": {
+      "effect": {
+       "type": "string"
+      },
+      "open": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "row"
+       ],
+       "properties": {
+        "row": {
+         "type": "string"
+        },
+        "section": {
+         "type": "string"
+        }
+       }
+      },
+      "dry_run": {
+       "type": "boolean"
+      },
+      "source": {
+       "enum": [
+        "stated",
+        "catalogue",
+        "proposed"
+       ]
+      },
+      "sources": {
+       "type": "object",
+       "additionalProperties": {
+        "enum": [
+         "stated",
+         "catalogue",
+         "proposed"
+        ]
+       },
+       "description": "a different source for some of the values this edit writes, by parameter path (\"amounts.power\", \"time.start\", \"size\") or field id"
+      },
+      "quotes": {
+       "type": "object",
+       "additionalProperties": {
+        "type": "string"
+       },
+       "description": "the person's exact words every stated value reads from, by field id (\"size\", \"power\", \"start\"), by parameter path (\"amounts.power\", \"size.x\") or by field path (\"part:A/size\"); \"*\" for every field of the edit"
+      },
+      "catalogue": {
+       "type": "object",
+       "additionalProperties": {
+        "type": "string"
+       },
+       "description": "the catalogue entry a catalogue value is taken from, by parameter path: load:<id>, load:<id>/typical/<n>, param:<capability>/<method>/<name>, coupling:<iters|tol|relax>"
+      }
+     }
+    }
+   },
+   {
+    "name": "study.set_sentence",
+    "card": "question",
+    "description": "Never called by the assistant: the person's sentence is used as typed.",
+    "input_schema": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "text"
+     ],
+     "properties": {
+      "text": {
+       "type": "string"
+      }
+     }
+    }
+   },
+   {
+    "name": "study.set_kind",
+    "card": "question",
+    "description": "The question card's edit study.set_kind.",
+    "input_schema": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [],
+     "properties": {
+      "type": {
+       "enum": [
+        "transient",
+        "steady_state",
+        "event",
+        "lifetime",
+        "design_point",
+        "optimise",
+        "calibrate",
+        "map",
+        "sensitivity",
+        "uncertainty",
+        "bound",
+        "compare",
+        "converge",
+        "screen",
+        "regression"
+       ]
+      },
+      "duration": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "value",
+        "unit"
+       ],
+       "properties": {
+        "value": {
+         "type": "number"
+        },
+        "unit": {
+         "type": "string",
+         "enum": [
+          "s",
+          "min",
+          "h",
+          "day",
+          "year"
+         ]
+        }
+       }
+      },
+      "vary": {
+       "type": "array"
+      },
+      "tries": {
+       "type": "integer"
+      },
+      "have": {
+       "type": "array"
+      },
+      "open": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "row"
+       ],
+       "properties": {
+        "row": {
+         "type": "string"
+        },
+        "section": {
+         "type": "string"
+        }
+       }
+      },
+      "dry_run": {
+       "type": "boolean"
+      },
+      "source": {
+       "enum": [
+        "stated",
+        "catalogue",
+        "proposed"
+       ]
+      },
+      "sources": {
+       "type": "object",
+       "additionalProperties": {
+        "enum": [
+         "stated",
+         "catalogue",
+         "proposed"
+        ]
+       },
+       "description": "a different source for some of the values this edit writes, by parameter path (\"amounts.power\", \"time.start\", \"size\") or field id"
+      },
+      "quotes": {
+       "type": "object",
+       "additionalProperties": {
+        "type": "string"
+       },
+       "description": "the person's exact words every stated value reads from, by field id (\"size\", \"power\", \"start\"), by parameter path (\"amounts.power\", \"size.x\") or by field path (\"part:A/size\"); \"*\" for every field of the edit"
+      },
+      "catalogue": {
+       "type": "object",
+       "additionalProperties": {
+        "type": "string"
+       },
+       "description": "the catalogue entry a catalogue value is taken from, by parameter path: load:<id>, load:<id>/typical/<n>, param:<capability>/<method>/<name>, coupling:<iters|tol|relax>"
+      }
+     }
+    }
+   },
+   {
+    "name": "goal.add",
+    "card": "question",
+    "description": "The question card's edit goal.add.",
+    "input_schema": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [],
+     "properties": {
+      "quantity": {
+       "type": "string"
+      },
+      "open": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "row"
+       ],
+       "properties": {
+        "row": {
+         "type": "string"
+        },
+        "section": {
+         "type": "string"
+        }
+       }
+      },
+      "dry_run": {
+       "type": "boolean"
+      },
+      "source": {
+       "enum": [
+        "stated",
+        "catalogue",
+        "proposed"
+       ]
+      },
+      "sources": {
+       "type": "object",
+       "additionalProperties": {
+        "enum": [
+         "stated",
+         "catalogue",
+         "proposed"
+        ]
+       },
+       "description": "a different source for some of the values this edit writes, by parameter path (\"amounts.power\", \"time.start\", \"size\") or field id"
+      },
+      "quotes": {
+       "type": "object",
+       "additionalProperties": {
+        "type": "string"
+       },
+       "description": "the person's exact words every stated value reads from, by field id (\"size\", \"power\", \"start\"), by parameter path (\"amounts.power\", \"size.x\") or by field path (\"part:A/size\"); \"*\" for every field of the edit"
+      },
+      "catalogue": {
+       "type": "object",
+       "additionalProperties": {
+        "type": "string"
+       },
+       "description": "the catalogue entry a catalogue value is taken from, by parameter path: load:<id>, load:<id>/typical/<n>, param:<capability>/<method>/<name>, coupling:<iters|tol|relax>"
+      }
+     }
+    }
+   },
+   {
+    "name": "goal.set",
+    "card": "question",
+    "description": "The question card's edit goal.set.",
+    "input_schema": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "goal"
+     ],
+     "properties": {
+      "goal": {
+       "type": "string"
+      },
+      "quantity": {
+       "type": "string"
+      },
+      "where": {
+       "type": "array",
+       "items": {
+        "enum": [
+         "Hücre A",
+         "Bariyer AB",
+         "Hücre B",
+         "Bariyer BC",
+         "Hücre C"
+        ]
+       }
+      },
+      "which": {
+       "type": "string"
+      },
+      "when": {
+       "enum": [
+        "peak",
+        "end"
+       ]
+      },
+      "limit": {
+       "type": "object",
+       "additionalProperties": false,
+       "properties": {
+        "sense": {
+         "enum": [
+          "not_above",
+          "not_below",
+          "none"
+         ]
+        },
+        "value": {
+         "type": "number"
+        },
+        "unit": {
+         "type": "string"
+        },
+        "against": {
+         "type": "string"
+        },
+        "choice": {
+         "enum": [
+          "none"
+         ]
+        }
+       }
+      },
+      "forms": {
+       "type": "array"
+      },
+      "open": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "row"
+       ],
+       "properties": {
+        "row": {
+         "type": "string"
+        },
+        "section": {
+         "type": "string"
+        }
+       }
+      },
+      "dry_run": {
+       "type": "boolean"
+      },
+      "source": {
+       "enum": [
+        "stated",
+        "catalogue",
+        "proposed"
+       ]
+      },
+      "sources": {
+       "type": "object",
+       "additionalProperties": {
+        "enum": [
+         "stated",
+         "catalogue",
+         "proposed"
+        ]
+       },
+       "description": "a different source for some of the values this edit writes, by parameter path (\"amounts.power\", \"time.start\", \"size\") or field id"
+      },
+      "quotes": {
+       "type": "object",
+       "additionalProperties": {
+        "type": "string"
+       },
+       "description": "the person's exact words every stated value reads from, by field id (\"size\", \"power\", \"start\"), by parameter path (\"amounts.power\", \"size.x\") or by field path (\"part:A/size\"); \"*\" for every field of the edit"
+      },
+      "catalogue": {
+       "type": "object",
+       "additionalProperties": {
+        "type": "string"
+       },
+       "description": "the catalogue entry a catalogue value is taken from, by parameter path: load:<id>, load:<id>/typical/<n>, param:<capability>/<method>/<name>, coupling:<iters|tol|relax>"
+      }
+     }
+    }
+   },
+   {
+    "name": "goal.drop",
+    "card": "question",
+    "description": "The question card's edit goal.drop.",
+    "input_schema": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "goal"
+     ],
+     "properties": {
+      "goal": {
+       "type": "string"
+      },
+      "open": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "row"
+       ],
+       "properties": {
+        "row": {
+         "type": "string"
+        },
+        "section": {
+         "type": "string"
+        }
+       }
+      },
+      "dry_run": {
+       "type": "boolean"
+      },
+      "source": {
+       "enum": [
+        "stated",
+        "catalogue",
+        "proposed"
+       ]
+      },
+      "sources": {
+       "type": "object",
+       "additionalProperties": {
+        "enum": [
+         "stated",
+         "catalogue",
+         "proposed"
+        ]
+       },
+       "description": "a different source for some of the values this edit writes, by parameter path (\"amounts.power\", \"time.start\", \"size\") or field id"
+      },
+      "quotes": {
+       "type": "object",
+       "additionalProperties": {
+        "type": "string"
+       },
+       "description": "the person's exact words every stated value reads from, by field id (\"size\", \"power\", \"start\"), by parameter path (\"amounts.power\", \"size.x\") or by field path (\"part:A/size\"); \"*\" for every field of the edit"
+      },
+      "catalogue": {
+       "type": "object",
+       "additionalProperties": {
+        "type": "string"
+       },
+       "description": "the catalogue entry a catalogue value is taken from, by parameter path: load:<id>, load:<id>/typical/<n>, param:<capability>/<method>/<name>, coupling:<iters|tol|relax>"
+      }
+     }
+    }
+   },
+   {
+    "name": "question.answer",
+    "card": "model",
+    "description": "The model card's edit question.answer.",
+    "input_schema": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "row"
+     ],
+     "properties": {
+      "row": {
+       "type": "string"
+      },
+      "value": {},
+      "open": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "row"
+       ],
+       "properties": {
+        "row": {
+         "type": "string"
+        },
+        "section": {
+         "type": "string"
+        }
+       }
+      },
+      "dry_run": {
+       "type": "boolean"
+      },
+      "source": {
+       "enum": [
+        "stated",
+        "catalogue",
+        "proposed"
+       ]
+      },
+      "sources": {
+       "type": "object",
+       "additionalProperties": {
+        "enum": [
+         "stated",
+         "catalogue",
+         "proposed"
+        ]
+       },
+       "description": "a different source for some of the values this edit writes, by parameter path (\"amounts.power\", \"time.start\", \"size\") or field id"
+      },
+      "quotes": {
+       "type": "object",
+       "additionalProperties": {
+        "type": "string"
+       },
+       "description": "the person's exact words every stated value reads from, by field id (\"size\", \"power\", \"start\"), by parameter path (\"amounts.power\", \"size.x\") or by field path (\"part:A/size\"); \"*\" for every field of the edit"
+      },
+      "catalogue": {
+       "type": "object",
+       "additionalProperties": {
+        "type": "string"
+       },
+       "description": "the catalogue entry a catalogue value is taken from, by parameter path: load:<id>, load:<id>/typical/<n>, param:<capability>/<method>/<name>, coupling:<iters|tol|relax>"
+      }
+     }
+    }
+   },
+   {
+    "name": "model.rigor",
+    "card": "model",
+    "description": "The model card's edit model.rigor.",
+    "input_schema": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "rigor"
+     ],
+     "properties": {
+      "rigor": {
+       "enum": [
+        "sizing",
+        "design",
+        "publication",
+        "safety"
+       ]
+      },
+      "open": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "row"
+       ],
+       "properties": {
+        "row": {
+         "type": "string"
+        },
+        "section": {
+         "type": "string"
+        }
+       }
+      },
+      "dry_run": {
+       "type": "boolean"
+      },
+      "source": {
+       "enum": [
+        "stated",
+        "catalogue",
+        "proposed"
+       ]
+      },
+      "sources": {
+       "type": "object",
+       "additionalProperties": {
+        "enum": [
+         "stated",
+         "catalogue",
+         "proposed"
+        ]
+       },
+       "description": "a different source for some of the values this edit writes, by parameter path (\"amounts.power\", \"time.start\", \"size\") or field id"
+      },
+      "quotes": {
+       "type": "object",
+       "additionalProperties": {
+        "type": "string"
+       },
+       "description": "the person's exact words every stated value reads from, by field id (\"size\", \"power\", \"start\"), by parameter path (\"amounts.power\", \"size.x\") or by field path (\"part:A/size\"); \"*\" for every field of the edit"
+      },
+      "catalogue": {
+       "type": "object",
+       "additionalProperties": {
+        "type": "string"
+       },
+       "description": "the catalogue entry a catalogue value is taken from, by parameter path: load:<id>, load:<id>/typical/<n>, param:<capability>/<method>/<name>, coupling:<iters|tol|relax>"
+      }
+     }
+    }
+   },
+   {
+    "name": "phenomenon.add",
+    "card": "model",
+    "description": "The model card's edit phenomenon.add.",
+    "input_schema": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "capability",
+      "parts"
+     ],
+     "properties": {
+      "capability": {
+       "type": "string"
+      },
+      "parts": {
+       "type": "array",
+       "items": {
+        "enum": [
+         "Hücre A",
+         "Bariyer AB",
+         "Hücre B",
+         "Bariyer BC",
+         "Hücre C"
+        ]
+       }
+      },
+      "method": {
+       "type": "string"
+      },
+      "params": {
+       "type": "object",
+       "description": "a method's settings by name; through assistant.apply every number has its unit: {value, unit} in the unit the person said, or bare with <name>_unit beside it ('' for a number with none); the entry converts to the setting's own unit"
+      },
+      "open": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "row"
+       ],
+       "properties": {
+        "row": {
+         "type": "string"
+        },
+        "section": {
+         "type": "string"
+        }
+       }
+      },
+      "dry_run": {
+       "type": "boolean"
+      },
+      "source": {
+       "enum": [
+        "stated",
+        "catalogue",
+        "proposed"
+       ]
+      },
+      "sources": {
+       "type": "object",
+       "additionalProperties": {
+        "enum": [
+         "stated",
+         "catalogue",
+         "proposed"
+        ]
+       },
+       "description": "a different source for some of the values this edit writes, by parameter path (\"amounts.power\", \"time.start\", \"size\") or field id"
+      },
+      "quotes": {
+       "type": "object",
+       "additionalProperties": {
+        "type": "string"
+       },
+       "description": "the person's exact words every stated value reads from, by field id (\"size\", \"power\", \"start\"), by parameter path (\"amounts.power\", \"size.x\") or by field path (\"part:A/size\"); \"*\" for every field of the edit"
+      },
+      "catalogue": {
+       "type": "object",
+       "additionalProperties": {
+        "type": "string"
+       },
+       "description": "the catalogue entry a catalogue value is taken from, by parameter path: load:<id>, load:<id>/typical/<n>, param:<capability>/<method>/<name>, coupling:<iters|tol|relax>"
+      }
+     }
+    }
+   },
+   {
+    "name": "phenomenon.set",
+    "card": "model",
+    "description": "The model card's edit phenomenon.set.",
+    "input_schema": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "row"
+     ],
+     "properties": {
+      "row": {
+       "type": "string"
+      },
+      "level": {
+       "type": "string"
+      },
+      "params": {
+       "type": "object",
+       "description": "a method's settings by name; through assistant.apply every number has its unit: {value, unit} in the unit the person said, or bare with <name>_unit beside it ('' for a number with none); the entry converts to the setting's own unit"
+      },
+      "open": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "row"
+       ],
+       "properties": {
+        "row": {
+         "type": "string"
+        },
+        "section": {
+         "type": "string"
+        }
+       }
+      },
+      "dry_run": {
+       "type": "boolean"
+      },
+      "source": {
+       "enum": [
+        "stated",
+        "catalogue",
+        "proposed"
+       ]
+      },
+      "sources": {
+       "type": "object",
+       "additionalProperties": {
+        "enum": [
+         "stated",
+         "catalogue",
+         "proposed"
+        ]
+       },
+       "description": "a different source for some of the values this edit writes, by parameter path (\"amounts.power\", \"time.start\", \"size\") or field id"
+      },
+      "quotes": {
+       "type": "object",
+       "additionalProperties": {
+        "type": "string"
+       },
+       "description": "the person's exact words every stated value reads from, by field id (\"size\", \"power\", \"start\"), by parameter path (\"amounts.power\", \"size.x\") or by field path (\"part:A/size\"); \"*\" for every field of the edit"
+      },
+      "catalogue": {
+       "type": "object",
+       "additionalProperties": {
+        "type": "string"
+       },
+       "description": "the catalogue entry a catalogue value is taken from, by parameter path: load:<id>, load:<id>/typical/<n>, param:<capability>/<method>/<name>, coupling:<iters|tol|relax>"
+      }
+     }
+    }
+   },
+   {
+    "name": "phenomenon.remove",
+    "card": "model",
+    "description": "The model card's edit phenomenon.remove.",
+    "input_schema": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "row"
+     ],
+     "properties": {
+      "row": {
+       "type": "string"
+      },
+      "open": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "row"
+       ],
+       "properties": {
+        "row": {
+         "type": "string"
+        },
+        "section": {
+         "type": "string"
+        }
+       }
+      },
+      "dry_run": {
+       "type": "boolean"
+      },
+      "source": {
+       "enum": [
+        "stated",
+        "catalogue",
+        "proposed"
+       ]
+      },
+      "sources": {
+       "type": "object",
+       "additionalProperties": {
+        "enum": [
+         "stated",
+         "catalogue",
+         "proposed"
+        ]
+       },
+       "description": "a different source for some of the values this edit writes, by parameter path (\"amounts.power\", \"time.start\", \"size\") or field id"
+      },
+      "quotes": {
+       "type": "object",
+       "additionalProperties": {
+        "type": "string"
+       },
+       "description": "the person's exact words every stated value reads from, by field id (\"size\", \"power\", \"start\"), by parameter path (\"amounts.power\", \"size.x\") or by field path (\"part:A/size\"); \"*\" for every field of the edit"
+      },
+      "catalogue": {
+       "type": "object",
+       "additionalProperties": {
+        "type": "string"
+       },
+       "description": "the catalogue entry a catalogue value is taken from, by parameter path: load:<id>, load:<id>/typical/<n>, param:<capability>/<method>/<name>, coupling:<iters|tol|relax>"
+      }
+     }
+    }
+   },
+   {
+    "name": "solver.add",
+    "card": "model",
+    "description": "The model card's edit solver.add.",
+    "input_schema": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "kind",
+      "engine"
+     ],
+     "properties": {
+      "kind": {
+       "enum": [
+        "formula",
+        "table"
+       ]
+      },
+      "engine": {
+       "type": "string"
+      },
+      "usage": {
+       "type": "string"
+      },
+      "produces": {
+       "type": "array"
+      },
+      "needs": {
+       "type": "array"
+      },
+      "formulas": {
+       "type": "object"
+      },
+      "path": {
+       "type": "string"
+      },
+      "parts": {
+       "type": "array",
+       "items": {
+        "enum": [
+         "Hücre A",
+         "Bariyer AB",
+         "Hücre B",
+         "Bariyer BC",
+         "Hücre C"
+        ]
+       }
+      },
+      "open": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "row"
+       ],
+       "properties": {
+        "row": {
+         "type": "string"
+        },
+        "section": {
+         "type": "string"
+        }
+       }
+      },
+      "dry_run": {
+       "type": "boolean"
+      },
+      "source": {
+       "enum": [
+        "stated",
+        "catalogue",
+        "proposed"
+       ]
+      },
+      "sources": {
+       "type": "object",
+       "additionalProperties": {
+        "enum": [
+         "stated",
+         "catalogue",
+         "proposed"
+        ]
+       },
+       "description": "a different source for some of the values this edit writes, by parameter path (\"amounts.power\", \"time.start\", \"size\") or field id"
+      },
+      "quotes": {
+       "type": "object",
+       "additionalProperties": {
+        "type": "string"
+       },
+       "description": "the person's exact words every stated value reads from, by field id (\"size\", \"power\", \"start\"), by parameter path (\"amounts.power\", \"size.x\") or by field path (\"part:A/size\"); \"*\" for every field of the edit"
+      },
+      "catalogue": {
+       "type": "object",
+       "additionalProperties": {
+        "type": "string"
+       },
+       "description": "the catalogue entry a catalogue value is taken from, by parameter path: load:<id>, load:<id>/typical/<n>, param:<capability>/<method>/<name>, coupling:<iters|tol|relax>"
+      }
+     }
+    }
+   },
+   {
+    "name": "solver.set",
+    "card": "model",
+    "description": "The model card's edit solver.set.",
+    "input_schema": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "row"
+     ],
+     "properties": {
+      "row": {
+       "type": "string"
+      },
+      "params": {
+       "type": "object"
+      },
+      "open": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "row"
+       ],
+       "properties": {
+        "row": {
+         "type": "string"
+        },
+        "section": {
+         "type": "string"
+        }
+       }
+      },
+      "dry_run": {
+       "type": "boolean"
+      },
+      "source": {
+       "enum": [
+        "stated",
+        "catalogue",
+        "proposed"
+       ]
+      },
+      "sources": {
+       "type": "object",
+       "additionalProperties": {
+        "enum": [
+         "stated",
+         "catalogue",
+         "proposed"
+        ]
+       },
+       "description": "a different source for some of the values this edit writes, by parameter path (\"amounts.power\", \"time.start\", \"size\") or field id"
+      },
+      "quotes": {
+       "type": "object",
+       "additionalProperties": {
+        "type": "string"
+       },
+       "description": "the person's exact words every stated value reads from, by field id (\"size\", \"power\", \"start\"), by parameter path (\"amounts.power\", \"size.x\") or by field path (\"part:A/size\"); \"*\" for every field of the edit"
+      },
+      "catalogue": {
+       "type": "object",
+       "additionalProperties": {
+        "type": "string"
+       },
+       "description": "the catalogue entry a catalogue value is taken from, by parameter path: load:<id>, load:<id>/typical/<n>, param:<capability>/<method>/<name>, coupling:<iters|tol|relax>"
+      }
+     }
+    }
+   },
+   {
+    "name": "solver.remove",
+    "card": "model",
+    "description": "The model card's edit solver.remove.",
+    "input_schema": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "row"
+     ],
+     "properties": {
+      "row": {
+       "type": "string"
+      },
+      "open": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "row"
+       ],
+       "properties": {
+        "row": {
+         "type": "string"
+        },
+        "section": {
+         "type": "string"
+        }
+       }
+      },
+      "dry_run": {
+       "type": "boolean"
+      },
+      "source": {
+       "enum": [
+        "stated",
+        "catalogue",
+        "proposed"
+       ]
+      },
+      "sources": {
+       "type": "object",
+       "additionalProperties": {
+        "enum": [
+         "stated",
+         "catalogue",
+         "proposed"
+        ]
+       },
+       "description": "a different source for some of the values this edit writes, by parameter path (\"amounts.power\", \"time.start\", \"size\") or field id"
+      },
+      "quotes": {
+       "type": "object",
+       "additionalProperties": {
+        "type": "string"
+       },
+       "description": "the person's exact words every stated value reads from, by field id (\"size\", \"power\", \"start\"), by parameter path (\"amounts.power\", \"size.x\") or by field path (\"part:A/size\"); \"*\" for every field of the edit"
+      },
+      "catalogue": {
+       "type": "object",
+       "additionalProperties": {
+        "type": "string"
+       },
+       "description": "the catalogue entry a catalogue value is taken from, by parameter path: load:<id>, load:<id>/typical/<n>, param:<capability>/<method>/<name>, coupling:<iters|tol|relax>"
+      }
+     }
+    }
+   },
+   {
+    "name": "link.set",
+    "card": "model",
+    "description": "The model card's edit link.set.",
+    "input_schema": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [],
+     "properties": {
+      "coupling": {
+       "enum": [
+        "explicit",
+        "picard"
+       ]
+      },
+      "iters": {
+       "type": "integer"
+      },
+      "tol": {
+       "type": "number"
+      },
+      "relax": {
+       "type": "number"
+      },
+      "open": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "row"
+       ],
+       "properties": {
+        "row": {
+         "type": "string"
+        },
+        "section": {
+         "type": "string"
+        }
+       }
+      },
+      "dry_run": {
+       "type": "boolean"
+      },
+      "source": {
+       "enum": [
+        "stated",
+        "catalogue",
+        "proposed"
+       ]
+      },
+      "sources": {
+       "type": "object",
+       "additionalProperties": {
+        "enum": [
+         "stated",
+         "catalogue",
+         "proposed"
+        ]
+       },
+       "description": "a different source for some of the values this edit writes, by parameter path (\"amounts.power\", \"time.start\", \"size\") or field id"
+      },
+      "quotes": {
+       "type": "object",
+       "additionalProperties": {
+        "type": "string"
+       },
+       "description": "the person's exact words every stated value reads from, by field id (\"size\", \"power\", \"start\"), by parameter path (\"amounts.power\", \"size.x\") or by field path (\"part:A/size\"); \"*\" for every field of the edit"
+      },
+      "catalogue": {
+       "type": "object",
+       "additionalProperties": {
+        "type": "string"
+       },
+       "description": "the catalogue entry a catalogue value is taken from, by parameter path: load:<id>, load:<id>/typical/<n>, param:<capability>/<method>/<name>, coupling:<iters|tol|relax>"
+      }
+     }
+    }
+   },
+   {
+    "name": "thought.digest",
+    "description": "Read one card in short.",
+    "input_schema": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "card"
+     ],
+     "properties": {
+      "card": {
+       "enum": [
+        "system",
+        "effects",
+        "question",
+        "model"
+       ]
+      }
+     }
+    }
+   },
+   {
+    "name": "study.checkup",
+    "description": "The model-free findings, blocking first.",
+    "input_schema": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [],
+     "properties": {}
+    }
+   },
+   {
+    "name": "catalog.search",
+    "description": "Look up ids: never the whole catalogue.",
+    "input_schema": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "kind",
+      "query"
+     ],
+     "properties": {
+      "kind": {
+       "enum": [
+        "material",
+        "substance",
+        "quantity",
+        "effect",
+        "phenomenon",
+        "study_kind"
+       ]
+      },
+      "query": {
+       "type": "string"
+      }
+     }
+    }
+   },
+   {
+    "name": "assistant.check_stated",
+    "description": "Is the quote in the person's words, and does it say this number with this unit?",
+    "input_schema": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "text",
+      "quote",
+      "kind"
+     ],
+     "properties": {
+      "text": {
+       "type": "string"
+      },
+      "quote": {
+       "type": "string"
+      },
+      "value": {
+       "type": "number"
+      },
+      "unit": {
+       "type": "string"
+      },
+      "kind": {
+       "type": "string"
+      }
+     }
+    }
+   },
+   {
+    "name": "assistant.check_material",
+    "description": "Does the quote name exactly this library material?",
+    "input_schema": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "text",
+      "quote"
+     ],
+     "properties": {
+      "text": {
+       "type": "string"
+      },
+      "quote": {
+       "type": "string"
+      },
+      "material_id": {
+       "type": "string"
+      }
+     }
+    }
+   },
+   {
+    "name": "ask_person",
+    "description": "Ask the person what they did not say: each question tied to card fields (paths <row id>/<field id>); their form comes from the field. A question no field holds (how it is heated, what 'too hot' means) is `words: true` with no fields: it writes nothing and its answer comes as the person's words. Never fill a number they did not say.",
+    "input_schema": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "questions"
+     ],
+     "properties": {
+      "questions": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+         "prompt"
+        ],
+        "properties": {
+         "fields": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
+         "prompt": {
+          "type": "string"
+         },
+         "why": {
+          "type": "string"
+         },
+         "words": {
+          "type": "boolean"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  ],
+  "source_rule": "Every tool call goes through assistant.apply, which checks it before the edit is made. Every value an edit writes has a source (`source`, or `sources` by parameter path): stated: the person said it; give their exact words in `quote` (or `quotes` by parameter path): the number with its unit must read from them, and a material must be named by them; catalogue: taken from the catalogue entry named in `catalogue` (its value exactly); proposed: your suggestion, shown and counted until the person confirms it, refused where the field is asked, never proposed (sizes, places, durations, limits, film coefficients, a material the library does not hold...): ask the person then. Never stated for a number the person did not say.",
+  "vocabulary": {
+   "parts": [
+    "Hücre A",
+    "Bariyer AB",
+    "Hücre B",
+    "Bariyer BC",
+    "Hücre C"
+   ],
+   "study_kinds": [
+    "transient",
+    "steady_state",
+    "event",
+    "lifetime",
+    "design_point",
+    "optimise",
+    "calibrate",
+    "map",
+    "sensitivity",
+    "uncertainty",
+    "bound",
+    "compare",
+    "converge",
+    "screen",
+    "regression"
+   ]
+  }
+ }
+}

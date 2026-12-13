@@ -1,0 +1,148 @@
+{
+ "request": {
+  "jsonrpc": "2.0",
+  "id": 34,
+  "method": "catalog.reductions",
+  "params": {
+   "quantity": "temperature"
+  }
+ },
+ "response": {
+  "jsonrpc": "2.0",
+  "id": 34,
+  "result": {
+   "quantity": "temperature",
+   "unit": "K",
+   "extensive": false,
+   "offered": [
+    {
+     "operator": "max",
+     "written": "max",
+     "describe": {
+      "key": null,
+      "text": "the largest value",
+      "source": "core",
+      "from": "g4reduce.Reduction.describe"
+     },
+     "offered": true,
+     "refused": null,
+     "takes": "face (optional)"
+    },
+    {
+     "operator": "min",
+     "written": "min",
+     "describe": {
+      "key": null,
+      "text": "the smallest value",
+      "source": "core",
+      "from": "g4reduce.Reduction.describe"
+     },
+     "offered": true,
+     "refused": null,
+     "takes": "face (optional)"
+    },
+    {
+     "operator": "volume_mean",
+     "written": "volume_mean",
+     "describe": {
+      "key": null,
+      "text": "the mean by volume",
+      "source": "core",
+      "from": "g4reduce.Reduction.describe"
+     },
+     "offered": true,
+     "refused": null,
+     "takes": null
+    },
+    {
+     "operator": "surface_mean",
+     "written": "surface_mean(face)",
+     "describe": {
+      "key": null,
+      "text": "the mean by area",
+      "source": "core",
+      "from": "g4reduce.Reduction.describe"
+     },
+     "offered": true,
+     "refused": null,
+     "takes": "face"
+    },
+    {
+     "operator": "probe",
+     "written": "probe(x, y, z)",
+     "describe": {
+      "key": null,
+      "text": "the value at (0, 0, 0) m, by linear-cell-interpolation",
+      "source": "core",
+      "from": "g4reduce.Reduction.describe"
+     },
+     "offered": true,
+     "refused": null,
+     "takes": "point_m"
+    },
+    {
+     "operator": "mean",
+     "written": "mean",
+     "describe": {
+      "key": null,
+      "text": "the mean by measure",
+      "source": "core",
+      "from": "g4reduce.Reduction.describe"
+     },
+     "offered": true,
+     "refused": null,
+     "takes": null
+    },
+    {
+     "operator": "sum",
+     "written": "sum",
+     "describe": {
+      "key": null,
+      "text": "the total",
+      "source": "core",
+      "from": "g4reduce.Reduction.describe"
+     },
+     "offered": false,
+     "refused": {
+      "key": "B2.reduce.no_sum",
+      "source": "app",
+      "from": "g4reduce (module rule)",
+      "text": "A value at each place is not summed: the sum of values at places is not a quantity of anything."
+     },
+     "takes": null
+    },
+    {
+     "operator": "fraction_above",
+     "written": "fraction_above(value unit)",
+     "describe": {
+      "key": null,
+      "text": "the share of the body over the limit of its criterion",
+      "source": "core",
+      "from": "g4reduce.Reduction.describe"
+     },
+     "offered": true,
+     "refused": null,
+     "takes": "limit"
+    },
+    {
+     "operator": "volume_above",
+     "written": "volume_above(value unit)",
+     "describe": {
+      "key": null,
+      "text": "the volume of the body over the limit of its criterion",
+      "source": "core",
+      "from": "g4reduce.Reduction.describe"
+     },
+     "offered": true,
+     "refused": null,
+     "takes": "limit"
+    }
+   ],
+   "note": {
+    "key": "B2.reduce.field_note",
+    "source": "app",
+    "text": "Whether the part is solved as a field for it is the resolver's to say: where it is not, a field question is asked in the model step."
+   }
+  }
+ }
+}

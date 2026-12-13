@@ -1,0 +1,31 @@
+{
+ "request": {
+  "jsonrpc": "2.0",
+  "id": 65,
+  "method": "have.preview",
+  "params": {
+   "path": "C:\\Multiphysics\\desktop\\service\\.tmp\\capture\\measured.csv"
+  }
+ },
+ "response": {
+  "jsonrpc": "2.0",
+  "id": 65,
+  "result": {
+   "ok": true,
+   "kind": "measurement",
+   "path": "C:\\Multiphysics\\desktop\\service\\.tmp\\capture\\measured.csv",
+   "points": 3,
+   "t": [
+    0.0,
+    600.0,
+    1200.0
+   ],
+   "v": [
+    293.15,
+    320.0,
+    340.0
+   ],
+   "read_by": "g4studytypes._read_measurements"
+  }
+ }
+}

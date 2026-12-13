@@ -1,0 +1,62 @@
+{
+ "request": {
+  "jsonrpc": "2.0",
+  "id": 35,
+  "method": "catalog.criteria",
+  "params": {
+   "quantity": "temperature"
+  }
+ },
+ "response": {
+  "jsonrpc": "2.0",
+  "id": 35,
+  "result": {
+   "quantity": "temperature",
+   "criteria": [
+    {
+     "id": "melt_generic",
+     "label": {
+      "key": null,
+      "text": "Melting point",
+      "source": "core",
+      "from": "g4catalog.Criterion.label"
+     },
+     "quantity": "temperature",
+     "compare": "max",
+     "value": 1700.0,
+     "unit": "K",
+     "describe": {
+      "key": null,
+      "text": "temperature must stay below 1700 K",
+      "source": "core",
+      "from": "g4catalog.Criterion.describe"
+     },
+     "applies_to": {
+      "key": null,
+      "text": "structural steel",
+      "source": "core",
+      "from": "g4catalog.Criterion.applies_to"
+     },
+     "source": {
+      "key": null,
+      "text": "placeholder - replace with the value for your alloy",
+      "source": "core",
+      "from": "g4catalog.Criterion.source"
+     },
+     "validity": {
+      "key": null,
+      "text": "pure melting point, ignores eutectics with neighbours",
+      "source": "core",
+      "from": "g4catalog.Criterion.validity"
+     },
+     "placeholder": true,
+     "placeholder_says": {
+      "key": "B3.placeholder",
+      "text": "This is a placeholder - write your own value.",
+      "source": "app"
+     }
+    }
+   ]
+  }
+ }
+}

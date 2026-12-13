@@ -1,0 +1,59 @@
+{
+ "request": {
+  "jsonrpc": "2.0",
+  "id": 55,
+  "method": "model.compile"
+ },
+ "response": {
+  "jsonrpc": "2.0",
+  "id": 55,
+  "result": {
+   "ready": true,
+   "wired": true,
+   "not_exercised": [],
+   "problems": [],
+   "unavailable": [],
+   "notes": [
+    {
+     "key": null,
+     "text": "Ambient pressure: 101325 Pa in every body - nothing in this model reads pressure, so it has no effect on the answer.",
+     "source": "core",
+     "from": "g4compile.RunPlan.notes"
+    },
+    {
+     "key": null,
+     "text": "coolant_temperature in Body 1 has nothing feeding it, so it is zero.",
+     "source": "core",
+     "from": "g4compile.RunPlan.notes"
+    },
+    {
+     "key": null,
+     "text": "dose_rate in Body 1 has nothing feeding it, so it is zero.",
+     "source": "core",
+     "from": "g4compile.RunPlan.notes"
+    },
+    {
+     "key": null,
+     "text": "htc in Body 1 has nothing feeding it, so it is zero.",
+     "source": "core",
+     "from": "g4compile.RunPlan.notes"
+    }
+   ],
+   "describe": [
+    {
+     "key": null,
+     "text": "1 domains sharing 20 state variables",
+     "source": "core",
+     "from": "g4compile.RunPlan.describe"
+    },
+    {
+     "key": null,
+     "text": "heat_source@Body 1 held at 100",
+     "source": "core",
+     "from": "g4compile.RunPlan.describe"
+    }
+   ],
+   "starts": []
+  }
+ }
+}

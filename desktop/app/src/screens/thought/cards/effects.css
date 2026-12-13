@@ -1,0 +1,116 @@
+/* Card 2, Effects: the few looks the shared building blocks (styles/thought.css) do not have.
+   Monochrome; faint words in --tc-dim (4.5:1 on the card). */
+
+/* a kind the service does not offer here: faint, still a button (its reason on focus or hover) */
+.tc-plus.fx-off,
+.tc-plus.fx-off::before {
+  color: var(--tc-dim);
+}
+.tc-plus.fx-off {
+  cursor: default;
+}
+
+/* a face that cannot take this effect: faint, still reachable by the arrows (its reason under the list) */
+.tc-grid-item:has(> .fx-face-off) {
+  color: var(--tc-dim);
+  background: rgba(5, 5, 7, 0.28);
+}
+.tc-grid-item.is-on:has(> .fx-face-off) {
+  color: var(--text-2);
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+}
+
+/* the time shape's line: the segment and "more shapes" side by side */
+.fx-shapes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.fx-shapes .tc-menu-wrap {
+  margin: 0;
+}
+
+/* a table pasted or typed: one time and one value per line */
+.fx-table {
+  display: block;
+  width: 100%;
+  min-height: 92px;
+  max-height: 180px;
+  padding: 10px 14px;
+  border: 0;
+  border-radius: 12px;
+  resize: vertical;
+  font-family: var(--font-mono);
+  font-size: 14.5px;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-1);
+  background: rgba(5, 5, 7, 0.62);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.11);
+}
+.fx-table:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.5), 0 0 0 4px rgba(255, 255, 255, 0.06);
+}
+.fx-table::placeholder {
+  color: var(--tc-dim);
+}
+
+/* the quiet removal at the foot of the open row */
+.fx-foot {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 12px;
+}
+.fx-remove {
+  padding: 2px 4px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  color: var(--tc-dim);
+  background: none;
+}
+.fx-remove:hover {
+  color: var(--text-2);
+}
+.fx-remove:focus-visible {
+  outline: none;
+  color: var(--text-1);
+  box-shadow: var(--focus-ring);
+}
+
+@media (max-height: 900px), (max-width: 1400px) {
+  .tc-card--dense-q .fx-foot {
+    margin-top: 6px;
+  }
+  .tc-card--dense-q .tc-curve {
+    margin-top: 8px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fx-remove,
+  .tc-plus.fx-off {
+    transition: none;
+  }
+}
+
+/* a face's name as the service says it ("right face"), its first letter up as the mockup's list */
+.fx-face {
+  display: inline-block;
+}
+.fx-face::first-letter {
+  text-transform: uppercase;
+}
+
+/* the where line's controls with no label line above them (the mockup's): kept on the line's centre */
+.fx-bare {
+  display: inline-flex;
+  align-items: center;
+  align-self: center;
+}
+
+/* under the rows: what a part receives from several effects of one kind, combined by the service (S17) */
+.fx-combined {
+  margin-top: 12px;
+}

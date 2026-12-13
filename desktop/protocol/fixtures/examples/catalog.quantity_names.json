@@ -1,0 +1,118 @@
+{
+ "request": {
+  "jsonrpc": "2.0",
+  "id": 33,
+  "method": "catalog.quantity_names",
+  "params": {
+   "ids": [
+    "temperature",
+    "conductivity",
+    "stress_vm",
+    "dose_rate",
+    "decay_heat"
+   ]
+  }
+ },
+ "response": {
+  "jsonrpc": "2.0",
+  "id": 33,
+  "result": {
+   "quantities": [
+    {
+     "id": "temperature",
+     "name": "temperature",
+     "name_source": "id",
+     "name_text": {
+      "key": null,
+      "text": "temperature",
+      "source": "study"
+     },
+     "help": {
+      "key": null,
+      "text": "How hot each body is",
+      "source": "core",
+      "from": "g4catalog.Quantity.help"
+     },
+     "unit": "K"
+    },
+    {
+     "id": "conductivity",
+     "name": "Thermal conductivity",
+     "name_source": "g4catalog.Quantity.help",
+     "name_text": {
+      "key": null,
+      "text": "Thermal conductivity",
+      "source": "core",
+      "from": "g4catalog.Quantity.help"
+     },
+     "help": {
+      "key": null,
+      "text": "Thermal conductivity",
+      "source": "core",
+      "from": "g4catalog.Quantity.help"
+     },
+     "unit": "W/m/K"
+    },
+    {
+     "id": "stress_vm",
+     "name": "Von Mises equivalent stress",
+     "name_source": "g4catalog.Quantity.help",
+     "name_text": {
+      "key": null,
+      "text": "Von Mises equivalent stress",
+      "source": "core",
+      "from": "g4catalog.Quantity.help"
+     },
+     "help": {
+      "key": null,
+      "text": "Von Mises equivalent stress",
+      "source": "core",
+      "from": "g4catalog.Quantity.help"
+     },
+     "unit": "Pa"
+    },
+    {
+     "id": "dose_rate",
+     "name": "Dose rate",
+     "name_source": "g4catalog.Load.label",
+     "name_text": {
+      "key": null,
+      "text": "Dose rate",
+      "source": "core",
+      "from": "g4catalog.Load.label"
+     },
+     "help": {
+      "key": null,
+      "text": "Total energy deposited per mass",
+      "source": "core",
+      "from": "g4catalog.Quantity.help"
+     },
+     "unit": "Gy/s"
+    },
+    {
+     "id": "decay_heat",
+     "name": "Decay heat",
+     "name_source": "g4catalog.Capability.label",
+     "name_text": {
+      "key": null,
+      "text": "Decay heat",
+      "source": "core",
+      "from": "g4catalog.Capability.label"
+     },
+     "help": {
+      "key": null,
+      "text": "Power from decaying inventory",
+      "source": "core",
+      "from": "g4catalog.Quantity.help"
+     },
+     "unit": "W"
+    }
+   ],
+   "rule": {
+    "key": "catalog.quantity_names.rule",
+    "text": "A quantity's name is the catalogue's own words where it has a name for it, tried in this order: the capability of the same id (name_source g4catalog.Capability.label), its help text where that is a short noun phrase naming the quantity (g4catalog.Quantity.help), the load of the same id (g4catalog.Load.label); else the id with underscores as spaces (name_source id). The old app prints the id itself on a plot axis.",
+    "source": "app"
+   }
+  }
+ }
+}

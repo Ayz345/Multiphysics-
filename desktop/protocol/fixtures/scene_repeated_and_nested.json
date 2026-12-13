@@ -1,0 +1,677 @@
+{
+ "bodies": [
+  {
+   "name": "Can",
+   "described_as": null,
+   "shape": "box",
+   "unit": "cm",
+   "params": {
+    "half_x": 10.0,
+    "half_y": 10.0,
+    "half_z": 10.0
+   },
+   "size": {
+    "x": 20.0,
+    "y": 20.0,
+    "z": 20.0
+   },
+   "size_m": {
+    "x": 0.2,
+    "y": 0.2,
+    "z": 0.2
+   },
+   "extent_m": [
+    0.1,
+    0.1,
+    0.1
+   ],
+   "position": {
+    "x": 0.0,
+    "y": 0.0,
+    "z": 0.0,
+    "unit": "cm"
+   },
+   "centre_m": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "mother": "World",
+   "rotation": null,
+   "repeat": null,
+   "filled": true,
+   "emptied": false,
+   "matter": {
+    "label": "Copper",
+    "named_material": null,
+    "components": [
+     [
+      "Copper",
+      1.0
+     ]
+    ],
+    "density_g_cm3": 8.96,
+    "density_stated": true,
+    "phase": "solid",
+    "describe": "Copper 100%   8.960 g/cm3",
+    "stated": {},
+    "composition": [
+     {
+      "name": "Copper",
+      "formula": "Cu",
+      "molar_mass_g_mol": 63.546,
+      "mole_percent": 100.0,
+      "mass_percent": 100.0
+     }
+    ],
+    "composition_labels": {
+     "mole_percent": {
+      "key": "matter.basis.mole",
+      "text": "by amount of substance (mole %)",
+      "source": "app"
+     },
+     "mass_percent": {
+      "key": "matter.basis.mass",
+      "text": "by mass (mass %)",
+      "source": "app"
+     }
+    },
+    "describe_basis": "mole_percent",
+    "elements_mass_percent": {
+     "Cu": 100.0
+    },
+    "density": {
+     "g_cm3": 8.96,
+     "stated": true,
+     "words": {
+      "key": "matter.density.stated",
+      "text": "density as stated",
+      "source": "app"
+     }
+    },
+    "describe_text": {
+     "key": null,
+     "text": "Copper 100%   8.960 g/cm3",
+     "source": "core",
+     "from": "g4molecule.Mixture.describe (mole %)"
+    }
+   },
+   "colour": "#f28e2b",
+   "temperature_K": 293.15,
+   "fixed_temperature": false,
+   "editable": true,
+   "repeat_of": null,
+   "repeat_index": null,
+   "edit_name": "Can",
+   "own_rotation": null,
+   "instance_turn": null,
+   "volume_m3": 0.007984000000000002,
+   "said": [
+    0,
+    1
+   ]
+  },
+  {
+   "name": "A",
+   "described_as": null,
+   "shape": "box",
+   "unit": "cm",
+   "params": {
+    "half_x": 1.0,
+    "half_y": 1.0,
+    "half_z": 1.0
+   },
+   "size": {
+    "x": 2.0,
+    "y": 2.0,
+    "z": 2.0
+   },
+   "size_m": {
+    "x": 0.02,
+    "y": 0.02,
+    "z": 0.02
+   },
+   "extent_m": [
+    0.01,
+    0.01,
+    0.01
+   ],
+   "position": {
+    "x": -0.5,
+    "y": 0.0,
+    "z": 0.0,
+    "unit": "cm"
+   },
+   "centre_m": [
+    -0.005,
+    0.0,
+    0.0
+   ],
+   "mother": "Can",
+   "rotation": null,
+   "repeat": null,
+   "filled": true,
+   "emptied": false,
+   "matter": {
+    "label": "Copper",
+    "named_material": null,
+    "components": [
+     [
+      "Copper",
+      1.0
+     ]
+    ],
+    "density_g_cm3": 8.96,
+    "density_stated": true,
+    "phase": "solid",
+    "describe": "Copper 100%   8.960 g/cm3",
+    "stated": {},
+    "composition": [
+     {
+      "name": "Copper",
+      "formula": "Cu",
+      "molar_mass_g_mol": 63.546,
+      "mole_percent": 100.0,
+      "mass_percent": 100.0
+     }
+    ],
+    "composition_labels": {
+     "mole_percent": {
+      "key": "matter.basis.mole",
+      "text": "by amount of substance (mole %)",
+      "source": "app"
+     },
+     "mass_percent": {
+      "key": "matter.basis.mass",
+      "text": "by mass (mass %)",
+      "source": "app"
+     }
+    },
+    "describe_basis": "mole_percent",
+    "elements_mass_percent": {
+     "Cu": 100.0
+    },
+    "density": {
+     "g_cm3": 8.96,
+     "stated": true,
+     "words": {
+      "key": "matter.density.stated",
+      "text": "density as stated",
+      "source": "app"
+     }
+    },
+    "describe_text": {
+     "key": null,
+     "text": "Copper 100%   8.960 g/cm3",
+     "source": "core",
+     "from": "g4molecule.Mixture.describe (mole %)"
+    }
+   },
+   "colour": "#f28e2b",
+   "temperature_K": 293.15,
+   "fixed_temperature": false,
+   "editable": true,
+   "repeat_of": null,
+   "repeat_index": null,
+   "edit_name": "A",
+   "own_rotation": null,
+   "instance_turn": null,
+   "volume_m3": 8.000000000000001e-06,
+   "said": [
+    0,
+    1
+   ]
+  },
+  {
+   "name": "B",
+   "described_as": null,
+   "shape": "box",
+   "unit": "cm",
+   "params": {
+    "half_x": 1.0,
+    "half_y": 1.0,
+    "half_z": 1.0
+   },
+   "size": {
+    "x": 2.0,
+    "y": 2.0,
+    "z": 2.0
+   },
+   "size_m": {
+    "x": 0.02,
+    "y": 0.02,
+    "z": 0.02
+   },
+   "extent_m": [
+    0.01,
+    0.01,
+    0.01
+   ],
+   "position": {
+    "x": 0.5,
+    "y": 0.0,
+    "z": 0.0,
+    "unit": "cm"
+   },
+   "centre_m": [
+    0.005,
+    0.0,
+    0.0
+   ],
+   "mother": "Can",
+   "rotation": null,
+   "repeat": null,
+   "filled": false,
+   "emptied": false,
+   "matter": null,
+   "colour": null,
+   "temperature_K": 293.15,
+   "fixed_temperature": false,
+   "editable": true,
+   "repeat_of": null,
+   "repeat_index": null,
+   "edit_name": "B",
+   "own_rotation": null,
+   "instance_turn": null,
+   "volume_m3": 8.000000000000001e-06,
+   "said": [
+    0,
+    1
+   ]
+  },
+  {
+   "name": "Rod#1",
+   "described_as": "Rod",
+   "shape": "tube",
+   "unit": "cm",
+   "params": {
+    "rmax": 0.5,
+    "rmin": 0.0,
+    "half_z": 2.0
+   },
+   "size": {
+    "outer_diameter": 1.0,
+    "inner_diameter": 0.0,
+    "length": 4.0
+   },
+   "size_m": {
+    "outer_diameter": 0.01,
+    "inner_diameter": 0.0,
+    "length": 0.04
+   },
+   "extent_m": [
+    0.005,
+    0.005,
+    0.02
+   ],
+   "position": {
+    "x": 35.0,
+    "y": 0.0,
+    "z": 0.0,
+    "unit": "cm"
+   },
+   "centre_m": [
+    0.35000000000000003,
+    0.0,
+    0.0
+   ],
+   "mother": "World",
+   "rotation": {
+    "axis": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "angle": 0.0
+   },
+   "repeat": {
+    "kind": "ring",
+    "count": 4,
+    "radius": 5,
+    "axis": "z",
+    "face_outward": true
+   },
+   "filled": false,
+   "emptied": false,
+   "matter": null,
+   "colour": null,
+   "temperature_K": 293.15,
+   "fixed_temperature": false,
+   "editable": false,
+   "repeat_of": "Rod",
+   "repeat_index": 1,
+   "edit_name": "Rod",
+   "own_rotation": null,
+   "instance_turn": {
+    "axis": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "angle": 0.0
+   },
+   "volume_m3": 3.1415926535897933e-06,
+   "said": []
+  },
+  {
+   "name": "Rod#2",
+   "described_as": "Rod",
+   "shape": "tube",
+   "unit": "cm",
+   "params": {
+    "rmax": 0.5,
+    "rmin": 0.0,
+    "half_z": 2.0
+   },
+   "size": {
+    "outer_diameter": 1.0,
+    "inner_diameter": 0.0,
+    "length": 4.0
+   },
+   "size_m": {
+    "outer_diameter": 0.01,
+    "inner_diameter": 0.0,
+    "length": 0.04
+   },
+   "extent_m": [
+    0.005,
+    0.005,
+    0.02
+   ],
+   "position": {
+    "x": 30.0,
+    "y": 5.0,
+    "z": 0.0,
+    "unit": "cm"
+   },
+   "centre_m": [
+    0.3,
+    0.05,
+    0.0
+   ],
+   "mother": "World",
+   "rotation": {
+    "axis": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "angle": 90.0
+   },
+   "repeat": {
+    "kind": "ring",
+    "count": 4,
+    "radius": 5,
+    "axis": "z",
+    "face_outward": true
+   },
+   "filled": false,
+   "emptied": false,
+   "matter": null,
+   "colour": null,
+   "temperature_K": 293.15,
+   "fixed_temperature": false,
+   "editable": false,
+   "repeat_of": "Rod",
+   "repeat_index": 2,
+   "edit_name": "Rod",
+   "own_rotation": null,
+   "instance_turn": {
+    "axis": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "angle": 90.0
+   },
+   "volume_m3": 3.1415926535897933e-06,
+   "said": []
+  },
+  {
+   "name": "Rod#3",
+   "described_as": "Rod",
+   "shape": "tube",
+   "unit": "cm",
+   "params": {
+    "rmax": 0.5,
+    "rmin": 0.0,
+    "half_z": 2.0
+   },
+   "size": {
+    "outer_diameter": 1.0,
+    "inner_diameter": 0.0,
+    "length": 4.0
+   },
+   "size_m": {
+    "outer_diameter": 0.01,
+    "inner_diameter": 0.0,
+    "length": 0.04
+   },
+   "extent_m": [
+    0.005,
+    0.005,
+    0.02
+   ],
+   "position": {
+    "x": 25.0,
+    "y": 6.123233995736766e-16,
+    "z": 0.0,
+    "unit": "cm"
+   },
+   "centre_m": [
+    0.25,
+    6.123233995736766e-18,
+    0.0
+   ],
+   "mother": "World",
+   "rotation": {
+    "axis": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "angle": 180.0
+   },
+   "repeat": {
+    "kind": "ring",
+    "count": 4,
+    "radius": 5,
+    "axis": "z",
+    "face_outward": true
+   },
+   "filled": false,
+   "emptied": false,
+   "matter": null,
+   "colour": null,
+   "temperature_K": 293.15,
+   "fixed_temperature": false,
+   "editable": false,
+   "repeat_of": "Rod",
+   "repeat_index": 3,
+   "edit_name": "Rod",
+   "own_rotation": null,
+   "instance_turn": {
+    "axis": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "angle": 180.0
+   },
+   "volume_m3": 3.1415926535897933e-06,
+   "said": []
+  },
+  {
+   "name": "Rod#4",
+   "described_as": "Rod",
+   "shape": "tube",
+   "unit": "cm",
+   "params": {
+    "rmax": 0.5,
+    "rmin": 0.0,
+    "half_z": 2.0
+   },
+   "size": {
+    "outer_diameter": 1.0,
+    "inner_diameter": 0.0,
+    "length": 4.0
+   },
+   "size_m": {
+    "outer_diameter": 0.01,
+    "inner_diameter": 0.0,
+    "length": 0.04
+   },
+   "extent_m": [
+    0.005,
+    0.005,
+    0.02
+   ],
+   "position": {
+    "x": 30.0,
+    "y": -5.0,
+    "z": 0.0,
+    "unit": "cm"
+   },
+   "centre_m": [
+    0.3,
+    -0.05,
+    0.0
+   ],
+   "mother": "World",
+   "rotation": {
+    "axis": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "angle": 270.0
+   },
+   "repeat": {
+    "kind": "ring",
+    "count": 4,
+    "radius": 5,
+    "axis": "z",
+    "face_outward": true
+   },
+   "filled": false,
+   "emptied": false,
+   "matter": null,
+   "colour": null,
+   "temperature_K": 293.15,
+   "fixed_temperature": false,
+   "editable": false,
+   "repeat_of": "Rod",
+   "repeat_index": 4,
+   "edit_name": "Rod",
+   "own_rotation": null,
+   "instance_turn": {
+    "axis": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "angle": 270.0
+   },
+   "volume_m3": 3.1415926535897933e-06,
+   "said": []
+  }
+ ],
+ "contacts": [
+  {
+   "between": [
+    "Can",
+    "A"
+   ],
+   "area_m2": 0.0024000000000000002,
+   "distance_m": 0.0183
+  }
+ ],
+ "world": {
+  "half_x": 1.0,
+  "half_y": 1.0,
+  "half_z": 1.0,
+  "unit": "m",
+  "material": "G4_AIR"
+ },
+ "stated_interfaces": [],
+ "repeated_parts": [
+  {
+   "name": "Rod",
+   "shape": "tube",
+   "unit": "cm",
+   "size": {
+    "outer_diameter": 1.0,
+    "inner_diameter": 0.0,
+    "length": 4.0
+   },
+   "position": {
+    "x": 30.0,
+    "y": 0.0,
+    "z": 0.0,
+    "unit": "cm"
+   },
+   "centre_m": [
+    0.3,
+    0.0,
+    0.0
+   ],
+   "mother": "World",
+   "rotation": null,
+   "repeat": {
+    "kind": "ring",
+    "count": 4,
+    "radius": 5,
+    "axis": "z",
+    "face_outward": true
+   },
+   "instances": [
+    "Rod#1",
+    "Rod#2",
+    "Rod#3",
+    "Rod#4"
+   ],
+   "editable": true
+  }
+ ],
+ "said": [
+  {
+   "kind": "refused_at_compile",
+   "text": {
+    "key": null,
+    "text": "A and B inside Can overlap, so the space they take of Can cannot be told.",
+    "source": "core",
+    "from": "g4regions.SystemSpec.nesting_refusals"
+   },
+   "bodies": [
+    "A",
+    "B",
+    "Can"
+   ],
+   "means": {
+    "key": "geometry.said.refused_at_compile",
+    "text": "The compile refuses this; it is said now so it can be put right here.",
+    "source": "app"
+   }
+  },
+  {
+   "kind": "note",
+   "text": {
+    "key": null,
+    "text": "Can's mass and heat capacity are its own material: A's, B's space, 0.2 % of its shape, is cut out of it, as Geant4 has it.",
+    "source": "core",
+    "from": "g4regions.SystemSpec.nested_notes"
+   },
+   "bodies": [
+    "A",
+    "B",
+    "Can"
+   ],
+   "sticks_out": false,
+   "means": {
+    "key": "geometry.said.note",
+    "text": "The compile says this beside the answer.",
+    "source": "app"
+   }
+  }
+ ]
+}

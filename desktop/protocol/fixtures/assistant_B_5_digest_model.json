@@ -1,0 +1,35 @@
+{
+ "state": "thought.digest of the model card at ?acik",
+ "request": {
+  "method": "thought.digest",
+  "params": {
+   "card": "model"
+  }
+ },
+ "result": {
+  "card": "model",
+  "complete": true,
+  "needs": null,
+  "rows": [
+   {
+    "id": "solver:heat",
+    "kind": "solver",
+    "line": "One temperature per part · heat.lumped · Hücre A, Bariyer AB, Hücre B, Bariyer BC, Hücre C",
+    "status": "ok"
+   }
+  ],
+  "verdict": {
+   "can_run": true,
+   "text": "It can run here.",
+   "reasons": []
+  },
+  "links": [],
+  "proposals": {
+   "to_confirm": 1,
+   "groups": [
+    "temperature"
+   ]
+  },
+  "waiting": 0
+ }
+}

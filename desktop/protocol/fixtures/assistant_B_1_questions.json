@@ -1,0 +1,719 @@
+{
+ "state": "?soru: the direction drafted as far as it goes; the sizes and the cells' material asked, not made up",
+ "request": {
+  "method": "assistant.ask"
+ },
+ "result": {
+  "ask": {
+   "questions": [
+    {
+     "id": "q1",
+     "n": 1,
+     "card": "system",
+     "rows": [
+      "part:Hücre A",
+      "part:Hücre B",
+      "part:Hücre C"
+     ],
+     "field": "size",
+     "fields": [
+      "part:Hücre A/size",
+      "part:Hücre B/size",
+      "part:Hücre C/size"
+     ],
+     "dims": null,
+     "prompt": {
+      "key": null,
+      "text": "Hücrelerin ölçüsü (üçü aynı)",
+      "source": "assistant"
+     },
+     "kind": "size",
+     "units": [
+      "mm",
+      "cm",
+      "m"
+     ],
+     "unit": "cm",
+     "choices": null,
+     "search": null,
+     "search_kind": null,
+     "label": {
+      "key": "part.field.size",
+      "text": "Size",
+      "source": "app"
+     },
+     "section": "shape"
+    },
+    {
+     "id": "q2",
+     "n": 2,
+     "card": "system",
+     "rows": [
+      "part:Bariyer AB",
+      "part:Bariyer BC"
+     ],
+     "field": "size",
+     "fields": [
+      "part:Bariyer AB/size",
+      "part:Bariyer BC/size"
+     ],
+     "dims": null,
+     "prompt": {
+      "key": null,
+      "text": "Bariyerin kalınlığı (\"ince\" dedin)",
+      "source": "assistant"
+     },
+     "kind": "size",
+     "units": [
+      "mm",
+      "cm",
+      "m"
+     ],
+     "unit": "cm",
+     "choices": null,
+     "search": null,
+     "search_kind": null,
+     "label": {
+      "key": "part.field.size",
+      "text": "Size",
+      "source": "app"
+     },
+     "section": "shape"
+    },
+    {
+     "id": "q3",
+     "n": 3,
+     "card": "system",
+     "rows": [
+      "part:Hücre A",
+      "part:Hücre B",
+      "part:Hücre C"
+     ],
+     "field": "material",
+     "fields": [
+      "part:Hücre A/material",
+      "part:Hücre B/material",
+      "part:Hücre C/material"
+     ],
+     "dims": null,
+     "prompt": {
+      "key": null,
+      "text": "Hücrenin maddesi",
+      "source": "assistant"
+     },
+     "kind": "material",
+     "units": [],
+     "unit": null,
+     "choices": null,
+     "search": "catalog.search",
+     "search_kind": "material",
+     "label": {
+      "key": "part.field.material",
+      "text": "Material",
+      "source": "app"
+     },
+     "section": "material"
+    }
+   ],
+   "refused": [],
+   "flow_pending": {
+    "confirm": 0,
+    "confirm_fields": 0,
+    "waiting": 8
+   }
+  },
+  "system": {
+   "card": {
+    "id": "system",
+    "title": {
+     "key": "thought.system.title",
+     "text": "What is it made of?",
+     "source": "app"
+    },
+    "note": {
+     "key": "thought.system.note",
+     "text": "Describe your system part by part. Everything else is asked about these parts.",
+     "source": "app"
+    },
+    "assumptions": [],
+    "rows": [
+     {
+      "id": "part:Hücre A",
+      "kind": "part",
+      "name": {
+       "key": null,
+       "text": "Hücre A",
+       "source": "study"
+      },
+      "line": {
+       "key": "part.line.waiting.material",
+       "text": "Box, size and material wait",
+       "source": "app",
+       "args": {
+        "shape": "Box",
+        "shape_key": "part.shape.box",
+        "shape_id": "box",
+        "part": "Hücre A"
+       }
+      },
+      "pills": [],
+      "status": "needs",
+      "refusal": {
+       "key": "A3.pick_or_empty",
+       "text": "Pick what it is made of, or leave it empty on purpose.",
+       "source": "app"
+      },
+      "highlight": {
+       "parts": [
+        "Hücre A"
+       ],
+       "face": null
+      },
+      "can_remove": true,
+      "form": null,
+      "shape": "box",
+      "editable": true,
+      "place": null,
+      "place_line": null,
+      "marks": {
+       "action": "waiting",
+       "waiting": 2,
+       "proposed": 0,
+       "defaults": 5,
+       "estimates": 0,
+       "text": {
+        "key": "assistant.mark.waiting",
+        "text": "waiting",
+        "source": "app"
+       }
+      },
+      "waiting_size": true
+     },
+     {
+      "id": "part:Bariyer AB",
+      "kind": "part",
+      "name": {
+       "key": null,
+       "text": "Bariyer AB",
+       "source": "study"
+      },
+      "line": {
+       "key": "part.line.waiting",
+       "text": "Box, size waits",
+       "source": "app",
+       "args": {
+        "shape": "Box",
+        "shape_key": "part.shape.box",
+        "shape_id": "box",
+        "part": "Bariyer AB"
+       }
+      },
+      "pills": [],
+      "status": "needs",
+      "refusal": {
+       "key": "assistant.row.waiting.one",
+       "text": "A value waits for your answer.",
+       "source": "app",
+       "args": {
+        "count": 1
+       },
+       "plural": {
+        "of": "assistant.row.waiting",
+        "count": 1
+       }
+      },
+      "highlight": {
+       "parts": [
+        "Bariyer AB"
+       ],
+       "face": null
+      },
+      "can_remove": true,
+      "form": null,
+      "shape": "box",
+      "editable": true,
+      "place": {
+       "against": "Hücre A",
+       "face": "x+"
+      },
+      "place_line": {
+       "key": "part.place.leans",
+       "text": "leans on Hücre A's right face",
+       "source": "app",
+       "args": {
+        "against": "Hücre A",
+        "face": "right face",
+        "face_key": "face.x+",
+        "face_id": "x+"
+       }
+      },
+      "marks": {
+       "action": "waiting",
+       "waiting": 1,
+       "proposed": 0,
+       "defaults": 4,
+       "estimates": 0,
+       "text": {
+        "key": "assistant.mark.waiting",
+        "text": "waiting",
+        "source": "app"
+       }
+      },
+      "waiting_size": true
+     },
+     {
+      "id": "part:Hücre B",
+      "kind": "part",
+      "name": {
+       "key": null,
+       "text": "Hücre B",
+       "source": "study"
+      },
+      "line": {
+       "key": "part.line.waiting.material",
+       "text": "Box, size and material wait",
+       "source": "app",
+       "args": {
+        "shape": "Box",
+        "shape_key": "part.shape.box",
+        "shape_id": "box",
+        "part": "Hücre B"
+       }
+      },
+      "pills": [],
+      "status": "needs",
+      "refusal": {
+       "key": "A3.pick_or_empty",
+       "text": "Pick what it is made of, or leave it empty on purpose.",
+       "source": "app"
+      },
+      "highlight": {
+       "parts": [
+        "Hücre B"
+       ],
+       "face": null
+      },
+      "can_remove": true,
+      "form": null,
+      "shape": "box",
+      "editable": true,
+      "place": {
+       "against": "Bariyer AB",
+       "face": "x+"
+      },
+      "place_line": {
+       "key": "part.place.leans",
+       "text": "leans on Bariyer AB's right face",
+       "source": "app",
+       "args": {
+        "against": "Bariyer AB",
+        "face": "right face",
+        "face_key": "face.x+",
+        "face_id": "x+"
+       }
+      },
+      "marks": {
+       "action": "waiting",
+       "waiting": 2,
+       "proposed": 0,
+       "defaults": 4,
+       "estimates": 0,
+       "text": {
+        "key": "assistant.mark.waiting",
+        "text": "waiting",
+        "source": "app"
+       }
+      },
+      "waiting_size": true
+     },
+     {
+      "id": "part:Bariyer BC",
+      "kind": "part",
+      "name": {
+       "key": null,
+       "text": "Bariyer BC",
+       "source": "study"
+      },
+      "line": {
+       "key": "part.line.waiting",
+       "text": "Box, size waits",
+       "source": "app",
+       "args": {
+        "shape": "Box",
+        "shape_key": "part.shape.box",
+        "shape_id": "box",
+        "part": "Bariyer BC"
+       }
+      },
+      "pills": [],
+      "status": "needs",
+      "refusal": {
+       "key": "assistant.row.waiting.one",
+       "text": "A value waits for your answer.",
+       "source": "app",
+       "args": {
+        "count": 1
+       },
+       "plural": {
+        "of": "assistant.row.waiting",
+        "count": 1
+       }
+      },
+      "highlight": {
+       "parts": [
+        "Bariyer BC"
+       ],
+       "face": null
+      },
+      "can_remove": true,
+      "form": null,
+      "shape": "box",
+      "editable": true,
+      "place": {
+       "against": "Hücre B",
+       "face": "x+"
+      },
+      "place_line": {
+       "key": "part.place.leans",
+       "text": "leans on Hücre B's right face",
+       "source": "app",
+       "args": {
+        "against": "Hücre B",
+        "face": "right face",
+        "face_key": "face.x+",
+        "face_id": "x+"
+       }
+      },
+      "marks": {
+       "action": "waiting",
+       "waiting": 1,
+       "proposed": 0,
+       "defaults": 4,
+       "estimates": 0,
+       "text": {
+        "key": "assistant.mark.waiting",
+        "text": "waiting",
+        "source": "app"
+       }
+      },
+      "waiting_size": true
+     },
+     {
+      "id": "part:Hücre C",
+      "kind": "part",
+      "name": {
+       "key": null,
+       "text": "Hücre C",
+       "source": "study"
+      },
+      "line": {
+       "key": "part.line.waiting.material",
+       "text": "Box, size and material wait",
+       "source": "app",
+       "args": {
+        "shape": "Box",
+        "shape_key": "part.shape.box",
+        "shape_id": "box",
+        "part": "Hücre C"
+       }
+      },
+      "pills": [],
+      "status": "needs",
+      "refusal": {
+       "key": "A3.pick_or_empty",
+       "text": "Pick what it is made of, or leave it empty on purpose.",
+       "source": "app"
+      },
+      "highlight": {
+       "parts": [
+        "Hücre C"
+       ],
+       "face": null
+      },
+      "can_remove": true,
+      "form": null,
+      "shape": "box",
+      "editable": true,
+      "place": {
+       "against": "Bariyer BC",
+       "face": "x+"
+      },
+      "place_line": {
+       "key": "part.place.leans",
+       "text": "leans on Bariyer BC's right face",
+       "source": "app",
+       "args": {
+        "against": "Bariyer BC",
+        "face": "right face",
+        "face_key": "face.x+",
+        "face_id": "x+"
+       }
+      },
+      "marks": {
+       "action": "waiting",
+       "waiting": 2,
+       "proposed": 0,
+       "defaults": 4,
+       "estimates": 0,
+       "text": {
+        "key": "assistant.mark.waiting",
+        "text": "waiting",
+        "source": "app"
+       }
+      },
+      "waiting_size": true
+     }
+    ],
+    "add": [
+     {
+      "id": "part",
+      "label": {
+       "key": "add.part",
+       "text": "Part",
+       "source": "app"
+      },
+      "available": true,
+      "defaults": {
+       "box": {
+        "size": {
+         "x": 10,
+         "y": 10,
+         "z": 10
+        },
+        "unit": "cm"
+       },
+       "tube": {
+        "size": {
+         "outer_diameter": 5,
+         "inner_diameter": 0,
+         "length": 10
+        },
+        "unit": "cm"
+       },
+       "sphere": {
+        "size": {
+         "outer_diameter": 10,
+         "inner_diameter": 0
+        },
+        "unit": "cm"
+       }
+      }
+     },
+     {
+      "id": "layered",
+      "label": {
+       "key": "add.layered",
+       "text": "Layered part",
+       "source": "app"
+      },
+      "available": true,
+      "defaults": {
+       "shape": "sphere",
+       "thicknesses": [
+        1.0
+       ],
+       "unit": "cm"
+      }
+     },
+     {
+      "id": "part_file",
+      "label": {
+       "key": "add.part_file",
+       "text": "Part from a file (STEP, BREP)",
+       "source": "app"
+      },
+      "available": true,
+      "method": "part.add_file",
+      "look": "geometry.part_file_look",
+      "kinds": [
+       ".step",
+       ".stp",
+       ".brep",
+       ".brp"
+      ]
+     }
+    ],
+    "complete": false,
+    "needs": {
+     "key": "thought.needs.rows",
+     "text": "A row on this card still needs something.",
+     "source": "app"
+    },
+    "open": null,
+    "findings": []
+   },
+   "flow": {
+    "version": "thought/1",
+    "rail": [
+     {
+      "id": "system",
+      "label": {
+       "key": "rail.system",
+       "text": "System",
+       "source": "app"
+      },
+      "state": "here"
+     },
+     {
+      "id": "effects",
+      "label": {
+       "key": "rail.effects",
+       "text": "Effects",
+       "source": "app"
+      },
+      "state": "later"
+     },
+     {
+      "id": "question",
+      "label": {
+       "key": "rail.question",
+       "text": "Question",
+       "source": "app"
+      },
+      "state": "later"
+     },
+     {
+      "id": "model",
+      "label": {
+       "key": "rail.model",
+       "text": "Model",
+       "source": "app"
+      },
+      "state": "later"
+     },
+     {
+      "id": "answer",
+      "label": {
+       "key": "rail.answer",
+       "text": "Answer",
+       "source": "app"
+      },
+      "state": "later"
+     }
+    ],
+    "cards": [
+     {
+      "id": "system",
+      "title": {
+       "key": "thought.system.title",
+       "text": "What is it made of?",
+       "source": "app"
+      },
+      "label": {
+       "key": "rail.system",
+       "text": "System",
+       "source": "app"
+      },
+      "reached": true,
+      "complete": false,
+      "needs": {
+       "key": "thought.needs.rows",
+       "text": "A row on this card still needs something.",
+       "source": "app"
+      },
+      "pending": {
+       "proposed": 0,
+       "waiting": 8
+      }
+     },
+     {
+      "id": "effects",
+      "title": {
+       "key": "thought.effects.title",
+       "text": "What happens to it?",
+       "source": "app"
+      },
+      "label": {
+       "key": "rail.effects",
+       "text": "Effects",
+       "source": "app"
+      },
+      "reached": false,
+      "complete": true,
+      "needs": null,
+      "pending": {
+       "proposed": 0,
+       "waiting": 0
+      }
+     },
+     {
+      "id": "question",
+      "title": {
+       "key": "thought.question.title",
+       "text": "What do you want to find out?",
+       "source": "app"
+      },
+      "label": {
+       "key": "rail.question",
+       "text": "Question",
+       "source": "app"
+      },
+      "reached": false,
+      "complete": false,
+      "needs": {
+       "key": "thought.needs.goal",
+       "text": "Add what you want to find out.",
+       "source": "app"
+      },
+      "pending": {
+       "proposed": 0,
+       "waiting": 0
+      }
+     },
+     {
+      "id": "model",
+      "title": {
+       "key": "thought.model.title",
+       "text": "This is how it will be computed",
+       "source": "app"
+      },
+      "label": {
+       "key": "rail.model",
+       "text": "Model",
+       "source": "app"
+      },
+      "reached": false,
+      "complete": false,
+      "needs": {
+       "key": "model.needs.resolve",
+       "text": "The model is worked out when you come here.",
+       "source": "app"
+      },
+      "pending": {
+       "proposed": 0,
+       "waiting": 0
+      }
+     }
+    ],
+    "current": "system",
+    "current_rule": {
+     "key": "thought.current.live",
+     "text": "The first card that still needs something.",
+     "source": "app"
+    },
+    "title": {
+     "key": "A1.default_title",
+     "text": "Untitled study",
+     "source": "app"
+    },
+    "resolved": false,
+    "opened_as": "new",
+    "pending": {
+     "confirm": 0,
+     "confirm_fields": 0,
+     "waiting": 8
+    },
+    "file": {
+     "path": null,
+     "has_path": false,
+     "writable": false,
+     "not_writable_because": null,
+     "copy_of": null,
+     "opened_as_copy": false,
+     "copy_words": null
+    },
+    "said_on_load": []
+   }
+  }
+ }
+}

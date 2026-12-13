@@ -1,0 +1,109 @@
+{
+ "request": {
+  "jsonrpc": "2.0",
+  "id": 142,
+  "method": "catalog.example_check",
+  "params": {
+   "path": "C:/Multiphysics/examples/engines/krusty_free_run_study.json"
+  }
+ },
+ "response": {
+  "jsonrpc": "2.0",
+  "id": 142,
+  "result": {
+   "runs_here": false,
+   "state": "not_exercised",
+   "why": {
+    "key": "C4.blocked.engine",
+    "text": "OpenMC - reference-model neutron transport would have to be started as a program of its own, which this app does not do in its current safety setting.",
+    "source": "app",
+    "args": {
+     "engine": "OpenMC - reference-model neutron transport",
+     "engine_id": "openmc",
+     "use": "engine:openmc:precompute",
+     "runtime": "native"
+    }
+   },
+   "reasons": [
+    {
+     "key": "C4.blocked.engine",
+     "text": "OpenMC - reference-model neutron transport would have to be started as a program of its own, which this app does not do in its current safety setting.",
+     "source": "app",
+     "args": {
+      "engine": "OpenMC - reference-model neutron transport",
+      "engine_id": "openmc",
+      "use": "engine:openmc:precompute",
+      "runtime": "native"
+     }
+    },
+    {
+     "key": "C4.blocked.engine",
+     "text": "Conduction on a mesh built from the geometry would have to be started as a program of its own, which this app does not do in its current safety setting.",
+     "source": "app",
+     "args": {
+      "engine": "Conduction on a mesh built from the geometry",
+      "engine_id": "meshfem",
+      "use": "engine:meshfem:per_step",
+      "runtime": "native"
+     }
+    },
+    {
+     "key": "C4.blocked.goal_zero",
+     "text": "Nothing in the model works out temperature in Fuel, so the goal would read zero.",
+     "source": "app",
+     "args": {
+      "quantity": "temperature",
+      "quantity_id": "temperature",
+      "body": "Fuel",
+      "goal": "#0"
+     }
+    },
+    {
+     "key": "C4.blocked.goal_zero",
+     "text": "Nothing in the model works out temperature in Fuel, so the goal would read zero.",
+     "source": "app",
+     "args": {
+      "quantity": "temperature",
+      "quantity_id": "temperature",
+      "body": "Fuel",
+      "goal": "#1"
+     }
+    }
+   ],
+   "kind": "missing",
+   "kind_words": {
+    "key": "examples.kind.missing",
+    "text": "Needs an engine this machine does not have.",
+    "source": "app"
+   },
+   "switch": null,
+   "with_engines_on": {
+    "state": "not_yet",
+    "reasons": [
+     {
+      "key": "C4.blocked.goal_zero",
+      "text": "Nothing in the model works out temperature in Fuel, so the goal would read zero.",
+      "source": "app",
+      "args": {
+       "quantity": "temperature",
+       "quantity_id": "temperature",
+       "body": "Fuel",
+       "goal": "#0"
+      }
+     },
+     {
+      "key": "C4.blocked.goal_zero",
+      "text": "Nothing in the model works out temperature in Fuel, so the goal would read zero.",
+      "source": "app",
+      "args": {
+       "quantity": "temperature",
+       "quantity_id": "temperature",
+       "body": "Fuel",
+       "goal": "#1"
+      }
+     }
+    ]
+   }
+  }
+ }
+}

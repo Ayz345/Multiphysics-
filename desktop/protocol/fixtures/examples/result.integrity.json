@@ -1,0 +1,45 @@
+{
+ "request": {
+  "jsonrpc": "2.0",
+  "id": 96,
+  "method": "result.integrity",
+  "params": {
+   "folder": "C:\\Multiphysics\\desktop\\service\\.tmp\\capture\\runs\\20261130-232149-steel-block-how-hot",
+   "against_open": true
+  }
+ },
+ "response": {
+  "jsonrpc": "2.0",
+  "id": 96,
+  "result": {
+   "folder": "C:\\Multiphysics\\desktop\\service\\.tmp\\capture\\runs\\20261130-232149-steel-block-how-hot\\saved",
+   "readable": true,
+   "app": {
+    "commit": "eb0b4517885aef45814d4267856635f05f0daa78",
+    "changed": null,
+    "said": "whether the app's files differ from that commit is not known: the desktop worker read the commit from the repository's files and ran no git status"
+   },
+   "study_digest": "1cd3fd8dcdb40a6ab30742566bc05fa8d7e2ec4f1217d46ac9373d5b993c930f",
+   "saved_at": "2026-11-30T23:21:50+03:00",
+   "version": 4,
+   "fields_file": null,
+   "said": [],
+   "mismatches": [],
+   "today_differs": [],
+   "today_pairs": [],
+   "sha256": {
+    "run.json": {
+     "path": "C:\\Multiphysics\\desktop\\service\\.tmp\\capture\\runs\\20261130-232149-steel-block-how-hot\\saved\\run.json",
+     "sha256": "3760185b8abdafcdfb1b2b181846dbd740005e55afd756971489cfcde074a0cf",
+     "bytes": 472040
+    },
+    "fields.vtkhdf": null,
+    "study.json": {
+     "path": "C:\\Multiphysics\\desktop\\service\\.tmp\\capture\\runs\\20261130-232149-steel-block-how-hot\\study.json",
+     "sha256": "42f6b2814111b3c5d979bfde50ec8b01fc077bff3f49fc48c993b88c92415299",
+     "bytes": 8117
+    }
+   }
+  }
+ }
+}

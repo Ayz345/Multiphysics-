@@ -1,0 +1,1020 @@
+{
+ "_from": "service/tools/capture_thought.py (the running service, in process; pinned by tests/test_thought.py)",
+ "_story": "A",
+ "_state": "Question, the study row open: the 15 kinds in plain words",
+ "request": {
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "thought.card",
+  "params": {
+   "card": "question",
+   "open": {
+    "row": "study",
+    "section": "kind"
+   }
+  }
+ },
+ "result": {
+  "card": {
+   "id": "question",
+   "title": {
+    "key": "thought.question.title",
+    "text": "What do you want to find out?",
+    "source": "app"
+   },
+   "note": {
+    "key": "thought.question.note",
+    "text": "Write your question in one sentence, then say what to look at and for how long.",
+    "source": "app"
+   },
+   "assumptions": [],
+   "rows": [
+    {
+     "id": "sentence",
+     "kind": "sentence",
+     "name": {
+      "key": "question.sentence.label",
+      "text": "Your question (it becomes the title and the line over the answer)",
+      "source": "app"
+     },
+     "line": {
+      "key": null,
+      "text": "How much does the block heat up in a day?",
+      "source": "study"
+     },
+     "pills": [],
+     "status": "ok",
+     "refusal": null,
+     "highlight": {
+      "parts": [],
+      "face": null
+     },
+     "can_remove": false,
+     "form": null,
+     "optional": {
+      "key": "question.sentence.optional",
+      "text": "optional",
+      "source": "app"
+     },
+     "marks": {
+      "action": null,
+      "waiting": 0,
+      "proposed": 0,
+      "defaults": 0,
+      "estimates": 0,
+      "text": null
+     }
+    },
+    {
+     "id": "goal:g1",
+     "kind": "goal",
+     "name": {
+      "key": "goal.name",
+      "text": "Goal 1",
+      "source": "app",
+      "args": {
+       "n": 1
+      }
+     },
+     "line": {
+      "key": "goal.line.plain",
+      "text": "temperature in Kutu 1 · at most 250 °C",
+      "source": "app",
+      "args": {
+       "quantity": "temperature",
+       "quantity_id": "temperature",
+       "where": [
+        "Kutu 1"
+       ],
+       "limit": "at most 250 °C",
+       "limit_key": "goal.limit.not_above",
+       "limit_args": {
+        "value": 250,
+        "value_unit": "C"
+       },
+       "goal": 1
+      }
+     },
+     "pills": [
+      {
+       "id": "limit",
+       "text": {
+        "key": "goal.limit.not_above",
+        "text": "at most 250 °C",
+        "source": "app",
+        "args": {
+         "value": 250,
+         "value_unit": "C"
+        },
+        "shown": {
+         "value": "250"
+        }
+       },
+       "opens": "limit",
+       "tone": "plain"
+      },
+      {
+       "id": "form",
+       "text": {
+        "key": "goal.form.pill.number_over_time",
+        "text": "Number and curve",
+        "source": "app"
+       },
+       "opens": "form",
+       "tone": "plain"
+      }
+     ],
+     "status": "ok",
+     "refusal": null,
+     "highlight": {
+      "parts": [
+       "Kutu 1"
+      ],
+      "face": null
+     },
+     "can_remove": true,
+     "form": null,
+     "goal": {
+      "id": "g1",
+      "quantity": "temperature",
+      "where": [
+       "Kutu 1"
+      ],
+      "which": null,
+      "reduce": "",
+      "when": "peak",
+      "limit": {
+       "sense": "not_above",
+       "value": 523.15
+      },
+      "against": null,
+      "forms": [
+       "number",
+       "over_time"
+      ]
+     },
+     "assumed": false,
+     "proposed": null,
+     "said": null,
+     "marks": {
+      "action": null,
+      "waiting": 0,
+      "proposed": 0,
+      "defaults": 3,
+      "estimates": 0,
+      "text": null
+     }
+    },
+    {
+     "id": "add_goal",
+     "kind": "add",
+     "name": {
+      "key": "add.goal",
+      "text": "Goal",
+      "source": "app"
+     },
+     "line": null,
+     "pills": [],
+     "status": "ok",
+     "refusal": null,
+     "highlight": {
+      "parts": [],
+      "face": null
+     },
+     "can_remove": false,
+     "form": null,
+     "marks": {
+      "action": null,
+      "waiting": 0,
+      "proposed": 0,
+      "defaults": 0,
+      "estimates": 0,
+      "text": null
+     }
+    },
+    {
+     "id": "study",
+     "kind": "study",
+     "name": {
+      "key": "study.name",
+      "text": "Duration and kind",
+      "source": "app"
+     },
+     "line": {
+      "key": "study.line",
+      "text": "Watch it over time · 1 day",
+      "source": "app",
+      "args": {
+       "type": "Watch it over time",
+       "type_key": "study.type.transient",
+       "type_id": "transient",
+       "duration": 1,
+       "duration_unit": "day"
+      },
+      "shown": {
+       "duration": "1"
+      }
+     },
+     "pills": [
+      {
+       "id": "seconds",
+       "text": {
+        "key": "study.seconds",
+        "text": "(8.64e+04 s)",
+        "source": "app",
+        "args": {
+         "seconds": 86400,
+         "seconds_unit": "s"
+        },
+        "shown": {
+         "seconds": "8.64e+04"
+        }
+       },
+       "opens": null,
+       "tone": "muted"
+      }
+     ],
+     "status": "ok",
+     "refusal": null,
+     "highlight": {
+      "parts": [],
+      "face": null
+     },
+     "can_remove": false,
+     "form": {
+      "sections": [
+       {
+        "id": "kind",
+        "label": {
+         "key": "study.section.kind",
+         "text": "Kind of study",
+         "source": "app"
+        },
+        "families": [
+         {
+          "id": "see",
+          "label": {
+           "key": "B1.family.see",
+           "text": "I want to see what will happen",
+           "source": "app"
+          },
+          "types": [
+           {
+            "id": "transient",
+            "plain": {
+             "key": "study.type.transient",
+             "text": "Watch it over time",
+             "source": "app"
+            },
+            "real": "transient",
+            "core": {
+             "label": {
+              "key": null,
+              "text": "Watch it happen",
+              "source": "core",
+              "from": "g4catalog.StudyType.label"
+             }
+            },
+            "says": {
+             "key": "study.type.transient.says",
+             "text": "What happens over the time you give.",
+             "source": "app"
+            },
+            "needs": [],
+            "runs": "one",
+            "clock": true,
+            "implemented": true,
+            "chosen": true,
+            "asks": []
+           },
+           {
+            "id": "steady_state",
+            "plain": {
+             "key": "study.type.steady_state",
+             "text": "Where it settles",
+             "source": "app"
+            },
+            "real": "steady_state",
+            "core": {
+             "label": {
+              "key": null,
+              "text": "Find where it settles",
+              "source": "core",
+              "from": "g4catalog.StudyType.label"
+             }
+            },
+            "says": {
+             "key": "study.type.steady_state.says",
+             "text": "Where it ends up if nothing changes.",
+             "source": "app"
+            },
+            "needs": [],
+            "runs": "one",
+            "clock": false,
+            "implemented": true,
+            "chosen": false,
+            "asks": []
+           }
+          ]
+         },
+         {
+          "id": "limit",
+          "label": {
+           "key": "B1.family.limit",
+           "text": "Does it cross a limit, and when?",
+           "source": "app"
+          },
+          "types": [
+           {
+            "id": "event",
+            "plain": {
+             "key": "study.type.event",
+             "text": "When it crosses a line",
+             "source": "app"
+            },
+            "real": "event",
+            "core": {
+             "label": {
+              "key": null,
+              "text": "Find when it crosses a line",
+              "source": "core",
+              "from": "g4catalog.StudyType.label"
+             }
+            },
+            "says": {
+             "key": "study.type.event.says",
+             "text": "When it crosses a limit, and whether it ever does.",
+             "source": "app"
+            },
+            "needs": [
+             "criteria"
+            ],
+            "runs": "one",
+            "clock": true,
+            "implemented": true,
+            "chosen": false,
+            "asks": [
+             "limit"
+            ]
+           },
+           {
+            "id": "lifetime",
+            "plain": {
+             "key": "study.type.lifetime",
+             "text": "How long it lasts",
+             "source": "app"
+            },
+            "real": "lifetime",
+            "core": {
+             "label": {
+              "key": null,
+              "text": "Find how long it lasts",
+              "source": "core",
+              "from": "g4catalog.StudyType.label"
+             }
+            },
+            "says": {
+             "key": "study.type.lifetime.says",
+             "text": "How long until it fails.",
+             "source": "app"
+            },
+            "needs": [
+             "criteria"
+            ],
+            "runs": "one",
+            "clock": true,
+            "implemented": true,
+            "chosen": false,
+            "asks": [
+             "limit"
+            ]
+           }
+          ]
+         },
+         {
+          "id": "value",
+          "label": {
+           "key": "B1.family.value",
+           "text": "I am looking for the right value",
+           "source": "app"
+          },
+          "types": [
+           {
+            "id": "design_point",
+            "plain": {
+             "key": "study.type.design_point",
+             "text": "The value that works",
+             "source": "app"
+            },
+            "real": "design_point",
+            "core": {
+             "label": {
+              "key": null,
+              "text": "Find the value that works",
+              "source": "core",
+              "from": "g4catalog.StudyType.label"
+             }
+            },
+            "says": {
+             "key": "study.type.design_point.says",
+             "text": "Which value of one thing gives the answer you need.",
+             "source": "app"
+            },
+            "needs": [
+             "vary",
+             "criteria"
+            ],
+            "runs": "iterative",
+            "clock": true,
+            "implemented": true,
+            "chosen": false,
+            "asks": [
+             "vary",
+             "tries",
+             "limit"
+            ]
+           },
+           {
+            "id": "optimise",
+            "plain": {
+             "key": "study.type.optimise",
+             "text": "The best one",
+             "source": "app"
+            },
+            "real": "optimise",
+            "core": {
+             "label": {
+              "key": null,
+              "text": "Find the best one",
+              "source": "core",
+              "from": "g4catalog.StudyType.label"
+             }
+            },
+            "says": {
+             "key": "study.type.optimise.says",
+             "text": "The best design within the limits you set.",
+             "source": "app"
+            },
+            "needs": [
+             "vary",
+             "criteria",
+             "objective"
+            ],
+            "runs": "iterative",
+            "clock": true,
+            "implemented": true,
+            "chosen": false,
+            "asks": [
+             "vary",
+             "tries",
+             "limit"
+            ]
+           },
+           {
+            "id": "calibrate",
+            "plain": {
+             "key": "study.type.calibrate",
+             "text": "Match my measurements",
+             "source": "app"
+            },
+            "real": "calibrate",
+            "core": {
+             "label": {
+              "key": null,
+              "text": "Match measurements",
+              "source": "core",
+              "from": "g4catalog.StudyType.label"
+             }
+            },
+            "says": {
+             "key": "study.type.calibrate.says",
+             "text": "Fit the model to measurements you already have.",
+             "source": "app"
+            },
+            "needs": [
+             "vary",
+             "data"
+            ],
+            "runs": "iterative",
+            "clock": true,
+            "implemented": true,
+            "chosen": false,
+            "asks": [
+             "vary",
+             "tries",
+             "have"
+            ]
+           }
+          ]
+         },
+         {
+          "id": "change",
+          "label": {
+           "key": "B1.family.change",
+           "text": "What happens if something changes?",
+           "source": "app"
+          },
+          "types": [
+           {
+            "id": "map",
+            "plain": {
+             "key": "study.type.map",
+             "text": "Scan a range",
+             "source": "app"
+            },
+            "real": "map",
+            "core": {
+             "label": {
+              "key": null,
+              "text": "Map a range",
+              "source": "core",
+              "from": "g4catalog.StudyType.label"
+             }
+            },
+            "says": {
+             "key": "study.type.map.says",
+             "text": "How the answer changes across a range.",
+             "source": "app"
+            },
+            "needs": [
+             "vary"
+            ],
+            "runs": "many",
+            "clock": true,
+            "implemented": true,
+            "chosen": false,
+            "asks": [
+             "vary"
+            ]
+           },
+           {
+            "id": "sensitivity",
+            "plain": {
+             "key": "study.type.sensitivity",
+             "text": "What matters most",
+             "source": "app"
+            },
+            "real": "sensitivity",
+            "core": {
+             "label": {
+              "key": null,
+              "text": "Find what matters",
+              "source": "core",
+              "from": "g4catalog.StudyType.label"
+             }
+            },
+            "says": {
+             "key": "study.type.sensitivity.says",
+             "text": "Which inputs really move the answer.",
+             "source": "app"
+            },
+            "needs": [
+             "vary"
+            ],
+            "runs": "many",
+            "clock": true,
+            "implemented": true,
+            "chosen": false,
+            "asks": [
+             "vary"
+            ]
+           },
+           {
+            "id": "uncertainty",
+            "plain": {
+             "key": "study.type.uncertainty",
+             "text": "How sure the number is",
+             "source": "app"
+            },
+            "real": "uncertainty",
+            "core": {
+             "label": {
+              "key": null,
+              "text": "Find how sure we are",
+              "source": "core",
+              "from": "g4catalog.StudyType.label"
+             }
+            },
+            "says": {
+             "key": "study.type.uncertainty.says",
+             "text": "How unsure the answer is when the inputs are unsure.",
+             "source": "app"
+            },
+            "needs": [
+             "vary"
+            ],
+            "runs": "many",
+            "clock": true,
+            "implemented": true,
+            "chosen": false,
+            "asks": [
+             "vary",
+             "tries"
+            ]
+           },
+           {
+            "id": "bound",
+            "plain": {
+             "key": "study.type.bound",
+             "text": "The worst case",
+             "source": "app"
+            },
+            "real": "bound",
+            "core": {
+             "label": {
+              "key": null,
+              "text": "Find the worst case",
+              "source": "core",
+              "from": "g4catalog.StudyType.label"
+             }
+            },
+            "says": {
+             "key": "study.type.bound.says",
+             "text": "The worst it could reasonably be.",
+             "source": "app"
+            },
+            "needs": [
+             "vary"
+            ],
+            "runs": "many",
+            "clock": true,
+            "implemented": true,
+            "chosen": false,
+            "asks": [
+             "vary",
+             "tries"
+            ]
+           },
+           {
+            "id": "compare",
+            "plain": {
+             "key": "study.type.compare",
+             "text": "Compare two",
+             "source": "app"
+            },
+            "real": "compare",
+            "core": {
+             "label": {
+              "key": null,
+              "text": "Compare two",
+              "source": "core",
+              "from": "g4catalog.StudyType.label"
+             }
+            },
+            "says": {
+             "key": "study.type.compare.says",
+             "text": "A against B, and whether the difference is real.",
+             "source": "app"
+            },
+            "needs": [
+             "variants"
+            ],
+            "runs": "many",
+            "clock": true,
+            "implemented": true,
+            "chosen": false,
+            "asks": [
+             "vary"
+            ]
+           }
+          ]
+         },
+         {
+          "id": "trust",
+          "label": {
+           "key": "B1.family.trust",
+           "text": "Can I trust the answer?",
+           "source": "app"
+          },
+          "types": [
+           {
+            "id": "converge",
+            "plain": {
+             "key": "study.type.converge",
+             "text": "Is the answer resolved",
+             "source": "app"
+            },
+            "real": "converge",
+            "core": {
+             "label": {
+              "key": null,
+              "text": "Check the answer is resolved",
+              "source": "core",
+              "from": "g4catalog.StudyType.label"
+             }
+            },
+            "says": {
+             "key": "study.type.converge.says",
+             "text": "Whether the answer comes from the physics or from how finely it is cut up.",
+             "source": "app"
+            },
+            "needs": [
+             "vary"
+            ],
+            "runs": "many",
+            "clock": true,
+            "implemented": true,
+            "chosen": false,
+            "asks": [
+             "vary",
+             "tries"
+            ]
+           },
+           {
+            "id": "screen",
+            "plain": {
+             "key": "study.type.screen",
+             "text": "What physics is needed",
+             "source": "app"
+            },
+            "real": "screen",
+            "core": {
+             "label": {
+              "key": null,
+              "text": "Find what to include",
+              "source": "core",
+              "from": "g4catalog.StudyType.label"
+             }
+            },
+            "says": {
+             "key": "study.type.screen.says",
+             "text": "Which physics this question needs at all.",
+             "source": "app"
+            },
+            "needs": [],
+            "runs": "many",
+            "clock": true,
+            "implemented": true,
+            "chosen": false,
+            "asks": []
+           },
+           {
+            "id": "regression",
+            "plain": {
+             "key": "study.type.regression",
+             "text": "Did anything move",
+             "source": "app"
+            },
+            "real": "regression",
+            "core": {
+             "label": {
+              "key": null,
+              "text": "Check nothing moved",
+              "source": "core",
+              "from": "g4catalog.StudyType.label"
+             }
+            },
+            "says": {
+             "key": "study.type.regression.says",
+             "text": "Whether your change moved the answer.",
+             "source": "app"
+            },
+            "needs": [
+             "baseline"
+            ],
+            "runs": "many",
+            "clock": true,
+            "implemented": true,
+            "chosen": false,
+            "asks": [
+             "have"
+            ]
+           }
+          ]
+         }
+        ],
+        "fields": []
+       },
+       {
+        "id": "duration",
+        "label": {
+         "key": "study.section.duration",
+         "text": "How long",
+         "source": "app"
+        },
+        "fields": [
+         {
+          "id": "duration",
+          "label": {
+           "key": "study.field.duration",
+           "text": "Duration",
+           "source": "app"
+          },
+          "kind": "duration",
+          "value": 1.0,
+          "unit": "day",
+          "units": [
+           "s",
+           "min",
+           "h",
+           "day",
+           "year"
+          ],
+          "default": {
+           "value": 1,
+           "unit": "h"
+          },
+          "required": false,
+          "assumed": false,
+          "from": "you",
+          "hint": null,
+          "help": null,
+          "minimum": null,
+          "maximum": null,
+          "choices": null,
+          "source": "stated"
+         }
+        ]
+       }
+      ],
+      "focus": "kind"
+     },
+     "marks": {
+      "action": null,
+      "waiting": 0,
+      "proposed": 0,
+      "defaults": 0,
+      "estimates": 0,
+      "text": null
+     }
+    }
+   ],
+   "add": [],
+   "complete": true,
+   "needs": null,
+   "open": {
+    "row": "study",
+    "section": "kind"
+   },
+   "all_data": {
+    "key": "goal.all_data",
+    "text": "Every run keeps all the data it computes; this only orders the answer.",
+    "source": "app"
+   }
+  },
+  "flow": {
+   "version": "thought/1",
+   "rail": [
+    {
+     "id": "system",
+     "label": {
+      "key": "rail.system",
+      "text": "System",
+      "source": "app"
+     },
+     "state": "done"
+    },
+    {
+     "id": "effects",
+     "label": {
+      "key": "rail.effects",
+      "text": "Effects",
+      "source": "app"
+     },
+     "state": "done"
+    },
+    {
+     "id": "question",
+     "label": {
+      "key": "rail.question",
+      "text": "Question",
+      "source": "app"
+     },
+     "state": "done"
+    },
+    {
+     "id": "model",
+     "label": {
+      "key": "rail.model",
+      "text": "Model",
+      "source": "app"
+     },
+     "state": "here"
+    },
+    {
+     "id": "answer",
+     "label": {
+      "key": "rail.answer",
+      "text": "Answer",
+      "source": "app"
+     },
+     "state": "later"
+    }
+   ],
+   "cards": [
+    {
+     "id": "system",
+     "title": {
+      "key": "thought.system.title",
+      "text": "What is it made of?",
+      "source": "app"
+     },
+     "label": {
+      "key": "rail.system",
+      "text": "System",
+      "source": "app"
+     },
+     "reached": true,
+     "complete": true,
+     "needs": null,
+     "pending": {
+      "proposed": 0,
+      "waiting": 0
+     }
+    },
+    {
+     "id": "effects",
+     "title": {
+      "key": "thought.effects.title",
+      "text": "What happens to it?",
+      "source": "app"
+     },
+     "label": {
+      "key": "rail.effects",
+      "text": "Effects",
+      "source": "app"
+     },
+     "reached": true,
+     "complete": true,
+     "needs": null,
+     "pending": {
+      "proposed": 0,
+      "waiting": 0
+     }
+    },
+    {
+     "id": "question",
+     "title": {
+      "key": "thought.question.title",
+      "text": "What do you want to find out?",
+      "source": "app"
+     },
+     "label": {
+      "key": "rail.question",
+      "text": "Question",
+      "source": "app"
+     },
+     "reached": true,
+     "complete": true,
+     "needs": null,
+     "pending": {
+      "proposed": 0,
+      "waiting": 0
+     }
+    },
+    {
+     "id": "model",
+     "title": {
+      "key": "thought.model.title",
+      "text": "This is how it will be computed",
+      "source": "app"
+     },
+     "label": {
+      "key": "rail.model",
+      "text": "Model",
+      "source": "app"
+     },
+     "reached": false,
+     "complete": false,
+     "needs": {
+      "key": "model.needs.resolve",
+      "text": "The model is worked out when you come here.",
+      "source": "app"
+     },
+     "pending": {
+      "proposed": 0,
+      "waiting": 0
+     }
+    }
+   ],
+   "current": "model",
+   "current_rule": {
+    "key": "thought.current.live",
+    "text": "The first card that still needs something.",
+    "source": "app"
+   },
+   "title": {
+    "key": null,
+    "text": "How much does the block heat up in a day?",
+    "source": "you"
+   },
+   "resolved": false,
+   "opened_as": "new",
+   "pending": {
+    "confirm": 0,
+    "confirm_fields": 0,
+    "waiting": 0
+   },
+   "file": {
+    "path": null,
+    "has_path": false,
+    "writable": false,
+    "not_writable_because": null,
+    "copy_of": null,
+    "opened_as_copy": false,
+    "copy_words": null
+   },
+   "said_on_load": []
+  }
+ }
+}

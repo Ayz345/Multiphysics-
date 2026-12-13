@@ -1,0 +1,543 @@
+{
+ "request": {
+  "jsonrpc": "2.0",
+  "id": 139,
+  "method": "study.peek",
+  "params": {
+   "paths": [
+    "C:\\Multiphysics\\desktop\\protocol\\fixtures\\new_study_saved.study.json",
+    "C:/Multiphysics/studies/17_pressure_vessel.json",
+    "C:\\Multiphysics\\desktop\\service\\.tmp\\capture\\no_such.study.json",
+    "C:\\Multiphysics\\desktop\\service\\.tmp\\capture\\broken.study.json"
+   ]
+  }
+ },
+ "response": {
+  "jsonrpc": "2.0",
+  "id": 139,
+  "result": {
+   "studies": [
+    {
+     "path": "C:\\Multiphysics\\desktop\\protocol\\fixtures\\new_study_saved.study.json",
+     "exists": true,
+     "ask": "How hot does it get?",
+     "title": "Steel block, how hot",
+     "kind": {
+      "id": "transient",
+      "key": null,
+      "text": "Watch it happen",
+      "source": "core",
+      "from": "g4catalog.StudyType.label"
+     },
+     "station": "question",
+     "card": "B7.rigor",
+     "modified": "2026-11-30T23:21:49+03:00",
+     "draft": true,
+     "bodies": 1,
+     "scene": {
+      "study_file": "C:\\Multiphysics\\desktop\\protocol\\fixtures\\new_study_saved.study.json",
+      "tinted": false,
+      "quantity": null,
+      "scene": {
+       "bodies": [
+        {
+         "name": "Body 1",
+         "described_as": null,
+         "shape": "box",
+         "unit": "cm",
+         "params": {
+          "half_x": 5.0,
+          "half_y": 5.0,
+          "half_z": 5.0
+         },
+         "size": {
+          "x": 10.0,
+          "y": 10.0,
+          "z": 10.0
+         },
+         "size_m": {
+          "x": 0.1,
+          "y": 0.1,
+          "z": 0.1
+         },
+         "extent_m": [
+          0.05,
+          0.05,
+          0.05
+         ],
+         "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 1.0,
+          "unit": "cm"
+         },
+         "centre_m": [
+          0.0,
+          0.0,
+          0.01
+         ],
+         "mother": "World",
+         "rotation": null,
+         "repeat": null,
+         "filled": true,
+         "emptied": false,
+         "matter": {
+          "label": "316 stainless steel",
+          "named_material": null,
+          "components": [
+           [
+            "Iron",
+            0.6490093431911672
+           ],
+           [
+            "Chromium",
+            0.1823059629139172
+           ],
+           [
+            "Nickel",
+            0.11400314314670701
+           ],
+           [
+            "Molybdenum",
+            0.014528370854415655
+           ],
+           [
+            "Manganese",
+            0.020299205409460588
+           ],
+           [
+            "Silicon",
+            0.019853974484332307
+           ]
+          ],
+          "density_g_cm3": 8.0,
+          "density_stated": true,
+          "phase": "solid",
+          "describe": "Iron 64.9%, Chromium 18.2%, Nickel 11.4%, Molybdenum 1.45%, Manganese 2.03%, Silicon 1.99%   8.000 g/cm3",
+          "stated": {},
+          "composition": [
+           {
+            "name": "Iron",
+            "formula": "Fe",
+            "molar_mass_g_mol": 55.845,
+            "mole_percent": 64.90093431911671,
+            "mass_percent": 65.32663316582914
+           },
+           {
+            "name": "Chromium",
+            "formula": "Cr",
+            "molar_mass_g_mol": 51.996,
+            "mole_percent": 18.23059629139172,
+            "mass_percent": 17.085427135678394
+           },
+           {
+            "name": "Nickel",
+            "formula": "Ni",
+            "molar_mass_g_mol": 58.693,
+            "mole_percent": 11.400314314670702,
+            "mass_percent": 12.060301507537687
+           },
+           {
+            "name": "Molybdenum",
+            "formula": "Mo",
+            "molar_mass_g_mol": 95.95,
+            "mole_percent": 1.4528370854415655,
+            "mass_percent": 2.512562814070352
+           },
+           {
+            "name": "Manganese",
+            "formula": "Mn",
+            "molar_mass_g_mol": 54.938,
+            "mole_percent": 2.029920540946059,
+            "mass_percent": 2.0100502512562817
+           },
+           {
+            "name": "Silicon",
+            "formula": "Si",
+            "molar_mass_g_mol": 28.085,
+            "mole_percent": 1.9853974484332306,
+            "mass_percent": 1.0050251256281406
+           }
+          ],
+          "composition_labels": {
+           "mole_percent": {
+            "key": "matter.basis.mole",
+            "text": "by amount of substance (mole %)",
+            "source": "app"
+           },
+           "mass_percent": {
+            "key": "matter.basis.mass",
+            "text": "by mass (mass %)",
+            "source": "app"
+           }
+          },
+          "describe_basis": "mole_percent",
+          "elements_mass_percent": {
+           "Cr": 17.085427135678394,
+           "Fe": 65.32663316582914,
+           "Mn": 2.0100502512562817,
+           "Mo": 2.512562814070352,
+           "Ni": 12.060301507537687,
+           "Si": 1.0050251256281406
+          },
+          "density": {
+           "g_cm3": 8.0,
+           "stated": true,
+           "words": {
+            "key": "matter.density.stated",
+            "text": "density as stated",
+            "source": "app"
+           }
+          },
+          "describe_text": {
+           "key": null,
+           "text": "Iron 64.9%, Chromium 18.2%, Nickel 11.4%, Molybdenum 1.45%, Manganese 2.03%, Silicon 1.99%   8.000 g/cm3",
+           "source": "core",
+           "from": "g4molecule.Mixture.describe (mole %)"
+          }
+         },
+         "colour": "#bab0ac",
+         "temperature_K": 293.15,
+         "fixed_temperature": false,
+         "editable": true,
+         "repeat_of": null,
+         "repeat_index": null,
+         "edit_name": "Body 1",
+         "own_rotation": null,
+         "instance_turn": null,
+         "volume_m3": 0.0010000000000000002,
+         "said": []
+        }
+       ],
+       "contacts": [],
+       "world": {
+        "half_x": 1.0,
+        "half_y": 1.0,
+        "half_z": 1.0,
+        "unit": "m",
+        "material": "G4_AIR"
+       },
+       "stated_interfaces": [],
+       "repeated_parts": [],
+       "said": []
+      }
+     },
+     "error": null,
+     "station_from": "reached",
+     "reached_at": "2026-11-30T23:21:48+03:00"
+    },
+    {
+     "path": "C:\\Multiphysics\\studies\\17_pressure_vessel.json",
+     "exists": true,
+     "ask": "How big is the flaw at end of life?",
+     "title": "Pressure vessel, forty years",
+     "kind": {
+      "id": "transient",
+      "key": null,
+      "text": "Watch it happen",
+      "source": "core",
+      "from": "g4catalog.StudyType.label"
+     },
+     "station": "model",
+     "card": null,
+     "modified": "2026-10-16T18:50:22+03:00",
+     "draft": false,
+     "bodies": 2,
+     "scene": {
+      "study_file": "C:\\Multiphysics\\studies\\17_pressure_vessel.json",
+      "tinted": false,
+      "quantity": null,
+      "scene": {
+       "bodies": [
+        {
+         "name": "Vessel",
+         "described_as": null,
+         "shape": "tube",
+         "unit": "cm",
+         "params": {
+          "rmin": 200.0,
+          "rmax": 220.0,
+          "half_z": 500.0
+         },
+         "size": {
+          "outer_diameter": 440.0,
+          "inner_diameter": 400.0,
+          "length": 1000.0
+         },
+         "size_m": {
+          "outer_diameter": 4.4,
+          "inner_diameter": 4.0,
+          "length": 10.0
+         },
+         "extent_m": [
+          2.2,
+          2.2,
+          5.0
+         ],
+         "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0,
+          "unit": "cm"
+         },
+         "centre_m": [
+          0.0,
+          0.0,
+          0.0
+         ],
+         "mother": "World",
+         "rotation": null,
+         "repeat": null,
+         "filled": true,
+         "emptied": false,
+         "matter": {
+          "label": "Carbon steel",
+          "named_material": null,
+          "components": [
+           [
+            "Iron",
+            0.9918689977529634
+           ],
+           [
+            "Manganese",
+            0.008131002247036579
+           ]
+          ],
+          "density_g_cm3": 7.85,
+          "density_stated": true,
+          "phase": "solid",
+          "describe": "Iron 99.2%, Manganese 0.813%   7.850 g/cm3",
+          "stated": {},
+          "composition": [
+           {
+            "name": "Iron",
+            "formula": "Fe",
+            "molar_mass_g_mol": 55.845,
+            "mole_percent": 99.18689977529634,
+            "mass_percent": 99.20000000000002
+           },
+           {
+            "name": "Manganese",
+            "formula": "Mn",
+            "molar_mass_g_mol": 54.938,
+            "mole_percent": 0.8131002247036578,
+            "mass_percent": 0.8000000000000002
+           }
+          ],
+          "composition_labels": {
+           "mole_percent": {
+            "key": "matter.basis.mole",
+            "text": "by amount of substance (mole %)",
+            "source": "app"
+           },
+           "mass_percent": {
+            "key": "matter.basis.mass",
+            "text": "by mass (mass %)",
+            "source": "app"
+           }
+          },
+          "describe_basis": "mole_percent",
+          "elements_mass_percent": {
+           "Fe": 99.20000000000002,
+           "Mn": 0.8000000000000002
+          },
+          "density": {
+           "g_cm3": 7.85,
+           "stated": true,
+           "words": {
+            "key": "matter.density.stated",
+            "text": "density as stated",
+            "source": "app"
+           }
+          },
+          "describe_text": {
+           "key": null,
+           "text": "Iron 99.2%, Manganese 0.813%   7.850 g/cm3",
+           "source": "core",
+           "from": "g4molecule.Mixture.describe (mole %)"
+          }
+         },
+         "colour": "#9c755f",
+         "temperature_K": 563.15,
+         "fixed_temperature": false,
+         "editable": true,
+         "repeat_of": null,
+         "repeat_index": null,
+         "edit_name": "Vessel",
+         "own_rotation": null,
+         "instance_turn": null,
+         "volume_m3": 26.389378290154287,
+         "said": []
+        },
+        {
+         "name": "Coolant",
+         "described_as": null,
+         "shape": "tube",
+         "unit": "cm",
+         "params": {
+          "rmin": 0.0,
+          "rmax": 200.0,
+          "half_z": 500.0
+         },
+         "size": {
+          "outer_diameter": 400.0,
+          "inner_diameter": 0.0,
+          "length": 1000.0
+         },
+         "size_m": {
+          "outer_diameter": 4.0,
+          "inner_diameter": 0.0,
+          "length": 10.0
+         },
+         "extent_m": [
+          2.0,
+          2.0,
+          5.0
+         ],
+         "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0,
+          "unit": "cm"
+         },
+         "centre_m": [
+          0.0,
+          0.0,
+          0.0
+         ],
+         "mother": "Vessel",
+         "rotation": null,
+         "repeat": null,
+         "filled": true,
+         "emptied": false,
+         "matter": {
+          "label": "Light water",
+          "named_material": null,
+          "components": [
+           [
+            "Water",
+            1.0
+           ]
+          ],
+          "density_g_cm3": 0.998,
+          "density_stated": true,
+          "phase": "liquid",
+          "describe": "Water 100%   0.998 g/cm3",
+          "stated": {},
+          "composition": [
+           {
+            "name": "Water",
+            "formula": "H2O",
+            "molar_mass_g_mol": 18.015,
+            "mole_percent": 100.0,
+            "mass_percent": 100.0
+           }
+          ],
+          "composition_labels": {
+           "mole_percent": {
+            "key": "matter.basis.mole",
+            "text": "by amount of substance (mole %)",
+            "source": "app"
+           },
+           "mass_percent": {
+            "key": "matter.basis.mass",
+            "text": "by mass (mass %)",
+            "source": "app"
+           }
+          },
+          "describe_basis": "mole_percent",
+          "elements_mass_percent": {
+           "H": 11.19067443796836,
+           "O": 88.80932556203163
+          },
+          "density": {
+           "g_cm3": 0.998,
+           "stated": true,
+           "words": {
+            "key": "matter.density.stated",
+            "text": "density as stated",
+            "source": "app"
+           }
+          },
+          "describe_text": {
+           "key": null,
+           "text": "Water 100%   0.998 g/cm3",
+           "source": "core",
+           "from": "g4molecule.Mixture.describe (mole %)"
+          }
+         },
+         "colour": "#ff9da7",
+         "temperature_K": 563.15,
+         "fixed_temperature": true,
+         "editable": true,
+         "repeat_of": null,
+         "repeat_index": null,
+         "edit_name": "Coolant",
+         "own_rotation": null,
+         "instance_turn": null,
+         "volume_m3": 125.66370614359172,
+         "said": []
+        }
+       ],
+       "contacts": [
+        {
+         "between": [
+          "Vessel",
+          "Coolant"
+         ],
+         "area_m2": 150.79644737231007,
+         "distance_m": 0.5086106246351432
+        }
+       ],
+       "world": {
+        "half_x": 800.0,
+        "half_y": 800.0,
+        "half_z": 800.0,
+        "unit": "cm",
+        "material": "G4_AIR"
+       },
+       "stated_interfaces": [],
+       "repeated_parts": [],
+       "said": []
+      }
+     },
+     "error": null,
+     "station_from": "cards"
+    },
+    {
+     "path": "C:\\Multiphysics\\desktop\\service\\.tmp\\capture\\no_such.study.json",
+     "exists": false,
+     "ask": null,
+     "title": null,
+     "kind": null,
+     "station": null,
+     "card": null,
+     "modified": null,
+     "draft": false,
+     "bodies": 0,
+     "scene": null,
+     "error": null
+    },
+    {
+     "path": "C:\\Multiphysics\\desktop\\service\\.tmp\\capture\\broken.study.json",
+     "exists": true,
+     "ask": null,
+     "title": null,
+     "kind": null,
+     "station": null,
+     "card": null,
+     "modified": "2026-11-30T23:21:56+03:00",
+     "draft": false,
+     "bodies": 0,
+     "scene": null,
+     "error": {
+      "key": null,
+      "text": "Expecting property name enclosed in double quotes: line 1 column 3 (char 2)",
+      "source": "core",
+      "from": "g4study.Study.load"
+     }
+    }
+   ]
+  }
+ }
+}

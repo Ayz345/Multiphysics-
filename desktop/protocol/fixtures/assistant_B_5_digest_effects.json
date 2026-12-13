@@ -1,0 +1,38 @@
+{
+ "state": "thought.digest of the effects card at ?acik",
+ "request": {
+  "method": "thought.digest",
+  "params": {
+   "card": "effects"
+  }
+ },
+ "result": {
+  "card": "effects",
+  "complete": true,
+  "needs": null,
+  "rows": [
+   {
+    "id": "effect:e1",
+    "kind": "effect",
+    "line": "500 W",
+    "status": "ok"
+   },
+   {
+    "id": "effect:e3",
+    "kind": "effect",
+    "line": "To surroundings at 25 °C, 12 W/m²K",
+    "status": "ok"
+   }
+  ],
+  "assumptions": [
+   "Bariyer AB, Bariyer BC are taken as losing no heat to the surroundings; heat leaves them only into the parts they touch."
+  ],
+  "proposals": {
+   "to_confirm": 1,
+   "groups": [
+    "temperature"
+   ]
+  },
+  "waiting": 0
+ }
+}

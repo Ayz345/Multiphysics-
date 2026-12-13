@@ -1,0 +1,145 @@
+{
+ "request": {
+  "jsonrpc": "2.0",
+  "id": 91,
+  "method": "result.trust",
+  "params": {
+   "folder": "C:\\Multiphysics\\desktop\\service\\.tmp\\capture\\runs\\20261130-232149-steel-block-how-hot"
+  }
+ },
+ "response": {
+  "jsonrpc": "2.0",
+  "id": 91,
+  "result": {
+   "state": "look",
+   "state_measured": "fine",
+   "items": [
+    {
+     "id": "balances",
+     "label": {
+      "key": "trust.balances",
+      "text": "Conservation residuals",
+      "source": "app"
+     },
+     "value": {},
+     "state": "look",
+     "words": {
+      "key": null,
+      "text": "No conservation residual was reported. Nothing here checked that what went in came out.",
+      "source": "core",
+      "from": "g4report._balance_verdict"
+     },
+     "flagged_by": "g4report._balance_verdict",
+     "bands": {
+      "fine_at_or_below": 1e-10,
+      "look_at_or_below": 1e-06,
+      "from": "g4report._balance_verdict"
+     },
+     "reason": "not_reported",
+     "reason_words": {
+      "key": "trust.reason.not_reported",
+      "text": "Not reported: this model reports no conservation residual to check.",
+      "source": "app"
+     },
+     "expert_fields": [
+      "flagged_by",
+      "bands"
+     ],
+     "depth": "detail"
+    },
+    {
+     "id": "coupling",
+     "label": {
+      "key": "trust.coupling",
+      "text": "Coupling exchanges",
+      "source": "app"
+     },
+     "value": {
+      "exchanges": 121,
+      "worst_sweeps": 1,
+      "worst_residual": 0.0
+     },
+     "state": null,
+     "words": null,
+     "flagged_by": null,
+     "depth": "expert"
+    },
+    {
+     "id": "steps",
+     "label": {
+      "key": "trust.steps",
+      "text": "Steps",
+      "source": "app"
+     },
+     "value": {
+      "steps": 125,
+      "rejected": 0,
+      "samples": 121,
+      "wall_time_s": 0.1656022071838379,
+      "jacobian": {
+       "structure": "sparse",
+       "states": 20,
+       "nonzeros": 58,
+       "evaluations": 4,
+       "declared_by": [
+        "model"
+       ]
+      }
+     },
+     "state": null,
+     "words": null,
+     "flagged_by": null,
+     "expert_fields": [
+      "value.wall_time_s",
+      "value.jacobian"
+     ],
+     "depth": "detail"
+    },
+    {
+     "id": "stiff",
+     "label": {
+      "key": "trust.stiff",
+      "text": "Stiffness",
+      "source": "app"
+     },
+     "value": false,
+     "state": null,
+     "words": null,
+     "flagged_by": null,
+     "depth": "detail"
+    },
+    {
+     "id": "noise",
+     "label": {
+      "key": "trust.noise",
+      "text": "Monte Carlo noise",
+      "source": "app"
+     },
+     "value": [],
+     "state": null,
+     "words": null,
+     "flagged_by": null,
+     "depth": "detail"
+    },
+    {
+     "id": "sweep_balances",
+     "label": {
+      "key": "trust.sweep_balances",
+      "text": "Residuals answered within sweeps",
+      "source": "app"
+     },
+     "value": 0,
+     "state": null,
+     "words": null,
+     "flagged_by": null,
+     "depth": "expert"
+    }
+   ],
+   "note": {
+    "key": "trust.note",
+    "text": "A state is given only where the run itself flags one; elsewhere the numbers stand alone.",
+    "source": "app"
+   }
+  }
+ }
+}

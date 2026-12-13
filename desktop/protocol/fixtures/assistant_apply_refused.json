@@ -1,0 +1,48 @@
+{
+ "state": "a start temperature the person did not say, sent as stated: refused, the study unchanged",
+ "request": {
+  "method": "assistant.apply",
+  "params": {
+   "tool": "part.edit",
+   "text": "10 cm'lik bir küp, 316 paslanmaz çelik. İçinde sabit 100 W ısıtıcı var, çevresinden yalıtılmış. Bir günde ne kadar ısınır? 250 °C'yi geçmesin.",
+   "turn": "s1",
+   "input": {
+    "part": "Blok",
+    "changes": {
+     "temperature": {
+      "value": 20,
+      "unit": "C"
+     }
+    },
+    "source": "stated",
+    "quotes": {
+     "temperature": "250 °C'yi geçmesin"
+    }
+   }
+  }
+ },
+ "result": {
+  "ok": false,
+  "tool": "part.edit",
+  "refused": {
+   "code": "lock.stated.differs",
+   "text_key": "assistant.apply.stated.differs",
+   "text": {
+    "key": "assistant.apply.stated.differs",
+    "text": "changes.temperature: \"250 °C'yi geçmesin\" does not say this value (differs).",
+    "source": "app",
+    "args": {
+     "why": "differs",
+     "field": "changes.temperature",
+     "quote": "250 °C'yi geçmesin"
+    }
+   },
+   "field": "changes.temperature",
+   "quote": "250 °C'yi geçmesin",
+   "why": "differs"
+  },
+  "digest": null,
+  "marks": {},
+  "dry_run": false
+ }
+}

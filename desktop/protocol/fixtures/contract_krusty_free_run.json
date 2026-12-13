@@ -1,0 +1,3071 @@
+{
+ "will_answer": {
+  "goals": [
+   {
+    "goal": "",
+    "ask": "",
+    "quantity": "temperature",
+    "describe": {
+     "key": null,
+     "text": "temperature [K] in Fuel, the largest value",
+     "source": "core",
+     "from": "g4study.Goal.describe"
+    },
+    "limit": {
+     "source": null,
+     "judged": null,
+     "judged_value": null,
+     "judged_unit": null,
+     "shown": [],
+     "account": {
+      "key": "B3.account.nothing",
+      "text": "nothing judges it - it reports a number",
+      "source": "app"
+     },
+     "shown_unit": null,
+     "shown_value": null,
+     "placeholder": false,
+     "placeholder_words": null
+    },
+    "line": {
+     "key": "sentence.goal.reduce",
+     "text": "temperature in Fuel, the largest value",
+     "source": "app",
+     "args": {
+      "quantity": "temperature",
+      "quantity_id": "temperature",
+      "goal": "#0",
+      "reduction": "the largest value",
+      "reduce": "max",
+      "reduce_id": "max",
+      "where": "Fuel",
+      "bodies": [
+       "Fuel"
+      ],
+      "forms": "one number",
+      "form_ids": [
+       "number"
+      ]
+     }
+    },
+    "parts": {
+     "goal": "#0",
+     "quantity": {
+      "id": "temperature",
+      "name": "temperature",
+      "name_source": "id",
+      "name_text": {
+       "key": null,
+       "text": "temperature",
+       "source": "study"
+      },
+      "help": {
+       "key": null,
+       "text": "How hot each body is",
+       "source": "core",
+       "from": "g4catalog.Quantity.help"
+      },
+      "unit": "K"
+     },
+     "where": [
+      "Fuel"
+     ],
+     "forms": [
+      "number"
+     ],
+     "form_labels": [
+      {
+       "key": "B2.form.number.short",
+       "text": "one number",
+       "source": "app"
+      }
+     ],
+     "reduce": "max",
+     "reduction": {
+      "id": "max",
+      "text": "the largest value",
+      "source": "core",
+      "from": "g4reduce.Reduction.describe"
+     }
+    }
+   },
+   {
+    "goal": "",
+    "ask": "",
+    "quantity": "temperature",
+    "describe": {
+     "key": null,
+     "text": "temperature [K] in Fuel, the mean by volume",
+     "source": "core",
+     "from": "g4study.Goal.describe"
+    },
+    "limit": {
+     "source": null,
+     "judged": null,
+     "judged_value": null,
+     "judged_unit": null,
+     "shown": [],
+     "account": {
+      "key": "B3.account.nothing",
+      "text": "nothing judges it - it reports a number",
+      "source": "app"
+     },
+     "shown_unit": null,
+     "shown_value": null,
+     "placeholder": false,
+     "placeholder_words": null
+    },
+    "line": {
+     "key": "sentence.goal.reduce",
+     "text": "temperature in Fuel, the mean by volume",
+     "source": "app",
+     "args": {
+      "quantity": "temperature",
+      "quantity_id": "temperature",
+      "goal": "#1",
+      "reduction": "the mean by volume",
+      "reduce": "volume_mean",
+      "reduce_id": "volume_mean",
+      "where": "Fuel",
+      "bodies": [
+       "Fuel"
+      ],
+      "forms": "one number",
+      "form_ids": [
+       "number"
+      ]
+     }
+    },
+    "parts": {
+     "goal": "#1",
+     "quantity": {
+      "id": "temperature",
+      "name": "temperature",
+      "name_source": "id",
+      "name_text": {
+       "key": null,
+       "text": "temperature",
+       "source": "study"
+      },
+      "help": {
+       "key": null,
+       "text": "How hot each body is",
+       "source": "core",
+       "from": "g4catalog.Quantity.help"
+      },
+      "unit": "K"
+     },
+     "where": [
+      "Fuel"
+     ],
+     "forms": [
+      "number"
+     ],
+     "form_labels": [
+      {
+       "key": "B2.form.number.short",
+       "text": "one number",
+       "source": "app"
+      }
+     ],
+     "reduce": "volume_mean",
+     "reduction": {
+      "id": "volume_mean",
+      "text": "the mean by volume",
+      "source": "core",
+      "from": "g4reduce.Reduction.describe"
+     }
+    }
+   }
+  ],
+  "asked_as": {
+   "key": null,
+   "text": "watch it happen - what happens over the next stretch of time",
+   "source": "core",
+   "from": "g4catalog.StudyType (label - says)"
+  },
+  "asked_as_line": {
+   "key": "C4.asked_as",
+   "text": "Watch it happen - What happens over the next stretch of time",
+   "source": "app",
+   "args": {
+    "type": "Watch it happen",
+    "says": "What happens over the next stretch of time",
+    "type_id": "transient"
+   }
+  },
+  "conditions": [],
+  "condition_lines": [],
+  "will_run": [
+   {
+    "what": {
+     "key": null,
+     "text": "Neutron flux and criticality - Point kinetics with reactivity feedback",
+     "source": "core",
+     "from": "g4study.Study.will_run"
+    },
+    "where": "Fuel",
+    "why": {
+     "key": null,
+     "text": "KRUSTY's 15-cent free run (warm criticals, Poston et al. 2020, lines 294-305): 15.7 cents in the experimenters' beta 0.0065, a step at t = 0 from a balanced start at P0 1 W (M3-0's M3-A2); the feedback OpenMC's sensitivities on h14 (M3-2), read against the followed dimensions and the fuel's volume mean.",
+     "source": "core",
+     "from": "g4study.Study.will_run (why)"
+    },
+    "why_absent": null,
+    "cost": "free",
+    "ready": true,
+    "status": null
+   },
+   {
+    "what": {
+     "key": null,
+     "text": "OpenMC - reference-model neutron transport - once, before the clock starts",
+     "source": "core",
+     "from": "g4study.Study.will_run"
+    },
+    "where": "k_eff, beta_eff, generation_time",
+    "why": {
+     "key": null,
+     "text": "KRUSTY's own six delayed groups and generation time, OpenMC's answer on h14 with the kinetics groups (M3-7's run 0), written once as a table and handed as coefficients - never the typed six.",
+     "source": "core",
+     "from": "g4study.Study.will_run (why)"
+    },
+    "why_absent": null,
+    "cost": "minutes to hours per invocation",
+    "ready": false,
+    "status": {
+     "key": null,
+     "text": "external solver: check configuration",
+     "source": "core",
+     "from": "g4study.Study.will_run"
+    }
+   },
+   {
+    "what": {
+     "key": null,
+     "text": "Conduction on a mesh built from the geometry - every macro step, with inputs frozen",
+     "source": "core",
+     "from": "g4study.Study.will_run"
+    },
+    "where": "temperature, energy_stored, energy_lost",
+    "why": {
+     "key": null,
+     "text": "The fuel's transient heat on the cut mesh (g4fem), heated by the kinetics' power in OpenMC's shape, losing M3-4's stated 30 W at 473 K, expanding with CalculiX every second step; its volume mean is the Doppler term's temperature and its followed dimensions the expansion's.",
+     "source": "core",
+     "from": "g4study.Study.will_run (why)"
+    },
+    "why_absent": null,
+    "cost": "seconds to minutes per invocation",
+    "ready": false,
+    "status": {
+     "key": null,
+     "text": "external solver: check configuration",
+     "source": "core",
+     "from": "g4study.Study.will_run"
+    }
+   }
+  ]
+ },
+ "will_not_tell": {
+  "unconnected": [],
+  "reads_zero": [
+   {
+    "key": null,
+    "text": "temperature in Fuel has nothing feeding it, so it is zero.",
+    "source": "core",
+    "from": "g4compile.RunPlan.notes"
+   },
+   {
+    "key": null,
+    "text": "temperature in HeatPipe0 has nothing feeding it, so it is zero.",
+    "source": "core",
+    "from": "g4compile.RunPlan.notes"
+   },
+   {
+    "key": null,
+    "text": "temperature in Pool0 has nothing feeding it, so it is zero.",
+    "source": "core",
+    "from": "g4compile.RunPlan.notes"
+   },
+   {
+    "key": null,
+    "text": "temperature in HeatPipe1 has nothing feeding it, so it is zero.",
+    "source": "core",
+    "from": "g4compile.RunPlan.notes"
+   },
+   {
+    "key": null,
+    "text": "temperature in Pool1 has nothing feeding it, so it is zero.",
+    "source": "core",
+    "from": "g4compile.RunPlan.notes"
+   },
+   {
+    "key": null,
+    "text": "temperature in HeatPipe2 has nothing feeding it, so it is zero.",
+    "source": "core",
+    "from": "g4compile.RunPlan.notes"
+   },
+   {
+    "key": null,
+    "text": "temperature in Pool2 has nothing feeding it, so it is zero.",
+    "source": "core",
+    "from": "g4compile.RunPlan.notes"
+   },
+   {
+    "key": null,
+    "text": "temperature in HeatPipe3 has nothing feeding it, so it is zero.",
+    "source": "core",
+    "from": "g4compile.RunPlan.notes"
+   },
+   {
+    "key": null,
+    "text": "temperature in Pool3 has nothing feeding it, so it is zero.",
+    "source": "core",
+    "from": "g4compile.RunPlan.notes"
+   },
+   {
+    "key": null,
+    "text": "temperature in HeatPipe4 has nothing feeding it, so it is zero.",
+    "source": "core",
+    "from": "g4compile.RunPlan.notes"
+   },
+   {
+    "key": null,
+    "text": "temperature in Pool4 has nothing feeding it, so it is zero.",
+    "source": "core",
+    "from": "g4compile.RunPlan.notes"
+   },
+   {
+    "key": null,
+    "text": "temperature in HeatPipe5 has nothing feeding it, so it is zero.",
+    "source": "core",
+    "from": "g4compile.RunPlan.notes"
+   },
+   {
+    "key": null,
+    "text": "temperature in Pool5 has nothing feeding it, so it is zero.",
+    "source": "core",
+    "from": "g4compile.RunPlan.notes"
+   },
+   {
+    "key": null,
+    "text": "temperature in HeatPipe6 has nothing feeding it, so it is zero.",
+    "source": "core",
+    "from": "g4compile.RunPlan.notes"
+   },
+   {
+    "key": null,
+    "text": "temperature in Pool6 has nothing feeding it, so it is zero.",
+    "source": "core",
+    "from": "g4compile.RunPlan.notes"
+   },
+   {
+    "key": null,
+    "text": "temperature in HeatPipe7 has nothing feeding it, so it is zero.",
+    "source": "core",
+    "from": "g4compile.RunPlan.notes"
+   },
+   {
+    "key": null,
+    "text": "temperature in Pool7 has nothing feeding it, so it is zero.",
+    "source": "core",
+    "from": "g4compile.RunPlan.notes"
+   },
+   {
+    "key": null,
+    "text": "temperature in Clamp0 has nothing feeding it, so it is zero.",
+    "source": "core",
+    "from": "g4compile.RunPlan.notes"
+   },
+   {
+    "key": null,
+    "text": "temperature in Clamp1 has nothing feeding it, so it is zero.",
+    "source": "core",
+    "from": "g4compile.RunPlan.notes"
+   },
+   {
+    "key": null,
+    "text": "temperature in Clamp2 has nothing feeding it, so it is zero.",
+    "source": "core",
+    "from": "g4compile.RunPlan.notes"
+   },
+   {
+    "key": null,
+    "text": "temperature in Clamp3 has nothing feeding it, so it is zero.",
+    "source": "core",
+    "from": "g4compile.RunPlan.notes"
+   },
+   {
+    "key": null,
+    "text": "temperature in Clamp4 has nothing feeding it, so it is zero.",
+    "source": "core",
+    "from": "g4compile.RunPlan.notes"
+   },
+   {
+    "key": null,
+    "text": "temperature in Clamp5 has nothing feeding it, so it is zero.",
+    "source": "core",
+    "from": "g4compile.RunPlan.notes"
+   },
+   {
+    "key": null,
+    "text": "temperature in RadialMLI has nothing feeding it, so it is zero.",
+    "source": "core",
+    "from": "g4compile.RunPlan.notes"
+   },
+   {
+    "key": null,
+    "text": "temperature in LowerMLI has nothing feeding it, so it is zero.",
+    "source": "core",
+    "from": "g4compile.RunPlan.notes"
+   },
+   {
+    "key": null,
+    "text": "temperature in UpperMLI has nothing feeding it, so it is zero.",
+    "source": "core",
+    "from": "g4compile.RunPlan.notes"
+   },
+   {
+    "key": null,
+    "text": "temperature in LowerReflector has nothing feeding it, so it is zero.",
+    "source": "core",
+    "from": "g4compile.RunPlan.notes"
+   },
+   {
+    "key": null,
+    "text": "temperature in UpperReflector has nothing feeding it, so it is zero.",
+    "source": "core",
+    "from": "g4compile.RunPlan.notes"
+   },
+   {
+    "key": null,
+    "text": "temperature in Plug1 has nothing feeding it, so it is zero.",
+    "source": "core",
+    "from": "g4compile.RunPlan.notes"
+   },
+   {
+    "key": null,
+    "text": "temperature in Plug2 has nothing feeding it, so it is zero.",
+    "source": "core",
+    "from": "g4compile.RunPlan.notes"
+   },
+   {
+    "key": null,
+    "text": "temperature in Plug3 has nothing feeding it, so it is zero.",
+    "source": "core",
+    "from": "g4compile.RunPlan.notes"
+   },
+   {
+    "key": null,
+    "text": "temperature in Can has nothing feeding it, so it is zero.",
+    "source": "core",
+    "from": "g4compile.RunPlan.notes"
+   },
+   {
+    "key": null,
+    "text": "temperature in CanBottom has nothing feeding it, so it is zero.",
+    "source": "core",
+    "from": "g4compile.RunPlan.notes"
+   },
+   {
+    "key": null,
+    "text": "temperature in Sleeve has nothing feeding it, so it is zero.",
+    "source": "core",
+    "from": "g4compile.RunPlan.notes"
+   },
+   {
+    "key": null,
+    "text": "temperature in PlatenBeO has nothing feeding it, so it is zero.",
+    "source": "core",
+    "from": "g4compile.RunPlan.notes"
+   },
+   {
+    "key": null,
+    "text": "temperature in ShimBeO has nothing feeding it, so it is zero.",
+    "source": "core",
+    "from": "g4compile.RunPlan.notes"
+   },
+   {
+    "key": null,
+    "text": "temperature in AnnularPlates has nothing feeding it, so it is zero.",
+    "source": "core",
+    "from": "g4compile.RunPlan.notes"
+   },
+   {
+    "key": null,
+    "text": "temperature in PlatenB4C has nothing feeding it, so it is zero.",
+    "source": "core",
+    "from": "g4compile.RunPlan.notes"
+   },
+   {
+    "key": null,
+    "text": "temperature in PlatenSS has nothing feeding it, so it is zero.",
+    "source": "core",
+    "from": "g4compile.RunPlan.notes"
+   },
+   {
+    "key": null,
+    "text": "temperature in Platen has nothing feeding it, so it is zero.",
+    "source": "core",
+    "from": "g4compile.RunPlan.notes"
+   },
+   {
+    "key": null,
+    "text": "temperature in RadialShield has nothing feeding it, so it is zero.",
+    "source": "core",
+    "from": "g4compile.RunPlan.notes"
+   }
+  ],
+  "reads_zero_lines": [
+   {
+    "key": "C4.reads_zero.unfed",
+    "text": "temperature in Fuel: nothing feeds it, read as zero",
+    "source": "app",
+    "args": {
+     "quantity": "temperature",
+     "quantity_id": "temperature",
+     "body": "Fuel"
+    },
+    "core": {
+     "key": null,
+     "text": "temperature in Fuel has nothing feeding it, so it is zero.",
+     "source": "core",
+     "from": "g4compile.RunPlan.notes"
+    }
+   },
+   {
+    "key": "C4.reads_zero.unfed",
+    "text": "temperature in HeatPipe0: nothing feeds it, read as zero",
+    "source": "app",
+    "args": {
+     "quantity": "temperature",
+     "quantity_id": "temperature",
+     "body": "HeatPipe0"
+    },
+    "core": {
+     "key": null,
+     "text": "temperature in HeatPipe0 has nothing feeding it, so it is zero.",
+     "source": "core",
+     "from": "g4compile.RunPlan.notes"
+    }
+   },
+   {
+    "key": "C4.reads_zero.unfed",
+    "text": "temperature in Pool0: nothing feeds it, read as zero",
+    "source": "app",
+    "args": {
+     "quantity": "temperature",
+     "quantity_id": "temperature",
+     "body": "Pool0"
+    },
+    "core": {
+     "key": null,
+     "text": "temperature in Pool0 has nothing feeding it, so it is zero.",
+     "source": "core",
+     "from": "g4compile.RunPlan.notes"
+    }
+   },
+   {
+    "key": "C4.reads_zero.unfed",
+    "text": "temperature in HeatPipe1: nothing feeds it, read as zero",
+    "source": "app",
+    "args": {
+     "quantity": "temperature",
+     "quantity_id": "temperature",
+     "body": "HeatPipe1"
+    },
+    "core": {
+     "key": null,
+     "text": "temperature in HeatPipe1 has nothing feeding it, so it is zero.",
+     "source": "core",
+     "from": "g4compile.RunPlan.notes"
+    }
+   },
+   {
+    "key": "C4.reads_zero.unfed",
+    "text": "temperature in Pool1: nothing feeds it, read as zero",
+    "source": "app",
+    "args": {
+     "quantity": "temperature",
+     "quantity_id": "temperature",
+     "body": "Pool1"
+    },
+    "core": {
+     "key": null,
+     "text": "temperature in Pool1 has nothing feeding it, so it is zero.",
+     "source": "core",
+     "from": "g4compile.RunPlan.notes"
+    }
+   },
+   {
+    "key": "C4.reads_zero.unfed",
+    "text": "temperature in HeatPipe2: nothing feeds it, read as zero",
+    "source": "app",
+    "args": {
+     "quantity": "temperature",
+     "quantity_id": "temperature",
+     "body": "HeatPipe2"
+    },
+    "core": {
+     "key": null,
+     "text": "temperature in HeatPipe2 has nothing feeding it, so it is zero.",
+     "source": "core",
+     "from": "g4compile.RunPlan.notes"
+    }
+   },
+   {
+    "key": "C4.reads_zero.unfed",
+    "text": "temperature in Pool2: nothing feeds it, read as zero",
+    "source": "app",
+    "args": {
+     "quantity": "temperature",
+     "quantity_id": "temperature",
+     "body": "Pool2"
+    },
+    "core": {
+     "key": null,
+     "text": "temperature in Pool2 has nothing feeding it, so it is zero.",
+     "source": "core",
+     "from": "g4compile.RunPlan.notes"
+    }
+   },
+   {
+    "key": "C4.reads_zero.unfed",
+    "text": "temperature in HeatPipe3: nothing feeds it, read as zero",
+    "source": "app",
+    "args": {
+     "quantity": "temperature",
+     "quantity_id": "temperature",
+     "body": "HeatPipe3"
+    },
+    "core": {
+     "key": null,
+     "text": "temperature in HeatPipe3 has nothing feeding it, so it is zero.",
+     "source": "core",
+     "from": "g4compile.RunPlan.notes"
+    }
+   },
+   {
+    "key": "C4.reads_zero.unfed",
+    "text": "temperature in Pool3: nothing feeds it, read as zero",
+    "source": "app",
+    "args": {
+     "quantity": "temperature",
+     "quantity_id": "temperature",
+     "body": "Pool3"
+    },
+    "core": {
+     "key": null,
+     "text": "temperature in Pool3 has nothing feeding it, so it is zero.",
+     "source": "core",
+     "from": "g4compile.RunPlan.notes"
+    }
+   },
+   {
+    "key": "C4.reads_zero.unfed",
+    "text": "temperature in HeatPipe4: nothing feeds it, read as zero",
+    "source": "app",
+    "args": {
+     "quantity": "temperature",
+     "quantity_id": "temperature",
+     "body": "HeatPipe4"
+    },
+    "core": {
+     "key": null,
+     "text": "temperature in HeatPipe4 has nothing feeding it, so it is zero.",
+     "source": "core",
+     "from": "g4compile.RunPlan.notes"
+    }
+   },
+   {
+    "key": "C4.reads_zero.unfed",
+    "text": "temperature in Pool4: nothing feeds it, read as zero",
+    "source": "app",
+    "args": {
+     "quantity": "temperature",
+     "quantity_id": "temperature",
+     "body": "Pool4"
+    },
+    "core": {
+     "key": null,
+     "text": "temperature in Pool4 has nothing feeding it, so it is zero.",
+     "source": "core",
+     "from": "g4compile.RunPlan.notes"
+    }
+   },
+   {
+    "key": "C4.reads_zero.unfed",
+    "text": "temperature in HeatPipe5: nothing feeds it, read as zero",
+    "source": "app",
+    "args": {
+     "quantity": "temperature",
+     "quantity_id": "temperature",
+     "body": "HeatPipe5"
+    },
+    "core": {
+     "key": null,
+     "text": "temperature in HeatPipe5 has nothing feeding it, so it is zero.",
+     "source": "core",
+     "from": "g4compile.RunPlan.notes"
+    }
+   },
+   {
+    "key": "C4.reads_zero.unfed",
+    "text": "temperature in Pool5: nothing feeds it, read as zero",
+    "source": "app",
+    "args": {
+     "quantity": "temperature",
+     "quantity_id": "temperature",
+     "body": "Pool5"
+    },
+    "core": {
+     "key": null,
+     "text": "temperature in Pool5 has nothing feeding it, so it is zero.",
+     "source": "core",
+     "from": "g4compile.RunPlan.notes"
+    }
+   },
+   {
+    "key": "C4.reads_zero.unfed",
+    "text": "temperature in HeatPipe6: nothing feeds it, read as zero",
+    "source": "app",
+    "args": {
+     "quantity": "temperature",
+     "quantity_id": "temperature",
+     "body": "HeatPipe6"
+    },
+    "core": {
+     "key": null,
+     "text": "temperature in HeatPipe6 has nothing feeding it, so it is zero.",
+     "source": "core",
+     "from": "g4compile.RunPlan.notes"
+    }
+   },
+   {
+    "key": "C4.reads_zero.unfed",
+    "text": "temperature in Pool6: nothing feeds it, read as zero",
+    "source": "app",
+    "args": {
+     "quantity": "temperature",
+     "quantity_id": "temperature",
+     "body": "Pool6"
+    },
+    "core": {
+     "key": null,
+     "text": "temperature in Pool6 has nothing feeding it, so it is zero.",
+     "source": "core",
+     "from": "g4compile.RunPlan.notes"
+    }
+   },
+   {
+    "key": "C4.reads_zero.unfed",
+    "text": "temperature in HeatPipe7: nothing feeds it, read as zero",
+    "source": "app",
+    "args": {
+     "quantity": "temperature",
+     "quantity_id": "temperature",
+     "body": "HeatPipe7"
+    },
+    "core": {
+     "key": null,
+     "text": "temperature in HeatPipe7 has nothing feeding it, so it is zero.",
+     "source": "core",
+     "from": "g4compile.RunPlan.notes"
+    }
+   },
+   {
+    "key": "C4.reads_zero.unfed",
+    "text": "temperature in Pool7: nothing feeds it, read as zero",
+    "source": "app",
+    "args": {
+     "quantity": "temperature",
+     "quantity_id": "temperature",
+     "body": "Pool7"
+    },
+    "core": {
+     "key": null,
+     "text": "temperature in Pool7 has nothing feeding it, so it is zero.",
+     "source": "core",
+     "from": "g4compile.RunPlan.notes"
+    }
+   },
+   {
+    "key": "C4.reads_zero.unfed",
+    "text": "temperature in Clamp0: nothing feeds it, read as zero",
+    "source": "app",
+    "args": {
+     "quantity": "temperature",
+     "quantity_id": "temperature",
+     "body": "Clamp0"
+    },
+    "core": {
+     "key": null,
+     "text": "temperature in Clamp0 has nothing feeding it, so it is zero.",
+     "source": "core",
+     "from": "g4compile.RunPlan.notes"
+    }
+   },
+   {
+    "key": "C4.reads_zero.unfed",
+    "text": "temperature in Clamp1: nothing feeds it, read as zero",
+    "source": "app",
+    "args": {
+     "quantity": "temperature",
+     "quantity_id": "temperature",
+     "body": "Clamp1"
+    },
+    "core": {
+     "key": null,
+     "text": "temperature in Clamp1 has nothing feeding it, so it is zero.",
+     "source": "core",
+     "from": "g4compile.RunPlan.notes"
+    }
+   },
+   {
+    "key": "C4.reads_zero.unfed",
+    "text": "temperature in Clamp2: nothing feeds it, read as zero",
+    "source": "app",
+    "args": {
+     "quantity": "temperature",
+     "quantity_id": "temperature",
+     "body": "Clamp2"
+    },
+    "core": {
+     "key": null,
+     "text": "temperature in Clamp2 has nothing feeding it, so it is zero.",
+     "source": "core",
+     "from": "g4compile.RunPlan.notes"
+    }
+   },
+   {
+    "key": "C4.reads_zero.unfed",
+    "text": "temperature in Clamp3: nothing feeds it, read as zero",
+    "source": "app",
+    "args": {
+     "quantity": "temperature",
+     "quantity_id": "temperature",
+     "body": "Clamp3"
+    },
+    "core": {
+     "key": null,
+     "text": "temperature in Clamp3 has nothing feeding it, so it is zero.",
+     "source": "core",
+     "from": "g4compile.RunPlan.notes"
+    }
+   },
+   {
+    "key": "C4.reads_zero.unfed",
+    "text": "temperature in Clamp4: nothing feeds it, read as zero",
+    "source": "app",
+    "args": {
+     "quantity": "temperature",
+     "quantity_id": "temperature",
+     "body": "Clamp4"
+    },
+    "core": {
+     "key": null,
+     "text": "temperature in Clamp4 has nothing feeding it, so it is zero.",
+     "source": "core",
+     "from": "g4compile.RunPlan.notes"
+    }
+   },
+   {
+    "key": "C4.reads_zero.unfed",
+    "text": "temperature in Clamp5: nothing feeds it, read as zero",
+    "source": "app",
+    "args": {
+     "quantity": "temperature",
+     "quantity_id": "temperature",
+     "body": "Clamp5"
+    },
+    "core": {
+     "key": null,
+     "text": "temperature in Clamp5 has nothing feeding it, so it is zero.",
+     "source": "core",
+     "from": "g4compile.RunPlan.notes"
+    }
+   },
+   {
+    "key": "C4.reads_zero.unfed",
+    "text": "temperature in RadialMLI: nothing feeds it, read as zero",
+    "source": "app",
+    "args": {
+     "quantity": "temperature",
+     "quantity_id": "temperature",
+     "body": "RadialMLI"
+    },
+    "core": {
+     "key": null,
+     "text": "temperature in RadialMLI has nothing feeding it, so it is zero.",
+     "source": "core",
+     "from": "g4compile.RunPlan.notes"
+    }
+   },
+   {
+    "key": "C4.reads_zero.unfed",
+    "text": "temperature in LowerMLI: nothing feeds it, read as zero",
+    "source": "app",
+    "args": {
+     "quantity": "temperature",
+     "quantity_id": "temperature",
+     "body": "LowerMLI"
+    },
+    "core": {
+     "key": null,
+     "text": "temperature in LowerMLI has nothing feeding it, so it is zero.",
+     "source": "core",
+     "from": "g4compile.RunPlan.notes"
+    }
+   },
+   {
+    "key": "C4.reads_zero.unfed",
+    "text": "temperature in UpperMLI: nothing feeds it, read as zero",
+    "source": "app",
+    "args": {
+     "quantity": "temperature",
+     "quantity_id": "temperature",
+     "body": "UpperMLI"
+    },
+    "core": {
+     "key": null,
+     "text": "temperature in UpperMLI has nothing feeding it, so it is zero.",
+     "source": "core",
+     "from": "g4compile.RunPlan.notes"
+    }
+   },
+   {
+    "key": "C4.reads_zero.unfed",
+    "text": "temperature in LowerReflector: nothing feeds it, read as zero",
+    "source": "app",
+    "args": {
+     "quantity": "temperature",
+     "quantity_id": "temperature",
+     "body": "LowerReflector"
+    },
+    "core": {
+     "key": null,
+     "text": "temperature in LowerReflector has nothing feeding it, so it is zero.",
+     "source": "core",
+     "from": "g4compile.RunPlan.notes"
+    }
+   },
+   {
+    "key": "C4.reads_zero.unfed",
+    "text": "temperature in UpperReflector: nothing feeds it, read as zero",
+    "source": "app",
+    "args": {
+     "quantity": "temperature",
+     "quantity_id": "temperature",
+     "body": "UpperReflector"
+    },
+    "core": {
+     "key": null,
+     "text": "temperature in UpperReflector has nothing feeding it, so it is zero.",
+     "source": "core",
+     "from": "g4compile.RunPlan.notes"
+    }
+   },
+   {
+    "key": "C4.reads_zero.unfed",
+    "text": "temperature in Plug1: nothing feeds it, read as zero",
+    "source": "app",
+    "args": {
+     "quantity": "temperature",
+     "quantity_id": "temperature",
+     "body": "Plug1"
+    },
+    "core": {
+     "key": null,
+     "text": "temperature in Plug1 has nothing feeding it, so it is zero.",
+     "source": "core",
+     "from": "g4compile.RunPlan.notes"
+    }
+   },
+   {
+    "key": "C4.reads_zero.unfed",
+    "text": "temperature in Plug2: nothing feeds it, read as zero",
+    "source": "app",
+    "args": {
+     "quantity": "temperature",
+     "quantity_id": "temperature",
+     "body": "Plug2"
+    },
+    "core": {
+     "key": null,
+     "text": "temperature in Plug2 has nothing feeding it, so it is zero.",
+     "source": "core",
+     "from": "g4compile.RunPlan.notes"
+    }
+   },
+   {
+    "key": "C4.reads_zero.unfed",
+    "text": "temperature in Plug3: nothing feeds it, read as zero",
+    "source": "app",
+    "args": {
+     "quantity": "temperature",
+     "quantity_id": "temperature",
+     "body": "Plug3"
+    },
+    "core": {
+     "key": null,
+     "text": "temperature in Plug3 has nothing feeding it, so it is zero.",
+     "source": "core",
+     "from": "g4compile.RunPlan.notes"
+    }
+   },
+   {
+    "key": "C4.reads_zero.unfed",
+    "text": "temperature in Can: nothing feeds it, read as zero",
+    "source": "app",
+    "args": {
+     "quantity": "temperature",
+     "quantity_id": "temperature",
+     "body": "Can"
+    },
+    "core": {
+     "key": null,
+     "text": "temperature in Can has nothing feeding it, so it is zero.",
+     "source": "core",
+     "from": "g4compile.RunPlan.notes"
+    }
+   },
+   {
+    "key": "C4.reads_zero.unfed",
+    "text": "temperature in CanBottom: nothing feeds it, read as zero",
+    "source": "app",
+    "args": {
+     "quantity": "temperature",
+     "quantity_id": "temperature",
+     "body": "CanBottom"
+    },
+    "core": {
+     "key": null,
+     "text": "temperature in CanBottom has nothing feeding it, so it is zero.",
+     "source": "core",
+     "from": "g4compile.RunPlan.notes"
+    }
+   },
+   {
+    "key": "C4.reads_zero.unfed",
+    "text": "temperature in Sleeve: nothing feeds it, read as zero",
+    "source": "app",
+    "args": {
+     "quantity": "temperature",
+     "quantity_id": "temperature",
+     "body": "Sleeve"
+    },
+    "core": {
+     "key": null,
+     "text": "temperature in Sleeve has nothing feeding it, so it is zero.",
+     "source": "core",
+     "from": "g4compile.RunPlan.notes"
+    }
+   },
+   {
+    "key": "C4.reads_zero.unfed",
+    "text": "temperature in PlatenBeO: nothing feeds it, read as zero",
+    "source": "app",
+    "args": {
+     "quantity": "temperature",
+     "quantity_id": "temperature",
+     "body": "PlatenBeO"
+    },
+    "core": {
+     "key": null,
+     "text": "temperature in PlatenBeO has nothing feeding it, so it is zero.",
+     "source": "core",
+     "from": "g4compile.RunPlan.notes"
+    }
+   },
+   {
+    "key": "C4.reads_zero.unfed",
+    "text": "temperature in ShimBeO: nothing feeds it, read as zero",
+    "source": "app",
+    "args": {
+     "quantity": "temperature",
+     "quantity_id": "temperature",
+     "body": "ShimBeO"
+    },
+    "core": {
+     "key": null,
+     "text": "temperature in ShimBeO has nothing feeding it, so it is zero.",
+     "source": "core",
+     "from": "g4compile.RunPlan.notes"
+    }
+   },
+   {
+    "key": "C4.reads_zero.unfed",
+    "text": "temperature in AnnularPlates: nothing feeds it, read as zero",
+    "source": "app",
+    "args": {
+     "quantity": "temperature",
+     "quantity_id": "temperature",
+     "body": "AnnularPlates"
+    },
+    "core": {
+     "key": null,
+     "text": "temperature in AnnularPlates has nothing feeding it, so it is zero.",
+     "source": "core",
+     "from": "g4compile.RunPlan.notes"
+    }
+   },
+   {
+    "key": "C4.reads_zero.unfed",
+    "text": "temperature in PlatenB4C: nothing feeds it, read as zero",
+    "source": "app",
+    "args": {
+     "quantity": "temperature",
+     "quantity_id": "temperature",
+     "body": "PlatenB4C"
+    },
+    "core": {
+     "key": null,
+     "text": "temperature in PlatenB4C has nothing feeding it, so it is zero.",
+     "source": "core",
+     "from": "g4compile.RunPlan.notes"
+    }
+   },
+   {
+    "key": "C4.reads_zero.unfed",
+    "text": "temperature in PlatenSS: nothing feeds it, read as zero",
+    "source": "app",
+    "args": {
+     "quantity": "temperature",
+     "quantity_id": "temperature",
+     "body": "PlatenSS"
+    },
+    "core": {
+     "key": null,
+     "text": "temperature in PlatenSS has nothing feeding it, so it is zero.",
+     "source": "core",
+     "from": "g4compile.RunPlan.notes"
+    }
+   },
+   {
+    "key": "C4.reads_zero.unfed",
+    "text": "temperature in Platen: nothing feeds it, read as zero",
+    "source": "app",
+    "args": {
+     "quantity": "temperature",
+     "quantity_id": "temperature",
+     "body": "Platen"
+    },
+    "core": {
+     "key": null,
+     "text": "temperature in Platen has nothing feeding it, so it is zero.",
+     "source": "core",
+     "from": "g4compile.RunPlan.notes"
+    }
+   },
+   {
+    "key": "C4.reads_zero.unfed",
+    "text": "temperature in RadialShield: nothing feeds it, read as zero",
+    "source": "app",
+    "args": {
+     "quantity": "temperature",
+     "quantity_id": "temperature",
+     "body": "RadialShield"
+    },
+    "core": {
+     "key": null,
+     "text": "temperature in RadialShield has nothing feeding it, so it is zero.",
+     "source": "core",
+     "from": "g4compile.RunPlan.notes"
+    }
+   }
+  ],
+  "method_limits": [
+   {
+    "what": {
+     "key": null,
+     "text": "Neutron flux and criticality - Point kinetics with reactivity feedback",
+     "source": "core",
+     "from": "g4study.Study.wont_tell"
+    },
+    "limit": {
+     "key": null,
+     "text": "One lumped core. No spatial flux shape, so it cannot see tilts or local peaking, and it is wrong wherever the shape is the story. Its coefficients are only as current as the last transport run behind them.",
+     "source": "core",
+     "from": "g4catalog.Method.limits / StudyType.note"
+    }
+   }
+  ],
+  "missing": [
+   {
+    "text": {
+     "key": null,
+     "text": "Neutron flux and criticality - Point kinetics with reactivity feedback is below the rigor you asked for",
+     "source": "core",
+     "from": "g4study.Study.missing"
+    },
+    "detail": {
+     "key": null,
+     "text": "You asked for design; this is a screening method. It was chosen because the higher-fidelity option is not built.",
+     "source": "core",
+     "from": "g4study.Study.missing"
+    },
+    "blocking": false,
+    "card": true,
+    "detail_reason": null
+   },
+   {
+    "text": {
+     "key": null,
+     "text": "OpenMC - reference-model neutron transport is not wired in yet",
+     "source": "core",
+     "from": "g4study.Study.missing"
+    },
+    "detail": {
+     "key": null,
+     "text": "Needs: geometry, materials, cross section data",
+     "source": "core",
+     "from": "g4study.Study.missing"
+    },
+    "blocking": true,
+    "card": true,
+    "detail_reason": null
+   },
+   {
+    "text": {
+     "key": null,
+     "text": "Conduction on a mesh built from the geometry is not wired in yet",
+     "source": "core",
+     "from": "g4study.Study.missing"
+    },
+    "detail": {
+     "key": null,
+     "text": "Needs: a body the geometry describes exactly, gmsh, CalculiX, or scikit-fem for the in-process backend",
+     "source": "core",
+     "from": "g4study.Study.missing"
+    },
+    "blocking": true,
+    "card": true,
+    "detail_reason": null
+   }
+  ],
+  "missing_all": [
+   {
+    "text": {
+     "key": null,
+     "text": "Neutron flux and criticality - Point kinetics with reactivity feedback is below the rigor you asked for",
+     "source": "core",
+     "from": "g4study.Study.missing"
+    },
+    "detail": {
+     "key": null,
+     "text": "You asked for design; this is a screening method. It was chosen because the higher-fidelity option is not built.",
+     "source": "core",
+     "from": "g4study.Study.missing"
+    },
+    "blocking": false,
+    "card": true,
+    "detail_reason": null
+   },
+   {
+    "text": {
+     "key": null,
+     "text": "OpenMC - reference-model neutron transport is not wired in yet",
+     "source": "core",
+     "from": "g4study.Study.missing"
+    },
+    "detail": {
+     "key": null,
+     "text": "Needs: geometry, materials, cross section data",
+     "source": "core",
+     "from": "g4study.Study.missing"
+    },
+    "blocking": true,
+    "card": true,
+    "detail_reason": null
+   },
+   {
+    "text": {
+     "key": null,
+     "text": "Conduction on a mesh built from the geometry is not wired in yet",
+     "source": "core",
+     "from": "g4study.Study.missing"
+    },
+    "detail": {
+     "key": null,
+     "text": "Needs: a body the geometry describes exactly, gmsh, CalculiX, or scikit-fem for the in-process backend",
+     "source": "core",
+     "from": "g4study.Study.missing"
+    },
+    "blocking": true,
+    "card": true,
+    "detail_reason": null
+   }
+  ],
+  "nothing_missing": null,
+  "notes": [
+   {
+    "key": null,
+    "text": "Fuel's mass and heat capacity are its own material: HeatPipe0's, HeatPipe1's, HeatPipe2's, HeatPipe3's, HeatPipe4's, HeatPipe5's, HeatPipe6's, HeatPipe7's space, 9.93 % of its shape, is cut out of it, as Geant4 has it.",
+    "source": "core",
+    "from": "g4compile.RunPlan.notes"
+   },
+   {
+    "key": null,
+    "text": "HeatPipe0's mass and heat capacity are its own material: Pool0's, Vapour0's space, 73.7 % of its shape, is cut out of it, as Geant4 has it.",
+    "source": "core",
+    "from": "g4compile.RunPlan.notes"
+   },
+   {
+    "key": null,
+    "text": "HeatPipe1's mass and heat capacity are its own material: Pool1's, Vapour1's space, 73.7 % of its shape, is cut out of it, as Geant4 has it.",
+    "source": "core",
+    "from": "g4compile.RunPlan.notes"
+   },
+   {
+    "key": null,
+    "text": "HeatPipe2's mass and heat capacity are its own material: Pool2's, Vapour2's space, 73.7 % of its shape, is cut out of it, as Geant4 has it.",
+    "source": "core",
+    "from": "g4compile.RunPlan.notes"
+   },
+   {
+    "key": null,
+    "text": "HeatPipe3's mass and heat capacity are its own material: Pool3's, Vapour3's space, 73.7 % of its shape, is cut out of it, as Geant4 has it.",
+    "source": "core",
+    "from": "g4compile.RunPlan.notes"
+   },
+   {
+    "key": null,
+    "text": "HeatPipe4's mass and heat capacity are its own material: Pool4's, Vapour4's space, 73.7 % of its shape, is cut out of it, as Geant4 has it.",
+    "source": "core",
+    "from": "g4compile.RunPlan.notes"
+   },
+   {
+    "key": null,
+    "text": "HeatPipe5's mass and heat capacity are its own material: Pool5's, Vapour5's space, 73.7 % of its shape, is cut out of it, as Geant4 has it.",
+    "source": "core",
+    "from": "g4compile.RunPlan.notes"
+   },
+   {
+    "key": null,
+    "text": "HeatPipe6's mass and heat capacity are its own material: Pool6's, Vapour6's space, 73.7 % of its shape, is cut out of it, as Geant4 has it.",
+    "source": "core",
+    "from": "g4compile.RunPlan.notes"
+   },
+   {
+    "key": null,
+    "text": "HeatPipe7's mass and heat capacity are its own material: Pool7's, Vapour7's space, 73.7 % of its shape, is cut out of it, as Geant4 has it.",
+    "source": "core",
+    "from": "g4compile.RunPlan.notes"
+   },
+   {
+    "key": null,
+    "text": "LowerMLI's mass and heat capacity are its own material: HeatPipe0's, HeatPipe1's, HeatPipe2's, HeatPipe3's, HeatPipe4's, HeatPipe5's, HeatPipe6's, HeatPipe7's space, 8.01 % of its shape, is cut out of it, as Geant4 has it.",
+    "source": "core",
+    "from": "g4compile.RunPlan.notes"
+   },
+   {
+    "key": null,
+    "text": "UpperMLI's mass and heat capacity are its own material: HeatPipe0's, HeatPipe1's, HeatPipe2's, HeatPipe3's, HeatPipe4's, HeatPipe5's, HeatPipe6's, HeatPipe7's space, 8.01 % of its shape, is cut out of it, as Geant4 has it.",
+    "source": "core",
+    "from": "g4compile.RunPlan.notes"
+   },
+   {
+    "key": null,
+    "text": "LowerReflector's mass and heat capacity are its own material: HeatPipe0's, HeatPipe1's, HeatPipe2's, HeatPipe3's, HeatPipe4's, HeatPipe5's, HeatPipe6's, HeatPipe7's space, 5.97 % of its shape, is cut out of it, as Geant4 has it.",
+    "source": "core",
+    "from": "g4compile.RunPlan.notes"
+   },
+   {
+    "key": null,
+    "text": "UpperReflector's mass and heat capacity are its own material: HeatPipe0's, HeatPipe1's, HeatPipe2's, HeatPipe3's, HeatPipe4's, HeatPipe5's, HeatPipe6's, HeatPipe7's space, 8.01 % of its shape, is cut out of it, as Geant4 has it.",
+    "source": "core",
+    "from": "g4compile.RunPlan.notes"
+   },
+   {
+    "key": null,
+    "text": "Plug1's mass and heat capacity are its own material: HeatPipe0's, HeatPipe1's, HeatPipe2's, HeatPipe3's, HeatPipe4's, HeatPipe5's, HeatPipe6's, HeatPipe7's space, 8.01 % of its shape, is cut out of it, as Geant4 has it.",
+    "source": "core",
+    "from": "g4compile.RunPlan.notes"
+   },
+   {
+    "key": null,
+    "text": "Plug2's mass and heat capacity are its own material: HeatPipe0's, HeatPipe1's, HeatPipe2's, HeatPipe3's, HeatPipe4's, HeatPipe5's, HeatPipe6's, HeatPipe7's space, 8.01 % of its shape, is cut out of it, as Geant4 has it.",
+    "source": "core",
+    "from": "g4compile.RunPlan.notes"
+   },
+   {
+    "key": null,
+    "text": "Plug3's mass and heat capacity are its own material: HeatPipe0's, HeatPipe1's, HeatPipe2's, HeatPipe3's, HeatPipe4's, HeatPipe5's, HeatPipe6's, HeatPipe7's space, 8.01 % of its shape, is cut out of it, as Geant4 has it.",
+    "source": "core",
+    "from": "g4compile.RunPlan.notes"
+   }
+  ],
+  "resolver_notes": []
+ },
+ "cost": {
+  "runs": 1,
+  "runs_kind": "one",
+  "executor_runs": {
+   "core_run_count": 1,
+   "exact": true,
+   "trials": 1,
+   "at_most": null,
+   "extra_model_runs": 0,
+   "from": "g4studytypes._transient",
+   "runs": 1,
+   "runs_at_most": null,
+   "total": 1,
+   "total_is": "exact",
+   "differs_from_core": false
+  },
+  "runs_executor": 1,
+  "runs_executor_is": "exact",
+  "pieces": [
+   {
+    "what": {
+     "key": null,
+     "text": "Neutron flux and criticality - Point kinetics with reactivity feedback",
+     "source": "core",
+     "from": "g4study.Domain.label"
+    },
+    "kind": "method",
+    "cost": "free"
+   },
+   {
+    "what": {
+     "key": null,
+     "text": "OpenMC - reference-model neutron transport - once, before the clock starts",
+     "source": "core",
+     "from": "g4study.EngineUse.label"
+    },
+    "kind": "engine",
+    "cost": "minutes",
+    "engine_cost": {
+     "key": null,
+     "text": "minutes to hours per invocation",
+     "source": "core",
+     "from": "g4catalog.Engine.cost"
+    }
+   },
+   {
+    "what": {
+     "key": null,
+     "text": "Conduction on a mesh built from the geometry - every macro step, with inputs frozen",
+     "source": "core",
+     "from": "g4study.EngineUse.label"
+    },
+    "kind": "engine",
+    "cost": "minutes",
+    "engine_cost": {
+     "key": null,
+     "text": "seconds to minutes per invocation",
+     "source": "core",
+     "from": "g4catalog.Engine.cost"
+    }
+   }
+  ],
+  "slowest": "minutes",
+  "sentence": {
+   "key": null,
+   "text": "One run. Slowest piece: minutes.",
+   "source": "core",
+   "from": "g4study.Study.cost_note"
+  },
+  "line": {
+   "key": "C4.runs.one",
+   "text": "One run; its slowest part takes minutes.",
+   "source": "app",
+   "args": {
+    "count": 1,
+    "slowest": "minutes",
+    "slowest_id": "minutes"
+   },
+   "plural": {
+    "of": "C4.runs",
+    "count": 1
+   }
+  },
+  "time_and_disk": {
+   "key": "C4.cost.estimate",
+   "text": "No time or disk estimate: none is made before a run.",
+   "source": "app"
+  }
+ },
+ "can_run": {
+  "state": "not_exercised",
+  "text": {
+   "key": "C4.state.not_exercised",
+   "text": "Not on this machine as it is set up: a piece of this study is a separate program this app does not start.",
+   "source": "app"
+  },
+  "reasons": [
+   {
+    "key": "C4.blocked.engine",
+    "text": "OpenMC - reference-model neutron transport would have to be started as a program of its own, which this app does not do in its current safety setting.",
+    "source": "app",
+    "args": {
+     "engine": "OpenMC - reference-model neutron transport",
+     "engine_id": "openmc",
+     "use": "engine:openmc:precompute",
+     "runtime": "native"
+    }
+   },
+   {
+    "key": "C4.blocked.engine",
+    "text": "Conduction on a mesh built from the geometry would have to be started as a program of its own, which this app does not do in its current safety setting.",
+    "source": "app",
+    "args": {
+     "engine": "Conduction on a mesh built from the geometry",
+     "engine_id": "meshfem",
+     "use": "engine:meshfem:per_step",
+     "runtime": "native"
+    }
+   },
+   {
+    "key": "C4.blocked.goal_zero",
+    "text": "Nothing in the model works out temperature in Fuel, so the goal would read zero.",
+    "source": "app",
+    "args": {
+     "quantity": "temperature",
+     "quantity_id": "temperature",
+     "body": "Fuel",
+     "goal": "#0"
+    }
+   },
+   {
+    "key": "C4.blocked.goal_zero",
+    "text": "Nothing in the model works out temperature in Fuel, so the goal would read zero.",
+    "source": "app",
+    "args": {
+     "quantity": "temperature",
+     "quantity_id": "temperature",
+     "body": "Fuel",
+     "goal": "#1"
+    }
+   }
+  ],
+  "ready": false,
+  "wired": true,
+  "not_exercised": [],
+  "problems": [],
+  "unavailable": [],
+  "also_missing": null,
+  "starts_refused": [],
+  "blocked_here": [
+   {
+    "key": "C4.blocked.engine",
+    "text": "OpenMC - reference-model neutron transport would have to be started as a program of its own, which this app does not do in its current safety setting.",
+    "source": "app",
+    "args": {
+     "engine": "OpenMC - reference-model neutron transport",
+     "engine_id": "openmc",
+     "use": "engine:openmc:precompute",
+     "runtime": "native"
+    }
+   },
+   {
+    "key": "C4.blocked.engine",
+    "text": "Conduction on a mesh built from the geometry would have to be started as a program of its own, which this app does not do in its current safety setting.",
+    "source": "app",
+    "args": {
+     "engine": "Conduction on a mesh built from the geometry",
+     "engine_id": "meshfem",
+     "use": "engine:meshfem:per_step",
+     "runtime": "native"
+    }
+   },
+   {
+    "key": "C4.blocked.goal_zero",
+    "text": "Nothing in the model works out temperature in Fuel, so the goal would read zero.",
+    "source": "app",
+    "args": {
+     "quantity": "temperature",
+     "quantity_id": "temperature",
+     "body": "Fuel",
+     "goal": "#0"
+    }
+   },
+   {
+    "key": "C4.blocked.goal_zero",
+    "text": "Nothing in the model works out temperature in Fuel, so the goal would read zero.",
+    "source": "app",
+    "args": {
+     "quantity": "temperature",
+     "quantity_id": "temperature",
+     "body": "Fuel",
+     "goal": "#1"
+    }
+   }
+  ]
+ },
+ "where_numbers_came_from": [
+  {
+   "body": "Fuel",
+   "values": [
+    {
+     "name": "conductivity",
+     "tier": "mixed",
+     "describe": {
+      "key": null,
+      "text": "34.17 W/m/K   [mixed] geometric mixing of 9   (between 30.82 and 42.33)",
+      "source": "core",
+      "from": "g4props.Value.describe"
+     }
+    },
+    {
+     "name": "specific_heat",
+     "tier": "mixed",
+     "describe": {
+      "key": null,
+      "text": "126.5 J/kg/K   [mixed] mass mixing of 9   (between 105.2 and 1026)",
+      "source": "core",
+      "from": "g4props.Value.describe"
+     }
+    }
+   ]
+  },
+  {
+   "body": "HeatPipe0",
+   "values": [
+    {
+     "name": "conductivity",
+     "tier": "mixed",
+     "describe": {
+      "key": null,
+      "text": "82.15 W/m/K   [mixed] geometric mixing of 14   (between 74.62 and 86.72)",
+      "source": "core",
+      "from": "g4props.Value.describe"
+     }
+    },
+    {
+     "name": "specific_heat",
+     "tier": "mixed",
+     "describe": {
+      "key": null,
+      "text": "398.7 J/kg/K   [mixed] mass mixing of 14   (between 132 and 1026)",
+      "source": "core",
+      "from": "g4props.Value.describe"
+     }
+    }
+   ]
+  },
+  {
+   "body": "Pool0",
+   "values": [
+    {
+     "name": "conductivity",
+     "tier": "measured",
+     "describe": {
+      "key": null,
+      "text": "142 W/m/K   [measured] bundled property table",
+      "source": "core",
+      "from": "g4props.Value.describe"
+     }
+    },
+    {
+     "name": "specific_heat",
+     "tier": "measured",
+     "describe": {
+      "key": null,
+      "text": "1228 J/kg/K   [measured] bundled property table",
+      "source": "core",
+      "from": "g4props.Value.describe"
+     }
+    }
+   ]
+  },
+  {
+   "body": "HeatPipe1",
+   "values": [
+    {
+     "name": "conductivity",
+     "tier": "mixed",
+     "describe": {
+      "key": null,
+      "text": "82.15 W/m/K   [mixed] geometric mixing of 14   (between 74.62 and 86.72)",
+      "source": "core",
+      "from": "g4props.Value.describe"
+     }
+    },
+    {
+     "name": "specific_heat",
+     "tier": "mixed",
+     "describe": {
+      "key": null,
+      "text": "398.7 J/kg/K   [mixed] mass mixing of 14   (between 132 and 1026)",
+      "source": "core",
+      "from": "g4props.Value.describe"
+     }
+    }
+   ]
+  },
+  {
+   "body": "Pool1",
+   "values": [
+    {
+     "name": "conductivity",
+     "tier": "measured",
+     "describe": {
+      "key": null,
+      "text": "142 W/m/K   [measured] bundled property table",
+      "source": "core",
+      "from": "g4props.Value.describe"
+     }
+    },
+    {
+     "name": "specific_heat",
+     "tier": "measured",
+     "describe": {
+      "key": null,
+      "text": "1228 J/kg/K   [measured] bundled property table",
+      "source": "core",
+      "from": "g4props.Value.describe"
+     }
+    }
+   ]
+  },
+  {
+   "body": "HeatPipe2",
+   "values": [
+    {
+     "name": "conductivity",
+     "tier": "mixed",
+     "describe": {
+      "key": null,
+      "text": "82.15 W/m/K   [mixed] geometric mixing of 14   (between 74.62 and 86.72)",
+      "source": "core",
+      "from": "g4props.Value.describe"
+     }
+    },
+    {
+     "name": "specific_heat",
+     "tier": "mixed",
+     "describe": {
+      "key": null,
+      "text": "398.7 J/kg/K   [mixed] mass mixing of 14   (between 132 and 1026)",
+      "source": "core",
+      "from": "g4props.Value.describe"
+     }
+    }
+   ]
+  },
+  {
+   "body": "Pool2",
+   "values": [
+    {
+     "name": "conductivity",
+     "tier": "measured",
+     "describe": {
+      "key": null,
+      "text": "142 W/m/K   [measured] bundled property table",
+      "source": "core",
+      "from": "g4props.Value.describe"
+     }
+    },
+    {
+     "name": "specific_heat",
+     "tier": "measured",
+     "describe": {
+      "key": null,
+      "text": "1228 J/kg/K   [measured] bundled property table",
+      "source": "core",
+      "from": "g4props.Value.describe"
+     }
+    }
+   ]
+  },
+  {
+   "body": "HeatPipe3",
+   "values": [
+    {
+     "name": "conductivity",
+     "tier": "mixed",
+     "describe": {
+      "key": null,
+      "text": "82.15 W/m/K   [mixed] geometric mixing of 14   (between 74.62 and 86.72)",
+      "source": "core",
+      "from": "g4props.Value.describe"
+     }
+    },
+    {
+     "name": "specific_heat",
+     "tier": "mixed",
+     "describe": {
+      "key": null,
+      "text": "398.7 J/kg/K   [mixed] mass mixing of 14   (between 132 and 1026)",
+      "source": "core",
+      "from": "g4props.Value.describe"
+     }
+    }
+   ]
+  },
+  {
+   "body": "Pool3",
+   "values": [
+    {
+     "name": "conductivity",
+     "tier": "measured",
+     "describe": {
+      "key": null,
+      "text": "142 W/m/K   [measured] bundled property table",
+      "source": "core",
+      "from": "g4props.Value.describe"
+     }
+    },
+    {
+     "name": "specific_heat",
+     "tier": "measured",
+     "describe": {
+      "key": null,
+      "text": "1228 J/kg/K   [measured] bundled property table",
+      "source": "core",
+      "from": "g4props.Value.describe"
+     }
+    }
+   ]
+  },
+  {
+   "body": "HeatPipe4",
+   "values": [
+    {
+     "name": "conductivity",
+     "tier": "mixed",
+     "describe": {
+      "key": null,
+      "text": "82.15 W/m/K   [mixed] geometric mixing of 14   (between 74.62 and 86.72)",
+      "source": "core",
+      "from": "g4props.Value.describe"
+     }
+    },
+    {
+     "name": "specific_heat",
+     "tier": "mixed",
+     "describe": {
+      "key": null,
+      "text": "398.7 J/kg/K   [mixed] mass mixing of 14   (between 132 and 1026)",
+      "source": "core",
+      "from": "g4props.Value.describe"
+     }
+    }
+   ]
+  },
+  {
+   "body": "Pool4",
+   "values": [
+    {
+     "name": "conductivity",
+     "tier": "measured",
+     "describe": {
+      "key": null,
+      "text": "142 W/m/K   [measured] bundled property table",
+      "source": "core",
+      "from": "g4props.Value.describe"
+     }
+    },
+    {
+     "name": "specific_heat",
+     "tier": "measured",
+     "describe": {
+      "key": null,
+      "text": "1228 J/kg/K   [measured] bundled property table",
+      "source": "core",
+      "from": "g4props.Value.describe"
+     }
+    }
+   ]
+  },
+  {
+   "body": "HeatPipe5",
+   "values": [
+    {
+     "name": "conductivity",
+     "tier": "mixed",
+     "describe": {
+      "key": null,
+      "text": "82.15 W/m/K   [mixed] geometric mixing of 14   (between 74.62 and 86.72)",
+      "source": "core",
+      "from": "g4props.Value.describe"
+     }
+    },
+    {
+     "name": "specific_heat",
+     "tier": "mixed",
+     "describe": {
+      "key": null,
+      "text": "398.7 J/kg/K   [mixed] mass mixing of 14   (between 132 and 1026)",
+      "source": "core",
+      "from": "g4props.Value.describe"
+     }
+    }
+   ]
+  },
+  {
+   "body": "Pool5",
+   "values": [
+    {
+     "name": "conductivity",
+     "tier": "measured",
+     "describe": {
+      "key": null,
+      "text": "142 W/m/K   [measured] bundled property table",
+      "source": "core",
+      "from": "g4props.Value.describe"
+     }
+    },
+    {
+     "name": "specific_heat",
+     "tier": "measured",
+     "describe": {
+      "key": null,
+      "text": "1228 J/kg/K   [measured] bundled property table",
+      "source": "core",
+      "from": "g4props.Value.describe"
+     }
+    }
+   ]
+  },
+  {
+   "body": "HeatPipe6",
+   "values": [
+    {
+     "name": "conductivity",
+     "tier": "mixed",
+     "describe": {
+      "key": null,
+      "text": "82.15 W/m/K   [mixed] geometric mixing of 14   (between 74.62 and 86.72)",
+      "source": "core",
+      "from": "g4props.Value.describe"
+     }
+    },
+    {
+     "name": "specific_heat",
+     "tier": "mixed",
+     "describe": {
+      "key": null,
+      "text": "398.7 J/kg/K   [mixed] mass mixing of 14   (between 132 and 1026)",
+      "source": "core",
+      "from": "g4props.Value.describe"
+     }
+    }
+   ]
+  },
+  {
+   "body": "Pool6",
+   "values": [
+    {
+     "name": "conductivity",
+     "tier": "measured",
+     "describe": {
+      "key": null,
+      "text": "142 W/m/K   [measured] bundled property table",
+      "source": "core",
+      "from": "g4props.Value.describe"
+     }
+    },
+    {
+     "name": "specific_heat",
+     "tier": "measured",
+     "describe": {
+      "key": null,
+      "text": "1228 J/kg/K   [measured] bundled property table",
+      "source": "core",
+      "from": "g4props.Value.describe"
+     }
+    }
+   ]
+  },
+  {
+   "body": "HeatPipe7",
+   "values": [
+    {
+     "name": "conductivity",
+     "tier": "mixed",
+     "describe": {
+      "key": null,
+      "text": "82.15 W/m/K   [mixed] geometric mixing of 14   (between 74.62 and 86.72)",
+      "source": "core",
+      "from": "g4props.Value.describe"
+     }
+    },
+    {
+     "name": "specific_heat",
+     "tier": "mixed",
+     "describe": {
+      "key": null,
+      "text": "398.7 J/kg/K   [mixed] mass mixing of 14   (between 132 and 1026)",
+      "source": "core",
+      "from": "g4props.Value.describe"
+     }
+    }
+   ]
+  },
+  {
+   "body": "Pool7",
+   "values": [
+    {
+     "name": "conductivity",
+     "tier": "measured",
+     "describe": {
+      "key": null,
+      "text": "142 W/m/K   [measured] bundled property table",
+      "source": "core",
+      "from": "g4props.Value.describe"
+     }
+    },
+    {
+     "name": "specific_heat",
+     "tier": "measured",
+     "describe": {
+      "key": null,
+      "text": "1228 J/kg/K   [measured] bundled property table",
+      "source": "core",
+      "from": "g4props.Value.describe"
+     }
+    }
+   ]
+  },
+  {
+   "body": "Clamp0",
+   "values": [
+    {
+     "name": "conductivity",
+     "tier": "mixed",
+     "describe": {
+      "key": null,
+      "text": "82.15 W/m/K   [mixed] geometric mixing of 14   (between 74.62 and 86.72)",
+      "source": "core",
+      "from": "g4props.Value.describe"
+     }
+    },
+    {
+     "name": "specific_heat",
+     "tier": "mixed",
+     "describe": {
+      "key": null,
+      "text": "398.7 J/kg/K   [mixed] mass mixing of 14   (between 132 and 1026)",
+      "source": "core",
+      "from": "g4props.Value.describe"
+     }
+    }
+   ]
+  },
+  {
+   "body": "Clamp1",
+   "values": [
+    {
+     "name": "conductivity",
+     "tier": "mixed",
+     "describe": {
+      "key": null,
+      "text": "82.15 W/m/K   [mixed] geometric mixing of 14   (between 74.62 and 86.72)",
+      "source": "core",
+      "from": "g4props.Value.describe"
+     }
+    },
+    {
+     "name": "specific_heat",
+     "tier": "mixed",
+     "describe": {
+      "key": null,
+      "text": "398.7 J/kg/K   [mixed] mass mixing of 14   (between 132 and 1026)",
+      "source": "core",
+      "from": "g4props.Value.describe"
+     }
+    }
+   ]
+  },
+  {
+   "body": "Clamp2",
+   "values": [
+    {
+     "name": "conductivity",
+     "tier": "mixed",
+     "describe": {
+      "key": null,
+      "text": "82.15 W/m/K   [mixed] geometric mixing of 14   (between 74.62 and 86.72)",
+      "source": "core",
+      "from": "g4props.Value.describe"
+     }
+    },
+    {
+     "name": "specific_heat",
+     "tier": "mixed",
+     "describe": {
+      "key": null,
+      "text": "398.7 J/kg/K   [mixed] mass mixing of 14   (between 132 and 1026)",
+      "source": "core",
+      "from": "g4props.Value.describe"
+     }
+    }
+   ]
+  },
+  {
+   "body": "Clamp3",
+   "values": [
+    {
+     "name": "conductivity",
+     "tier": "mixed",
+     "describe": {
+      "key": null,
+      "text": "82.15 W/m/K   [mixed] geometric mixing of 14   (between 74.62 and 86.72)",
+      "source": "core",
+      "from": "g4props.Value.describe"
+     }
+    },
+    {
+     "name": "specific_heat",
+     "tier": "mixed",
+     "describe": {
+      "key": null,
+      "text": "398.7 J/kg/K   [mixed] mass mixing of 14   (between 132 and 1026)",
+      "source": "core",
+      "from": "g4props.Value.describe"
+     }
+    }
+   ]
+  },
+  {
+   "body": "Clamp4",
+   "values": [
+    {
+     "name": "conductivity",
+     "tier": "mixed",
+     "describe": {
+      "key": null,
+      "text": "82.15 W/m/K   [mixed] geometric mixing of 14   (between 74.62 and 86.72)",
+      "source": "core",
+      "from": "g4props.Value.describe"
+     }
+    },
+    {
+     "name": "specific_heat",
+     "tier": "mixed",
+     "describe": {
+      "key": null,
+      "text": "398.7 J/kg/K   [mixed] mass mixing of 14   (between 132 and 1026)",
+      "source": "core",
+      "from": "g4props.Value.describe"
+     }
+    }
+   ]
+  },
+  {
+   "body": "Clamp5",
+   "values": [
+    {
+     "name": "conductivity",
+     "tier": "mixed",
+     "describe": {
+      "key": null,
+      "text": "82.15 W/m/K   [mixed] geometric mixing of 14   (between 74.62 and 86.72)",
+      "source": "core",
+      "from": "g4props.Value.describe"
+     }
+    },
+    {
+     "name": "specific_heat",
+     "tier": "mixed",
+     "describe": {
+      "key": null,
+      "text": "398.7 J/kg/K   [mixed] mass mixing of 14   (between 132 and 1026)",
+      "source": "core",
+      "from": "g4props.Value.describe"
+     }
+    }
+   ]
+  },
+  {
+   "body": "RadialMLI",
+   "values": [
+    {
+     "name": "conductivity",
+     "tier": "measured",
+     "describe": {
+      "key": null,
+      "text": "138 W/m/K   [measured] bundled property table",
+      "source": "core",
+      "from": "g4props.Value.describe"
+     }
+    },
+    {
+     "name": "specific_heat",
+     "tier": "measured",
+     "describe": {
+      "key": null,
+      "text": "251 J/kg/K   [measured] bundled property table",
+      "source": "core",
+      "from": "g4props.Value.describe"
+     }
+    }
+   ]
+  },
+  {
+   "body": "LowerMLI",
+   "values": [
+    {
+     "name": "conductivity",
+     "tier": "measured",
+     "describe": {
+      "key": null,
+      "text": "138 W/m/K   [measured] bundled property table",
+      "source": "core",
+      "from": "g4props.Value.describe"
+     }
+    },
+    {
+     "name": "specific_heat",
+     "tier": "measured",
+     "describe": {
+      "key": null,
+      "text": "251 J/kg/K   [measured] bundled property table",
+      "source": "core",
+      "from": "g4props.Value.describe"
+     }
+    }
+   ]
+  },
+  {
+   "body": "UpperMLI",
+   "values": [
+    {
+     "name": "conductivity",
+     "tier": "measured",
+     "describe": {
+      "key": null,
+      "text": "138 W/m/K   [measured] bundled property table",
+      "source": "core",
+      "from": "g4props.Value.describe"
+     }
+    },
+    {
+     "name": "specific_heat",
+     "tier": "measured",
+     "describe": {
+      "key": null,
+      "text": "251 J/kg/K   [measured] bundled property table",
+      "source": "core",
+      "from": "g4props.Value.describe"
+     }
+    }
+   ]
+  },
+  {
+   "body": "LowerReflector",
+   "values": [
+    {
+     "name": "conductivity",
+     "tier": "mixed",
+     "describe": {
+      "key": null,
+      "text": "7.996 W/m/K   [mixed] geometric mixing of 2   (between 3.896 and 48.98)",
+      "source": "core",
+      "from": "g4props.Value.describe"
+     }
+    },
+    {
+     "name": "specific_heat",
+     "tier": "mixed",
+     "describe": {
+      "key": null,
+      "text": "1655 J/kg/K   [mixed] mass mixing of 2   (between 1559 and 1825)",
+      "source": "core",
+      "from": "g4props.Value.describe"
+     }
+    }
+   ]
+  },
+  {
+   "body": "UpperReflector",
+   "values": [
+    {
+     "name": "conductivity",
+     "tier": "mixed",
+     "describe": {
+      "key": null,
+      "text": "7.996 W/m/K   [mixed] geometric mixing of 2   (between 3.896 and 48.98)",
+      "source": "core",
+      "from": "g4props.Value.describe"
+     }
+    },
+    {
+     "name": "specific_heat",
+     "tier": "mixed",
+     "describe": {
+      "key": null,
+      "text": "1655 J/kg/K   [mixed] mass mixing of 2   (between 1559 and 1825)",
+      "source": "core",
+      "from": "g4props.Value.describe"
+     }
+    }
+   ]
+  },
+  {
+   "body": "Plug1",
+   "values": [
+    {
+     "name": "conductivity",
+     "tier": "mixed",
+     "describe": {
+      "key": null,
+      "text": "81.81 W/m/K   [mixed] geometric mixing of 8   (between 71.26 and 84.14)",
+      "source": "core",
+      "from": "g4props.Value.describe"
+     }
+    },
+    {
+     "name": "specific_heat",
+     "tier": "mixed",
+     "describe": {
+      "key": null,
+      "text": "450.4 J/kg/K   [mixed] mass mixing of 8   (between 444 and 805.3)",
+      "source": "core",
+      "from": "g4props.Value.describe"
+     }
+    }
+   ]
+  },
+  {
+   "body": "Plug2",
+   "values": [
+    {
+     "name": "conductivity",
+     "tier": "mixed",
+     "describe": {
+      "key": null,
+      "text": "36.17 W/m/K   [mixed] geometric mixing of 2   (between 32.26 and 43.31)",
+      "source": "core",
+      "from": "g4props.Value.describe"
+     }
+    },
+    {
+     "name": "specific_heat",
+     "tier": "mixed",
+     "describe": {
+      "key": null,
+      "text": "957.1 J/kg/K   [mixed] mass mixing of 2   (between 709 and 1026)",
+      "source": "core",
+      "from": "g4props.Value.describe"
+     }
+    }
+   ]
+  },
+  {
+   "body": "Plug3",
+   "values": [
+    {
+     "name": "conductivity",
+     "tier": "mixed",
+     "describe": {
+      "key": null,
+      "text": "81.81 W/m/K   [mixed] geometric mixing of 8   (between 71.26 and 84.14)",
+      "source": "core",
+      "from": "g4props.Value.describe"
+     }
+    },
+    {
+     "name": "specific_heat",
+     "tier": "mixed",
+     "describe": {
+      "key": null,
+      "text": "450.4 J/kg/K   [mixed] mass mixing of 8   (between 444 and 805.3)",
+      "source": "core",
+      "from": "g4props.Value.describe"
+     }
+    }
+   ]
+  },
+  {
+   "body": "Can",
+   "values": [
+    {
+     "name": "conductivity",
+     "tier": "mixed",
+     "describe": {
+      "key": null,
+      "text": "82.61 W/m/K   [mixed] geometric mixing of 9   (between 71.58 and 85.24)",
+      "source": "core",
+      "from": "g4props.Value.describe"
+     }
+    },
+    {
+     "name": "specific_heat",
+     "tier": "mixed",
+     "describe": {
+      "key": null,
+      "text": "445.3 J/kg/K   [mixed] mass mixing of 9   (between 251 and 805.3)",
+      "source": "core",
+      "from": "g4props.Value.describe"
+     }
+    }
+   ]
+  },
+  {
+   "body": "CanBottom",
+   "values": [
+    {
+     "name": "conductivity",
+     "tier": "mixed",
+     "describe": {
+      "key": null,
+      "text": "82.61 W/m/K   [mixed] geometric mixing of 9   (between 71.58 and 85.24)",
+      "source": "core",
+      "from": "g4props.Value.describe"
+     }
+    },
+    {
+     "name": "specific_heat",
+     "tier": "mixed",
+     "describe": {
+      "key": null,
+      "text": "445.3 J/kg/K   [mixed] mass mixing of 9   (between 251 and 805.3)",
+      "source": "core",
+      "from": "g4props.Value.describe"
+     }
+    }
+   ]
+  },
+  {
+   "body": "Sleeve",
+   "values": [
+    {
+     "name": "conductivity",
+     "tier": "mixed",
+     "describe": {
+      "key": null,
+      "text": "79.65 W/m/K   [mixed] geometric mixing of 9   (between 62.07 and 84.12)",
+      "source": "core",
+      "from": "g4props.Value.describe"
+     }
+    },
+    {
+     "name": "specific_heat",
+     "tier": "mixed",
+     "describe": {
+      "key": null,
+      "text": "452.2 J/kg/K   [mixed] mass mixing of 9   (between 444 and 805.3)",
+      "source": "core",
+      "from": "g4props.Value.describe"
+     }
+    }
+   ]
+  },
+  {
+   "body": "PlatenBeO",
+   "values": [
+    {
+     "name": "conductivity",
+     "tier": "mixed",
+     "describe": {
+      "key": null,
+      "text": "7.996 W/m/K   [mixed] geometric mixing of 2   (between 3.896 and 48.98)",
+      "source": "core",
+      "from": "g4props.Value.describe"
+     }
+    },
+    {
+     "name": "specific_heat",
+     "tier": "mixed",
+     "describe": {
+      "key": null,
+      "text": "1655 J/kg/K   [mixed] mass mixing of 2   (between 1559 and 1825)",
+      "source": "core",
+      "from": "g4props.Value.describe"
+     }
+    }
+   ]
+  },
+  {
+   "body": "ShimBeO",
+   "values": [
+    {
+     "name": "conductivity",
+     "tier": "mixed",
+     "describe": {
+      "key": null,
+      "text": "7.996 W/m/K   [mixed] geometric mixing of 2   (between 3.896 and 48.98)",
+      "source": "core",
+      "from": "g4props.Value.describe"
+     }
+    },
+    {
+     "name": "specific_heat",
+     "tier": "mixed",
+     "describe": {
+      "key": null,
+      "text": "1655 J/kg/K   [mixed] mass mixing of 2   (between 1559 and 1825)",
+      "source": "core",
+      "from": "g4props.Value.describe"
+     }
+    }
+   ]
+  },
+  {
+   "body": "AnnularPlates",
+   "values": [
+    {
+     "name": "conductivity",
+     "tier": "mixed",
+     "describe": {
+      "key": null,
+      "text": "81.81 W/m/K   [mixed] geometric mixing of 8   (between 71.26 and 84.14)",
+      "source": "core",
+      "from": "g4props.Value.describe"
+     }
+    },
+    {
+     "name": "specific_heat",
+     "tier": "mixed",
+     "describe": {
+      "key": null,
+      "text": "450.4 J/kg/K   [mixed] mass mixing of 8   (between 444 and 805.3)",
+      "source": "core",
+      "from": "g4props.Value.describe"
+     }
+    }
+   ]
+  },
+  {
+   "body": "PlatenB4C",
+   "values": [
+    {
+     "name": "conductivity",
+     "tier": "mixed",
+     "describe": {
+      "key": null,
+      "text": "36.17 W/m/K   [mixed] geometric mixing of 2   (between 32.26 and 43.31)",
+      "source": "core",
+      "from": "g4props.Value.describe"
+     }
+    },
+    {
+     "name": "specific_heat",
+     "tier": "mixed",
+     "describe": {
+      "key": null,
+      "text": "957.1 J/kg/K   [mixed] mass mixing of 2   (between 709 and 1026)",
+      "source": "core",
+      "from": "g4props.Value.describe"
+     }
+    }
+   ]
+  },
+  {
+   "body": "PlatenSS",
+   "values": [
+    {
+     "name": "conductivity",
+     "tier": "mixed",
+     "describe": {
+      "key": null,
+      "text": "81.81 W/m/K   [mixed] geometric mixing of 8   (between 71.26 and 84.14)",
+      "source": "core",
+      "from": "g4props.Value.describe"
+     }
+    },
+    {
+     "name": "specific_heat",
+     "tier": "mixed",
+     "describe": {
+      "key": null,
+      "text": "450.4 J/kg/K   [mixed] mass mixing of 8   (between 444 and 805.3)",
+      "source": "core",
+      "from": "g4props.Value.describe"
+     }
+    }
+   ]
+  },
+  {
+   "body": "Platen",
+   "values": [
+    {
+     "name": "conductivity",
+     "tier": "mixed",
+     "describe": {
+      "key": null,
+      "text": "232.5 W/m/K   [mixed] geometric mixing of 9   (between 227.4 and 234.1)",
+      "source": "core",
+      "from": "g4props.Value.describe"
+     }
+    },
+    {
+     "name": "specific_heat",
+     "tier": "mixed",
+     "describe": {
+      "key": null,
+      "text": "891.5 J/kg/K   [mixed] mass mixing of 9   (between 381.5 and 1023)",
+      "source": "core",
+      "from": "g4props.Value.describe"
+     }
+    }
+   ]
+  },
+  {
+   "body": "RadialShield",
+   "values": [
+    {
+     "name": "conductivity",
+     "tier": "mixed",
+     "describe": {
+      "key": null,
+      "text": "81.81 W/m/K   [mixed] geometric mixing of 8   (between 71.26 and 84.14)",
+      "source": "core",
+      "from": "g4props.Value.describe"
+     }
+    },
+    {
+     "name": "specific_heat",
+     "tier": "mixed",
+     "describe": {
+      "key": null,
+      "text": "450.4 J/kg/K   [mixed] mass mixing of 8   (between 444 and 805.3)",
+      "source": "core",
+      "from": "g4props.Value.describe"
+     }
+    }
+   ]
+  }
+ ],
+ "assumptions": [
+  {
+   "goal": "#0",
+   "assumptions": []
+  },
+  {
+   "goal": "#1",
+   "assumptions": []
+  }
+ ],
+ "warnings": [],
+ "missing_lines": [],
+ "runs_here": {
+  "blocking": [
+   {
+    "key": "C4.blocked.engine",
+    "text": "OpenMC - reference-model neutron transport would have to be started as a program of its own, which this app does not do in its current safety setting.",
+    "source": "app",
+    "args": {
+     "engine": "OpenMC - reference-model neutron transport",
+     "engine_id": "openmc",
+     "use": "engine:openmc:precompute",
+     "runtime": "native"
+    }
+   },
+   {
+    "key": "C4.blocked.engine",
+    "text": "Conduction on a mesh built from the geometry would have to be started as a program of its own, which this app does not do in its current safety setting.",
+    "source": "app",
+    "args": {
+     "engine": "Conduction on a mesh built from the geometry",
+     "engine_id": "meshfem",
+     "use": "engine:meshfem:per_step",
+     "runtime": "native"
+    }
+   },
+   {
+    "key": "C4.blocked.goal_zero",
+    "text": "Nothing in the model works out temperature in Fuel, so the goal would read zero.",
+    "source": "app",
+    "args": {
+     "quantity": "temperature",
+     "quantity_id": "temperature",
+     "body": "Fuel",
+     "goal": "#0"
+    }
+   },
+   {
+    "key": "C4.blocked.goal_zero",
+    "text": "Nothing in the model works out temperature in Fuel, so the goal would read zero.",
+    "source": "app",
+    "args": {
+     "quantity": "temperature",
+     "quantity_id": "temperature",
+     "body": "Fuel",
+     "goal": "#1"
+    }
+   }
+  ],
+  "state": "not_exercised",
+  "fence_mode": "all"
+ },
+ "geometry_said": [
+  {
+   "kind": "note",
+   "text": {
+    "key": null,
+    "text": "Fuel's mass and heat capacity are its own material: HeatPipe0's, HeatPipe1's, HeatPipe2's, HeatPipe3's, HeatPipe4's, HeatPipe5's, HeatPipe6's, HeatPipe7's space, 9.93 % of its shape, is cut out of it, as Geant4 has it.",
+    "source": "core",
+    "from": "g4regions.SystemSpec.nested_notes"
+   },
+   "bodies": [
+    "Fuel",
+    "HeatPipe0",
+    "HeatPipe1",
+    "HeatPipe2",
+    "HeatPipe3",
+    "HeatPipe4",
+    "HeatPipe5",
+    "HeatPipe6",
+    "HeatPipe7"
+   ],
+   "sticks_out": false,
+   "means": {
+    "key": "geometry.said.note",
+    "text": "The compile says this beside the answer.",
+    "source": "app"
+   },
+   "in_this_compile": true
+  },
+  {
+   "kind": "note",
+   "text": {
+    "key": null,
+    "text": "HeatPipe0's mass and heat capacity are its own material: Pool0's, Vapour0's space, 73.7 % of its shape, is cut out of it, as Geant4 has it.",
+    "source": "core",
+    "from": "g4regions.SystemSpec.nested_notes"
+   },
+   "bodies": [
+    "HeatPipe0",
+    "Pool0",
+    "Vapour0"
+   ],
+   "sticks_out": false,
+   "means": {
+    "key": "geometry.said.note",
+    "text": "The compile says this beside the answer.",
+    "source": "app"
+   },
+   "in_this_compile": true
+  },
+  {
+   "kind": "note",
+   "text": {
+    "key": null,
+    "text": "HeatPipe1's mass and heat capacity are its own material: Pool1's, Vapour1's space, 73.7 % of its shape, is cut out of it, as Geant4 has it.",
+    "source": "core",
+    "from": "g4regions.SystemSpec.nested_notes"
+   },
+   "bodies": [
+    "HeatPipe1",
+    "Pool1",
+    "Vapour1"
+   ],
+   "sticks_out": false,
+   "means": {
+    "key": "geometry.said.note",
+    "text": "The compile says this beside the answer.",
+    "source": "app"
+   },
+   "in_this_compile": true
+  },
+  {
+   "kind": "note",
+   "text": {
+    "key": null,
+    "text": "HeatPipe2's mass and heat capacity are its own material: Pool2's, Vapour2's space, 73.7 % of its shape, is cut out of it, as Geant4 has it.",
+    "source": "core",
+    "from": "g4regions.SystemSpec.nested_notes"
+   },
+   "bodies": [
+    "HeatPipe2",
+    "Pool2",
+    "Vapour2"
+   ],
+   "sticks_out": false,
+   "means": {
+    "key": "geometry.said.note",
+    "text": "The compile says this beside the answer.",
+    "source": "app"
+   },
+   "in_this_compile": true
+  },
+  {
+   "kind": "note",
+   "text": {
+    "key": null,
+    "text": "HeatPipe3's mass and heat capacity are its own material: Pool3's, Vapour3's space, 73.7 % of its shape, is cut out of it, as Geant4 has it.",
+    "source": "core",
+    "from": "g4regions.SystemSpec.nested_notes"
+   },
+   "bodies": [
+    "HeatPipe3",
+    "Pool3",
+    "Vapour3"
+   ],
+   "sticks_out": false,
+   "means": {
+    "key": "geometry.said.note",
+    "text": "The compile says this beside the answer.",
+    "source": "app"
+   },
+   "in_this_compile": true
+  },
+  {
+   "kind": "note",
+   "text": {
+    "key": null,
+    "text": "HeatPipe4's mass and heat capacity are its own material: Pool4's, Vapour4's space, 73.7 % of its shape, is cut out of it, as Geant4 has it.",
+    "source": "core",
+    "from": "g4regions.SystemSpec.nested_notes"
+   },
+   "bodies": [
+    "HeatPipe4",
+    "Pool4",
+    "Vapour4"
+   ],
+   "sticks_out": false,
+   "means": {
+    "key": "geometry.said.note",
+    "text": "The compile says this beside the answer.",
+    "source": "app"
+   },
+   "in_this_compile": true
+  },
+  {
+   "kind": "note",
+   "text": {
+    "key": null,
+    "text": "HeatPipe5's mass and heat capacity are its own material: Pool5's, Vapour5's space, 73.7 % of its shape, is cut out of it, as Geant4 has it.",
+    "source": "core",
+    "from": "g4regions.SystemSpec.nested_notes"
+   },
+   "bodies": [
+    "HeatPipe5",
+    "Pool5",
+    "Vapour5"
+   ],
+   "sticks_out": false,
+   "means": {
+    "key": "geometry.said.note",
+    "text": "The compile says this beside the answer.",
+    "source": "app"
+   },
+   "in_this_compile": true
+  },
+  {
+   "kind": "note",
+   "text": {
+    "key": null,
+    "text": "HeatPipe6's mass and heat capacity are its own material: Pool6's, Vapour6's space, 73.7 % of its shape, is cut out of it, as Geant4 has it.",
+    "source": "core",
+    "from": "g4regions.SystemSpec.nested_notes"
+   },
+   "bodies": [
+    "HeatPipe6",
+    "Pool6",
+    "Vapour6"
+   ],
+   "sticks_out": false,
+   "means": {
+    "key": "geometry.said.note",
+    "text": "The compile says this beside the answer.",
+    "source": "app"
+   },
+   "in_this_compile": true
+  },
+  {
+   "kind": "note",
+   "text": {
+    "key": null,
+    "text": "HeatPipe7's mass and heat capacity are its own material: Pool7's, Vapour7's space, 73.7 % of its shape, is cut out of it, as Geant4 has it.",
+    "source": "core",
+    "from": "g4regions.SystemSpec.nested_notes"
+   },
+   "bodies": [
+    "HeatPipe7",
+    "Pool7",
+    "Vapour7"
+   ],
+   "sticks_out": false,
+   "means": {
+    "key": "geometry.said.note",
+    "text": "The compile says this beside the answer.",
+    "source": "app"
+   },
+   "in_this_compile": true
+  },
+  {
+   "kind": "note",
+   "text": {
+    "key": null,
+    "text": "LowerMLI's mass and heat capacity are its own material: HeatPipe0's, HeatPipe1's, HeatPipe2's, HeatPipe3's, HeatPipe4's, HeatPipe5's, HeatPipe6's, HeatPipe7's space, 8.01 % of its shape, is cut out of it, as Geant4 has it.",
+    "source": "core",
+    "from": "g4regions.SystemSpec.nested_notes"
+   },
+   "bodies": [
+    "HeatPipe0",
+    "HeatPipe1",
+    "HeatPipe2",
+    "HeatPipe3",
+    "HeatPipe4",
+    "HeatPipe5",
+    "HeatPipe6",
+    "HeatPipe7",
+    "LowerMLI"
+   ],
+   "sticks_out": false,
+   "means": {
+    "key": "geometry.said.note",
+    "text": "The compile says this beside the answer.",
+    "source": "app"
+   },
+   "in_this_compile": true
+  },
+  {
+   "kind": "note",
+   "text": {
+    "key": null,
+    "text": "UpperMLI's mass and heat capacity are its own material: HeatPipe0's, HeatPipe1's, HeatPipe2's, HeatPipe3's, HeatPipe4's, HeatPipe5's, HeatPipe6's, HeatPipe7's space, 8.01 % of its shape, is cut out of it, as Geant4 has it.",
+    "source": "core",
+    "from": "g4regions.SystemSpec.nested_notes"
+   },
+   "bodies": [
+    "HeatPipe0",
+    "HeatPipe1",
+    "HeatPipe2",
+    "HeatPipe3",
+    "HeatPipe4",
+    "HeatPipe5",
+    "HeatPipe6",
+    "HeatPipe7",
+    "UpperMLI"
+   ],
+   "sticks_out": false,
+   "means": {
+    "key": "geometry.said.note",
+    "text": "The compile says this beside the answer.",
+    "source": "app"
+   },
+   "in_this_compile": true
+  },
+  {
+   "kind": "note",
+   "text": {
+    "key": null,
+    "text": "LowerReflector's mass and heat capacity are its own material: HeatPipe0's, HeatPipe1's, HeatPipe2's, HeatPipe3's, HeatPipe4's, HeatPipe5's, HeatPipe6's, HeatPipe7's space, 5.97 % of its shape, is cut out of it, as Geant4 has it.",
+    "source": "core",
+    "from": "g4regions.SystemSpec.nested_notes"
+   },
+   "bodies": [
+    "HeatPipe0",
+    "HeatPipe1",
+    "HeatPipe2",
+    "HeatPipe3",
+    "HeatPipe4",
+    "HeatPipe5",
+    "HeatPipe6",
+    "HeatPipe7",
+    "LowerReflector"
+   ],
+   "sticks_out": false,
+   "means": {
+    "key": "geometry.said.note",
+    "text": "The compile says this beside the answer.",
+    "source": "app"
+   },
+   "in_this_compile": true
+  },
+  {
+   "kind": "note",
+   "text": {
+    "key": null,
+    "text": "UpperReflector's mass and heat capacity are its own material: HeatPipe0's, HeatPipe1's, HeatPipe2's, HeatPipe3's, HeatPipe4's, HeatPipe5's, HeatPipe6's, HeatPipe7's space, 8.01 % of its shape, is cut out of it, as Geant4 has it.",
+    "source": "core",
+    "from": "g4regions.SystemSpec.nested_notes"
+   },
+   "bodies": [
+    "HeatPipe0",
+    "HeatPipe1",
+    "HeatPipe2",
+    "HeatPipe3",
+    "HeatPipe4",
+    "HeatPipe5",
+    "HeatPipe6",
+    "HeatPipe7",
+    "UpperReflector"
+   ],
+   "sticks_out": false,
+   "means": {
+    "key": "geometry.said.note",
+    "text": "The compile says this beside the answer.",
+    "source": "app"
+   },
+   "in_this_compile": true
+  },
+  {
+   "kind": "note",
+   "text": {
+    "key": null,
+    "text": "Plug1's mass and heat capacity are its own material: HeatPipe0's, HeatPipe1's, HeatPipe2's, HeatPipe3's, HeatPipe4's, HeatPipe5's, HeatPipe6's, HeatPipe7's space, 8.01 % of its shape, is cut out of it, as Geant4 has it.",
+    "source": "core",
+    "from": "g4regions.SystemSpec.nested_notes"
+   },
+   "bodies": [
+    "HeatPipe0",
+    "HeatPipe1",
+    "HeatPipe2",
+    "HeatPipe3",
+    "HeatPipe4",
+    "HeatPipe5",
+    "HeatPipe6",
+    "HeatPipe7",
+    "Plug1"
+   ],
+   "sticks_out": false,
+   "means": {
+    "key": "geometry.said.note",
+    "text": "The compile says this beside the answer.",
+    "source": "app"
+   },
+   "in_this_compile": true
+  },
+  {
+   "kind": "note",
+   "text": {
+    "key": null,
+    "text": "Plug2's mass and heat capacity are its own material: HeatPipe0's, HeatPipe1's, HeatPipe2's, HeatPipe3's, HeatPipe4's, HeatPipe5's, HeatPipe6's, HeatPipe7's space, 8.01 % of its shape, is cut out of it, as Geant4 has it.",
+    "source": "core",
+    "from": "g4regions.SystemSpec.nested_notes"
+   },
+   "bodies": [
+    "HeatPipe0",
+    "HeatPipe1",
+    "HeatPipe2",
+    "HeatPipe3",
+    "HeatPipe4",
+    "HeatPipe5",
+    "HeatPipe6",
+    "HeatPipe7",
+    "Plug2"
+   ],
+   "sticks_out": false,
+   "means": {
+    "key": "geometry.said.note",
+    "text": "The compile says this beside the answer.",
+    "source": "app"
+   },
+   "in_this_compile": true
+  },
+  {
+   "kind": "note",
+   "text": {
+    "key": null,
+    "text": "Plug3's mass and heat capacity are its own material: HeatPipe0's, HeatPipe1's, HeatPipe2's, HeatPipe3's, HeatPipe4's, HeatPipe5's, HeatPipe6's, HeatPipe7's space, 8.01 % of its shape, is cut out of it, as Geant4 has it.",
+    "source": "core",
+    "from": "g4regions.SystemSpec.nested_notes"
+   },
+   "bodies": [
+    "HeatPipe0",
+    "HeatPipe1",
+    "HeatPipe2",
+    "HeatPipe3",
+    "HeatPipe4",
+    "HeatPipe5",
+    "HeatPipe6",
+    "HeatPipe7",
+    "Plug3"
+   ],
+   "sticks_out": false,
+   "means": {
+    "key": "geometry.said.note",
+    "text": "The compile says this beside the answer.",
+    "source": "app"
+   },
+   "in_this_compile": true
+  }
+ ]
+}

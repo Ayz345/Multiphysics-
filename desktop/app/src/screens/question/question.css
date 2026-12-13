@@ -1,0 +1,1402 @@
+/* Station B (package "question"). Monochrome; colour only for verdict/refusal/warning. */
+
+.q {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* ---------------------------------------------------------------- goals settled under the sentence */
+.q-strip {
+  position: absolute;
+  top: 58px;
+  left: 0;
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  pointer-events: none;
+  z-index: 2;
+}
+.q-strip-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 620px;
+  height: 26px;
+  padding: 0 12px;
+  border-radius: var(--r-pill);
+  background: rgba(8, 8, 11, 0.62);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07);
+  color: var(--text-1);
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: auto;
+}
+.q-strip-line:hover {
+  background: rgba(20, 20, 24, 0.8);
+}
+.q-strip-dot {
+  flex: none;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--text-2);
+}
+.q-strip-limit {
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+/* ---------------------------------------------------------------- the card */
+.q-wrap {
+  position: absolute;
+  left: var(--content-left);
+  bottom: 100px;
+  display: flex;
+  align-items: center;
+  pointer-events: none;
+  transition: top var(--dur-card) var(--ease-out);
+}
+.q-face {
+  display: flex;
+  max-height: 100%;
+}
+.q-card {
+  display: flex;
+  flex-direction: column;
+  max-height: 100%;
+  overflow-x: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: none;
+  pointer-events: auto;
+}
+.q-card:focus,
+.q-card:focus-visible {
+  outline: none;
+}
+/* one width for every B card (520, 560, 600 and 640 before: the card changed width between questions) */
+.q-w640,
+.q-w600,
+.q-w560,
+.q-w520 {
+  width: var(--card-q);
+}
+.q-error {
+  margin-top: 20px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--flat-1);
+}
+.q-state {
+  margin-top: 18px;
+  padding: 16px;
+  border-radius: 14px;
+  background: var(--flat-1);
+}
+.q-kicker {
+  margin: -4px 0 14px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.q-warn,
+.q-placeholder {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 10px 0 0;
+  font-size: 13px;
+  color: var(--warn);
+}
+.q-amber-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--warn);
+  transform: translateY(-1px);
+}
+.q-placeholder-src {
+  color: var(--text-2);
+}
+.q-pick-hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+/* the chip that flies into the sentence bar */
+.q-flight {
+  position: fixed;
+  z-index: 50;
+  height: 28px;
+  padding: 0 12px;
+  line-height: 28px;
+  border-radius: var(--r-pill);
+  background: rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.3);
+  color: var(--text-1);
+  font-size: 13px;
+  white-space: nowrap;
+  pointer-events: none;
+  transform-origin: left center;
+}
+
+/* ---------------------------------------------------------------- B1 */
+.q-b1 .option-list {
+  margin-top: 20px;
+}
+.q-b1 .option-row {
+  min-height: var(--row-h);
+  padding: 8px 14px;
+}
+.q-kinds {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  padding: 8px 0 2px 34px;
+}
+.q-kinds-2 { grid-template-columns: repeat(2, 1fr); }
+.q-kinds-4 { grid-template-columns: repeat(4, 1fr); }
+.q-kinds-5 { grid-template-columns: repeat(5, 1fr); }
+.q-kind {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-height: 86px;
+  padding: 8px 10px 10px;
+  border-radius: 12px;
+  background: linear-gradient(var(--flat-1), var(--flat-1)), var(--text-scrim);
+  color: var(--text-1);
+  text-align: left;
+  transition: background-color var(--dur-react) var(--ease-out), box-shadow var(--dur-react) var(--ease-out);
+}
+.q-kind:hover:not(.is-off) {
+  background: linear-gradient(var(--flat-2), var(--flat-2)), var(--text-scrim);
+}
+.q-kind.is-on {
+  background: linear-gradient(rgba(255, 255, 255, 0.11), rgba(255, 255, 255, 0.11)), var(--text-scrim);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.32);
+}
+.q-kind:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.7);
+  outline-offset: 2px;
+}
+.q-kind-drawing {
+  display: flex;
+  color: rgba(255, 255, 255, 0.62);
+}
+.q-kind.is-on .q-kind-drawing {
+  color: #fff;
+}
+.q-kind-label {
+  font-size: 13px;
+  line-height: 1.25;
+}
+.q-kind.is-off {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+  cursor: default;
+}
+.q-kind.is-off .q-kind-drawing,
+.q-kind.is-off .q-kind-label {
+  color: var(--text-3);
+}
+.q-kind-reason {
+  font-size: 11px;
+  color: var(--text-2);
+}
+.q-kind-says {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin: 8px 0 4px 34px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.q-kind-produces {
+  color: var(--text-1);
+}
+
+/* ---------------------------------------------------------------- B2 */
+.q-steps {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  margin: -6px 0 22px;
+}
+.q-steps-title {
+  font-size: 12px;
+  color: var(--text-2);
+}
+.q-b2-slide {
+  position: relative;
+  margin: -6px;
+  padding: 6px;
+  overflow: hidden;
+}
+.q-b2-shape {
+  margin: 20px 0 0;
+  padding-top: 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  font-size: 13px;
+  color: var(--text-1);
+}
+.q-b2-shape-k {
+  color: var(--text-2);
+  margin-right: 6px;
+}
+.q-quantity {
+  margin-top: 20px;
+}
+.q-qlist {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 10px;
+}
+.q-qlist.is-long {
+  max-height: 250px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: none;
+  padding-right: 4px;
+}
+.q-qgroup {
+  margin: 10px 0 4px;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+.q-qrow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 50px;
+  padding: 8px 14px;
+  border-radius: 12px;
+  background: linear-gradient(var(--flat-1), var(--flat-1)), var(--text-scrim);
+  color: var(--text-1);
+  text-align: left;
+}
+.q-qrow:hover {
+  background: linear-gradient(var(--flat-2), var(--flat-2)), var(--text-scrim);
+}
+.q-qrow.is-selected {
+  background: linear-gradient(rgba(255, 255, 255, 0.11), rgba(255, 255, 255, 0.11)), var(--text-scrim);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.3);
+}
+.q-qrow.is-selected .option-key {
+  background: #fff;
+  border-color: #fff;
+  color: #050506;
+}
+.q-unit {
+  flex: none;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.q-showall {
+  margin-top: 8px;
+}
+
+.q-where .checklist {
+  margin-top: 18px;
+}
+.q-where-now {
+  margin: 14px 0 0;
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.q-reduce {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin-top: 20px;
+}
+.q-rtile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 10px 6px 8px;
+  border-radius: 14px;
+  background: linear-gradient(var(--flat-1), var(--flat-1)), var(--text-scrim);
+  color: rgba(255, 255, 255, 0.7);
+  transition: background-color var(--dur-react) var(--ease-out), box-shadow var(--dur-react) var(--ease-out);
+}
+.q-rtile:hover {
+  background: linear-gradient(var(--flat-2), var(--flat-2)), var(--text-scrim);
+  color: #fff;
+}
+.q-rtile.is-on {
+  background: linear-gradient(rgba(255, 255, 255, 0.11), rgba(255, 255, 255, 0.11)), var(--text-scrim);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.34);
+  color: #fff;
+}
+.q-rtile.is-on .tile-key {
+  background: #fff;
+  border-color: #fff;
+  color: #050506;
+}
+.q-rtile .tile-key {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+}
+.q-rtile-label {
+  font-size: 12px;
+  color: var(--text-1);
+}
+.q-rtile:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.7);
+  outline-offset: 2px;
+}
+.q-reduce-says {
+  margin: 12px 0 0;
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+/* B2.form: what to see; tiles as B2.reduce's, two by two, several on */
+.q-forms {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  margin-top: 14px;
+}
+.q-ftile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 9px 12px 11px;
+  border-radius: 14px;
+  background: linear-gradient(var(--flat-1), var(--flat-1)), var(--text-scrim);
+  color: var(--text-1);
+  text-align: left;
+  transition: background-color var(--dur-react) var(--ease-out), box-shadow var(--dur-react) var(--ease-out);
+}
+.q-ftile:hover:not(.is-off) {
+  background: linear-gradient(var(--flat-2), var(--flat-2)), var(--text-scrim);
+}
+.q-ftile.is-on {
+  background: linear-gradient(rgba(255, 255, 255, 0.11), rgba(255, 255, 255, 0.11)), var(--text-scrim);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.34);
+}
+.q-ftile:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.7);
+  outline-offset: 2px;
+}
+.q-ftile-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  width: 100%;
+}
+.q-ftile-drawing {
+  display: flex;
+  color: rgba(255, 255, 255, 0.62);
+  transition: color var(--dur-react) var(--ease-out);
+}
+.q-ftile:hover:not(.is-off) .q-ftile-drawing,
+.q-ftile.is-on .q-ftile-drawing {
+  color: #fff;
+}
+.q-ftile-marks {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.q-ftile.is-on .check-box {
+  background: #fff;
+  color: #050506;
+  box-shadow: none;
+}
+.q-ftile.is-on .option-key {
+  background: #fff;
+  border-color: #fff;
+  color: #050506;
+}
+.q-ftile-label {
+  font-size: 14px;
+  line-height: 1.3;
+}
+.q-ftile-help {
+  font-size: 12px;
+  line-height: 1.38;
+  color: var(--text-2);
+  text-wrap: pretty;
+}
+.q-ftile.is-off {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+  cursor: default;
+}
+.q-ftile.is-off .q-ftile-drawing,
+.q-ftile.is-off .q-ftile-label,
+.q-ftile.is-off .option-key {
+  color: var(--text-3);
+}
+.q-ftile.is-off .check-box {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+}
+
+.q-pickpanel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 16px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--flat-1);
+}
+.q-facechips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.q-point {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.q-point .nu-field {
+  margin: 0;
+}
+
+.q-at {
+  margin-top: 12px;
+}
+.q-timeline {
+  margin: 18px 4px 0;
+}
+.q-timeline-track {
+  position: relative;
+  height: 28px;
+  cursor: pointer;
+  touch-action: none;
+}
+.q-timeline-run {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 13px;
+  height: 2px;
+  border-radius: 1px;
+  background: rgba(255, 255, 255, 0.18);
+}
+.q-timeline-past {
+  position: absolute;
+  left: 0;
+  top: 13px;
+  height: 2px;
+  border-radius: 1px;
+  background: rgba(255, 255, 255, 0.6);
+}
+.q-timeline-mark {
+  position: absolute;
+  top: 6px;
+  width: 16px;
+  height: 16px;
+  margin-left: -8px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 10px rgba(255, 255, 255, 0.5);
+  cursor: ew-resize;
+}
+.q-timeline-mark:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.7);
+  outline-offset: 3px;
+}
+.q-timeline-ends {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--text-2);
+}
+
+/* ---------------------------------------------------------------- B2.more */
+.q-goals {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 22px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.q-goal {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 6px 8px 6px 12px;
+  border-radius: 12px;
+  background: var(--text-scrim);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+.q-goal-n {
+  flex: none;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.q-goal-line {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  font-size: 14px;
+  color: var(--text-1);
+}
+.q-goal-limit {
+  font-size: 12px;
+  color: var(--text-2);
+}
+.q-goal-confirm {
+  display: flex;
+  gap: 4px;
+}
+
+/* ---------------------------------------------------------------- B3 */
+.q-required {
+  margin: 16px 0 0;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.q-line {
+  margin-top: 12px;
+}
+.q-line-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+}
+.q-line-row .nu-field {
+  width: 200px;
+  margin: 0;
+}
+.q-line .limit {
+  margin-top: 6px;
+}
+.q-line-empty .limit-marker,
+.q-line-empty .limit-bad {
+  display: none;
+}
+.q-reads {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.q-account {
+  margin: 16px 0 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--text-scrim);
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text-1);
+}
+.q-account-k {
+  color: var(--text-2);
+  margin-right: 4px;
+}
+
+/* ---------------------------------------------------------------- B5 */
+.q-ltiles {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin-top: 20px;
+}
+.q-ltile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  min-height: 92px;
+  padding: 8px 10px 9px;
+  border-radius: 12px;
+  background: linear-gradient(var(--flat-1), var(--flat-1)), var(--text-scrim);
+  color: rgba(255, 255, 255, 0.6);
+  text-align: left;
+  transition: background-color var(--dur-react) var(--ease-out), box-shadow var(--dur-react) var(--ease-out);
+}
+.q-ltile:hover {
+  background: linear-gradient(var(--flat-2), var(--flat-2)), var(--text-scrim);
+}
+.q-ltile .tile-key {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+}
+.q-ltile.is-on {
+  color: #fff;
+  background: linear-gradient(rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.1)), var(--text-scrim);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.26);
+}
+.q-ltile.is-open {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.55);
+}
+.q-ltile.is-refused {
+  box-shadow: inset 0 0 0 1px rgba(248, 113, 113, 0.7);
+}
+.q-ltile.is-on .tile-key {
+  background: #fff;
+  border-color: #fff;
+  color: #050506;
+}
+.q-ltile:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.7);
+  outline-offset: 2px;
+}
+.q-ltile-label {
+  font-size: 13px;
+  line-height: 1.2;
+  color: var(--text-1);
+}
+.q-ltile-value {
+  font-size: 11px;
+  color: var(--text-2);
+}
+.q-ltile-more {
+  justify-content: center;
+  align-items: center;
+  box-shadow: inset 0 0 0 1px dashed rgba(255, 255, 255, 0.2);
+}
+.q-lpanel {
+  margin-top: 12px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--flat-1);
+}
+.q-lpanel-q {
+  margin: 0 0 8px;
+  font-size: 14px;
+  color: var(--text-1);
+}
+.q-lpanel-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+.q-lpanel-row .nu-field {
+  flex: 1;
+  margin: 0;
+}
+.q-lwhere {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px;
+}
+.q-lwhere-k {
+  font-size: 12px;
+  color: var(--text-2);
+  margin-right: 2px;
+}
+
+/* ---------------------------------------------------------------- B6 */
+.q-have {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 20px;
+}
+.q-no {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 64px;
+  padding: 10px 16px;
+  border-radius: var(--r-small);
+  background: linear-gradient(var(--flat-1), var(--flat-1)), var(--text-scrim);
+  color: var(--text-1);
+  text-align: left;
+}
+.q-no.is-on {
+  background: linear-gradient(rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.12)), var(--text-scrim);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.34);
+}
+.q-no.is-on .option-key {
+  background: #fff;
+  border-color: #fff;
+  color: #050506;
+}
+.q-no.is-off .q-no-label {
+  color: var(--text-3);
+}
+.q-no-label {
+  font-size: 22px;
+  font-weight: 300;
+  letter-spacing: -0.01em;
+}
+.q-add-plus {
+  font-size: 18px;
+  color: var(--text-2);
+}
+.q-kept {
+  margin-top: 14px;
+}
+.q-kept-k {
+  margin: 0 0 6px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.q-kept-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+.q-kept-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: var(--text-scrim);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+  color: var(--text-1);
+  font-size: 12px;
+  text-align: left;
+}
+.q-kept-item.is-on {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.3);
+}
+.q-kept-note {
+  font-size: 11px;
+  color: var(--text-2);
+}
+.q-havelist {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.q-havelist li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px 6px 12px;
+  border-radius: 10px;
+  background: var(--text-scrim);
+  font-size: 13px;
+}
+.q-have-kind {
+  color: var(--text-1);
+}
+.q-have-what {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.q-haveform {
+  margin-top: 12px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--flat-1);
+}
+.q-haveform-title {
+  margin: 0 0 10px;
+  font-size: 14px;
+}
+.q-haveform-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.q-hf-field .field-label {
+  font-size: 12px;
+  color: var(--text-2);
+}
+.q-hf-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.q-hf-file {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+.q-hf-file .field {
+  flex: 1;
+}
+.q-haveform-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+/* ---------------------------------------------------------------- B7 */
+.q-ladder .ladder {
+  margin-top: 20px;
+}
+.q-tier {
+  margin: 14px 0 0;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.q-ring {
+  position: fixed;
+  z-index: 4;
+  box-sizing: border-box;
+  border-style: solid;
+  border-color: rgba(255, 255, 255, 0.85);
+  border-radius: 50%;
+  pointer-events: none;
+  transition:
+    border-width var(--dur-card) var(--ease-out),
+    opacity var(--dur-card) var(--ease-out);
+}
+
+/* ---------------------------------------------------------------- the Detail drawer */
+.q-detail p {
+  margin: 0 0 4px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.q-detail-title {
+  margin: 14px 0 8px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-2);
+}
+.q-detail-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.q-detail-k {
+  color: var(--text-1);
+}
+.q-detail-code {
+  font-size: 11px;
+  color: var(--text-2);
+}
+.q-detail-note {
+  color: var(--text-2);
+}
+.q-detail-warn {
+  color: var(--warn);
+}
+
+/* ---------------------------------------------------------------- fixes on shared pieces, scoped here */
+.q-steps .step {
+  width: auto;
+  min-width: 58px;
+}
+.q-steps .step-label {
+  white-space: nowrap;
+}
+.q-point .nu-field {
+  grid-template-columns: 12px 1fr;
+  column-gap: 8px;
+}
+.q-line-row .nu-field {
+  grid-template-columns: auto 1fr;
+  column-gap: 12px;
+  width: 250px;
+}
+.q-fam-chosen {
+  font-size: 12px;
+  color: var(--text-2);
+}
+.q-line-row .nu-field {
+  grid-template-columns: 1fr;
+  width: 200px;
+}
+.q-line-row .nu-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: inset(50%);
+}
+.q-b3 .option-list {
+  margin-top: 18px;
+}
+.q-b3 .option-row {
+  min-height: var(--row-h);
+  padding: 8px 14px;
+}
+.q-b3 .q-line {
+  margin-top: 14px;
+}
+.q-b3 .limit-track {
+  margin-top: 22px;
+}
+.q-line-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.q-strip li.is-current .q-strip-line {
+  background: rgba(30, 30, 36, 0.86);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.4);
+}
+.q-line {
+  position: relative;
+}
+.q-b3 .q-reads {
+  position: absolute;
+  right: 0;
+  bottom: -2px;
+  margin: 0;
+}
+.q-account {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* the card itself does not scroll (its rim would scroll away with the content): an inner box does, if it must */
+.q-card {
+  overflow: hidden;
+  padding-right: 0;
+  padding-left: 0;
+}
+.q-scroll {
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: none;
+  padding: 6px var(--card-pad);
+  margin: -6px 0;
+}
+.q-card > .q-error {
+  margin-left: var(--card-pad);
+  margin-right: var(--card-pad);
+}
+.q-strip {
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: center;
+  max-width: 980px;
+  margin: 0 auto;
+  gap: 4px 6px;
+}
+
+/* B5, compact so a tile's panel fits under the tiles */
+.q-ltiles {
+  grid-template-columns: repeat(5, 1fr);
+  margin-top: 18px;
+}
+.q-ltile {
+  min-height: 74px;
+  padding: 7px 9px 8px;
+}
+.q-ltile .q-draw {
+  width: 24px;
+  height: 24px;
+}
+.q-ltile-label {
+  font-size: 12px;
+}
+.q-lpanel {
+  padding: 12px 14px;
+}
+.q-lpanel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.q-lpanel-head .q-lpanel-q {
+  margin: 0;
+}
+.q-lpanel .nu-field {
+  grid-template-columns: 1fr;
+}
+.q-lpanel .nu-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: inset(50%);
+}
+.q-lpanel .nu-field .refusal,
+.q-lpanel .nu-hint {
+  grid-column: 1;
+}
+.q-lpanel .preset-chips {
+  margin-top: 8px;
+}
+.q-lpanel .q-lwhere {
+  margin-top: 8px;
+}
+.q-kept {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 14px;
+}
+.q-kept .q-kept-k {
+  margin: 0 4px 0 0;
+}
+.q-kept .q-kept-item {
+  display: inline-flex;
+  flex-direction: row;
+  padding: 0 10px;
+  box-shadow: none;
+}
+.q-kept .q-kept-note {
+  flex-basis: 100%;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+/* fitting 1280x800 without a scroll */
+.q-card .why {
+  max-width: none;
+}
+.q-ltile {
+  min-height: 68px;
+}
+.q-b5.is-open .card-header .why {
+  display: none;
+}
+.q-lpanel {
+  padding: 10px 14px 12px;
+}
+.q-account {
+  -webkit-line-clamp: 2;
+  margin-top: 12px;
+}
+.q-b3 .option-row {
+  min-height: var(--row-h);
+}
+.q-line-track {
+  position: relative;
+}
+.q-b3 .q-line-track .q-reads {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  right: auto;
+  transform: translateX(-50%);
+  font-size: 11px;
+  line-height: 1.4;
+}
+.q-no {
+  min-height: 56px;
+}
+.q-b6 .option-row {
+  min-height: 50px;
+}
+.q-account {
+  display: block;
+  -webkit-line-clamp: unset;
+}
+.q-account-text {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* ---------------------------------------------------------------- adopt: B3 candidates, units, B4 detail, B6 preview */
+.q-b3-choices .option-list {
+  gap: 6px;
+}
+.q-b3-choices {
+  margin-top: 4px;
+  max-height: 280px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.q-crit {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+}
+.q-crit-v {
+  flex: none;
+  font-size: 13px;
+  color: var(--text-1);
+}
+.q-crit-hint {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.q-crit-ph {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  color: var(--warn);
+}
+.q-crit-over {
+  color: var(--warn);
+}
+.q-b3-material {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  margin: 10px 0 0;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--text-scrim);
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-2);
+}
+.q-b3-material-k {
+  color: var(--text-1);
+}
+.q-b3-material-v {
+  color: var(--text-1);
+}
+.q-b3-material-src {
+  color: var(--text-2);
+}
+.q-b3-material-how {
+  flex-basis: 100%;
+}
+.q-line-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 6px;
+}
+.q-line-foot .q-reads {
+  margin: 0;
+}
+.q-lpanel-row {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.q-b4-detail .q-b4-field {
+  margin: 12px 0 0;
+}
+.q-b4-row {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.q-b4-field > .nu-label {
+  display: block;
+  margin-bottom: 6px;
+}
+.q-b4-row .nu-field {
+  flex: 1;
+  margin: 0;
+}
+.q-b4-detail .nu-field {
+  grid-template-columns: 1fr;
+  row-gap: 6px;
+}
+.q-b4-detail .nu-box {
+  height: 42px;
+}
+.q-b4-keep {
+  align-self: flex-start;
+  margin-top: 26px;
+  height: 42px;
+}
+.q-b4-units {
+  flex: none;
+  width: max-content;
+}
+.q-b4-units {
+  margin-top: 6px;
+}
+.q-b4-clear {
+  margin-top: 4px;
+  padding-left: 0;
+}
+.q-hf-preview {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--text-scrim);
+}
+.q-hf-preview figcaption {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 6px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.q-hf-preview figcaption span:first-child {
+  color: var(--text-1);
+}
+.q-hf-preview svg {
+  display: block;
+  width: 100%;
+  height: 64px;
+}
+.q-hf-preview-range {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.q-hf-preview-note {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.q-hf-preview-refusal {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+.q-b3 .q-line-row {
+  align-items: flex-end;
+  gap: 10px;
+}
+.q-b3 .q-line-row .nu-field {
+  width: 150px;
+}
+.q-b3 .q-line-row > .segmented:nth-child(2) {
+  margin-bottom: 6px;
+}
+/* the clock in the Detail drawer: on its own scrim (the stage shows through the drawer glass) */
+.drawer .q-b4-detail {
+  padding: 12px 14px 14px;
+  border-radius: 14px;
+  background: var(--text-scrim);
+}
+.drawer .q-b4-detail .nu-field {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  flex: 1 1 160px;
+  min-width: 0;
+}
+.drawer .q-b4-detail .q-detail-title,
+.drawer .q-b4-detail .nu-label,
+.drawer .q-b4-detail .nu-hint,
+.drawer .q-b4-detail .facts dt {
+  color: #b9b9c1;
+}
+/* B6's chosen chips: a ring, not a pale fill under white text */
+.q-haveform .chip-preset.is-active {
+  background: rgba(255, 255, 255, 0.2);
+  box-shadow: none;
+  color: #fff;
+  font-weight: 600;
+}
+.drawer .q-b4-detail .facts {
+  margin-top: 14px;
+}
+
+/* ================================================================ B5.heat_loss */
+
+.q-b5h-fields {
+  display: grid;
+  gap: 12px;
+  margin-top: 14px;
+}
+/* the labels over their numbers: a long label never wraps into a narrow column */
+.q-b5h-fields .nu-field {
+  grid-template-columns: 1fr;
+  row-gap: 6px;
+}
+.q-b5h-fields .nu-hint,
+.q-b5h-fields .nu-field .refusal {
+  grid-column: 1;
+  margin-top: 0;
+}
+.q-b5h-note {
+  margin: 0;
+  font-size: var(--fs-why);
+  line-height: 1.5;
+  color: var(--text-2);
+}
+
+/* ---------------------------------------------------------------- the card pattern (the B2 face) */
+.q-wrap.is-v2 {
+  left: calc(var(--rail-right) + 56px);
+}
+.q-card.q-face-B2 {
+  width: clamp(480px, 38vw, 640px);
+  padding: 28px 0;
+}
+.q-face-B2 .q-scroll {
+  padding: 6px 32px;
+}
+.q-face-B2 .q-steps-title {
+  white-space: nowrap;
+}
+.q-face-B2 .q-forms {
+  gap: 10px;
+  margin-top: 18px;
+}
+.q-face-B2 .q-ftile {
+  gap: 4px;
+  min-width: 0;
+  padding: 12px 14px 13px;
+  border-radius: 16px;
+  background: var(--row-bg);
+}
+.q-face-B2 .q-ftile:hover:not(.is-off) {
+  background: var(--row-hover);
+}
+.q-face-B2 .q-ftile.is-on {
+  background: var(--row-on);
+  box-shadow: var(--row-ring);
+}
+.q-face-B2 .q-ftile:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.q-face-B2 .q-ftile.is-on:focus-visible {
+  box-shadow: var(--row-ring), var(--focus-ring);
+}
+.q-face-B2 .q-ftile-label {
+  font-size: 14.5px;
+  font-weight: 500;
+}
+/* the help is never cut short: up to two lines, the tile as tall as it needs */
+.q-face-B2 .q-ftile-help {
+  width: 100%;
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+.q-face-B2 .q-b2-shape {
+  margin-top: 22px;
+  font-size: 13.5px;
+}

@@ -1,0 +1,64 @@
+{
+ "request": {
+  "jsonrpc": "2.0",
+  "id": 87,
+  "method": "run.log",
+  "params": {
+   "folder": "C:\\Multiphysics\\desktop\\service\\.tmp\\capture\\runs\\20261130-232149-steel-block-how-hot"
+  }
+ },
+ "response": {
+  "jsonrpc": "2.0",
+  "id": 87,
+  "result": {
+   "folder": "C:\\Multiphysics\\desktop\\service\\.tmp\\capture\\runs\\20261130-232149-steel-block-how-hot",
+   "after": 0,
+   "lines": [
+    {
+     "line": 0,
+     "time": "2026-11-30T23:21:50.457+03:00",
+     "text": "compiled: 1 domains sharing 20 state variables",
+     "source": "core"
+    },
+    {
+     "line": 1,
+     "time": "2026-11-30T23:21:50.458+03:00",
+     "text": "compiled: heat_source@Body 1 held at 100",
+     "source": "core"
+    },
+    {
+     "line": 2,
+     "time": "2026-11-30T23:21:50.459+03:00",
+     "text": "clock: 0 s to 7200 s, macro step 60 s, integrator ros2",
+     "source": "worker"
+    },
+    {
+     "line": 3,
+     "time": "2026-11-30T23:21:50.459+03:00",
+     "text": "runs: 1 (exact), by g4studytypes._transient",
+     "source": "worker"
+    },
+    {
+     "line": 4,
+     "time": "2026-11-30T23:21:50.462+03:00",
+     "text": "trial the run: started",
+     "source": "worker"
+    },
+    {
+     "line": 5,
+     "time": "2026-11-30T23:21:50.643+03:00",
+     "text": "trial the run: finished",
+     "source": "worker"
+    },
+    {
+     "line": 6,
+     "time": "2026-11-30T23:21:50.662+03:00",
+     "text": "Saved in C:\\Multiphysics\\desktop\\service\\.tmp\\capture\\runs\\20261130-232149-steel-block-how-hot\\saved, the folder you chose.",
+     "source": "core"
+    }
+   ],
+   "next": 7,
+   "total": 7
+  }
+ }
+}

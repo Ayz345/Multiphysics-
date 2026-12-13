@@ -1,0 +1,80 @@
+{
+ "state": "thought.digest of the system card at ?acik",
+ "request": {
+  "method": "thought.digest",
+  "params": {
+   "card": "system"
+  }
+ },
+ "result": {
+  "card": "system",
+  "complete": true,
+  "needs": null,
+  "rows": [
+   {
+    "id": "part:Hücre A",
+    "kind": "part",
+    "line": "Box, 6.2 × 12.5 × 15 cm, Hücre karışımı, 20 °C",
+    "status": "ok",
+    "mark": "proposed"
+   },
+   {
+    "id": "part:Bariyer AB",
+    "kind": "part",
+    "line": "Box, 0.3 × 12.5 × 15 cm, PTFE (Teflon), 20 °C",
+    "status": "ok"
+   },
+   {
+    "id": "part:Hücre B",
+    "kind": "part",
+    "line": "Box, 6.2 × 12.5 × 15 cm, Hücre karışımı, 20 °C",
+    "status": "ok",
+    "mark": "proposed"
+   },
+   {
+    "id": "part:Bariyer BC",
+    "kind": "part",
+    "line": "Box, 0.3 × 12.5 × 15 cm, PTFE (Teflon), 20 °C",
+    "status": "ok"
+   },
+   {
+    "id": "part:Hücre C",
+    "kind": "part",
+    "line": "Box, 6.2 × 12.5 × 15 cm, Hücre karışımı, 20 °C",
+    "status": "ok",
+    "mark": "proposed"
+   },
+   {
+    "id": "contacts",
+    "kind": "contacts",
+    "line": "4 faces touch; no resistance between them",
+    "status": "ok",
+    "contacts": [
+     [
+      "Hücre A",
+      "Bariyer AB"
+     ],
+     [
+      "Bariyer AB",
+      "Hücre B"
+     ],
+     [
+      "Hücre B",
+      "Bariyer BC"
+     ],
+     [
+      "Bariyer BC",
+      "Hücre C"
+     ]
+    ]
+   }
+  ],
+  "proposals": {
+   "to_confirm": 1,
+   "groups": [
+    "temperature"
+   ]
+  },
+  "waiting": 0
+ }
+}

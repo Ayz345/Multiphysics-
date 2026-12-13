@@ -1,0 +1,646 @@
+{
+ "request": {
+  "jsonrpc": "2.0",
+  "id": 59,
+  "method": "model.constants"
+ },
+ "response": {
+  "jsonrpc": "2.0",
+  "id": 59,
+  "result": {
+   "constants": [
+    {
+     "name": "nodes",
+     "label": {
+      "key": null,
+      "text": "Nodes through the thickness",
+      "source": "core",
+      "from": "g4system.Param.label"
+     },
+     "kind": "int",
+     "unit": "",
+     "default": 20,
+     "value": 20,
+     "choices": [],
+     "minimum": 3,
+     "maximum": 200,
+     "help": null,
+     "from": "library",
+     "method": "stack_1d",
+     "belongs_to": {
+      "domain": 0,
+      "capability": "heat",
+      "method": "stack_1d",
+      "label": {
+       "key": null,
+       "text": "Temperature - Finite elements through a body's thickness",
+       "source": "core",
+       "from": "g4study.Domain.label"
+      },
+      "where": [
+       "Body 1"
+      ]
+     }
+    },
+    {
+     "name": "left_temperature",
+     "label": {
+      "key": null,
+      "text": "Near face held at",
+      "source": "core",
+      "from": "g4system.Param.label"
+     },
+     "kind": "float",
+     "unit": "K",
+     "default": 0.0,
+     "value": 0.0,
+     "choices": [],
+     "minimum": 0.0,
+     "maximum": null,
+     "help": {
+      "key": null,
+      "text": "Zero leaves the face insulated. A fixed face at an unstated temperature would be a face fixed at absolute zero.",
+      "source": "core",
+      "from": "g4system.Param.help"
+     },
+     "from": "library",
+     "method": "stack_1d",
+     "belongs_to": {
+      "domain": 0,
+      "capability": "heat",
+      "method": "stack_1d",
+      "label": {
+       "key": null,
+       "text": "Temperature - Finite elements through a body's thickness",
+       "source": "core",
+       "from": "g4study.Domain.label"
+      },
+      "where": [
+       "Body 1"
+      ]
+     }
+    },
+    {
+     "name": "right_temperature",
+     "label": {
+      "key": null,
+      "text": "Far face held at",
+      "source": "core",
+      "from": "g4system.Param.label"
+     },
+     "kind": "float",
+     "unit": "K",
+     "default": 0.0,
+     "value": 0.0,
+     "choices": [],
+     "minimum": 0.0,
+     "maximum": null,
+     "help": {
+      "key": null,
+      "text": "Zero leaves the face insulated.",
+      "source": "core",
+      "from": "g4system.Param.help"
+     },
+     "from": "library",
+     "method": "stack_1d",
+     "belongs_to": {
+      "domain": 0,
+      "capability": "heat",
+      "method": "stack_1d",
+      "label": {
+       "key": null,
+       "text": "Temperature - Finite elements through a body's thickness",
+       "source": "core",
+       "from": "g4study.Domain.label"
+      },
+      "where": [
+       "Body 1"
+      ]
+     }
+    },
+    {
+     "name": "geometry",
+     "label": {
+      "key": null,
+      "text": "Solve it as",
+      "source": "core",
+      "from": "g4system.Param.label"
+     },
+     "kind": "choice",
+     "unit": "",
+     "default": "auto",
+     "value": "auto",
+     "choices": [
+      "auto",
+      "planar",
+      "cylindrical",
+      "spherical"
+     ],
+     "minimum": null,
+     "maximum": null,
+     "help": {
+      "key": null,
+      "text": "'auto' takes the shape from the body: a tube is solved as cylindrical shells and a sphere as spherical ones, and anything else as an equivalent slab. A pellet solved as a slab gets both the shape of the profile and the peak wrong, however carefully its volume is preserved.",
+      "source": "core",
+      "from": "g4system.Param.help"
+     },
+     "from": "library",
+     "method": "stack_1d",
+     "belongs_to": {
+      "domain": 0,
+      "capability": "heat",
+      "method": "stack_1d",
+      "label": {
+       "key": null,
+       "text": "Temperature - Finite elements through a body's thickness",
+       "source": "core",
+       "from": "g4study.Domain.label"
+      },
+      "where": [
+       "Body 1"
+      ]
+     }
+    },
+    {
+     "name": "k_of_T",
+     "label": {
+      "key": null,
+      "text": "Conductivity against temperature",
+      "source": "core",
+      "from": "g4system.Param.label"
+     },
+     "kind": "text",
+     "unit": "",
+     "default": "",
+     "value": "",
+     "choices": [],
+     "minimum": null,
+     "maximum": null,
+     "help": {
+      "key": null,
+      "text": "An expression in T, evaluated at each cell's own temperature. Empty uses the body's conductivity as a constant. Example: 1.0 + 3000.0 / (T - 100.0)",
+      "source": "core",
+      "from": "g4system.Param.help"
+     },
+     "from": "library",
+     "method": "stack_1d",
+     "belongs_to": {
+      "domain": 0,
+      "capability": "heat",
+      "method": "stack_1d",
+      "label": {
+       "key": null,
+       "text": "Temperature - Finite elements through a body's thickness",
+       "source": "core",
+       "from": "g4study.Domain.label"
+      },
+      "where": [
+       "Body 1"
+      ]
+     }
+    },
+    {
+     "name": "cp_of_T",
+     "label": {
+      "key": null,
+      "text": "Specific heat against temperature",
+      "source": "core",
+      "from": "g4system.Param.label"
+     },
+     "kind": "text",
+     "unit": "",
+     "default": "",
+     "value": "",
+     "choices": [],
+     "minimum": null,
+     "maximum": null,
+     "help": {
+      "key": null,
+      "text": "An expression in T, evaluated at each cell's own temperature. Empty uses the body's specific heat as a constant. A solid's rises appreciably with temperature, and one constant value chosen for the whole range gets the pace of a transient wrong even where the steady answer is right. Example: 296.7 + 0.0243 * T",
+      "source": "core",
+      "from": "g4system.Param.help"
+     },
+     "from": "library",
+     "method": "stack_1d",
+     "belongs_to": {
+      "domain": 0,
+      "capability": "heat",
+      "method": "stack_1d",
+      "label": {
+       "key": null,
+       "text": "Temperature - Finite elements through a body's thickness",
+       "source": "core",
+       "from": "g4study.Domain.label"
+      },
+      "where": [
+       "Body 1"
+      ]
+     }
+    },
+    {
+     "name": "heat_remainder",
+     "label": {
+      "key": null,
+      "text": "Where the rest of the heat goes",
+      "source": "core",
+      "from": "g4system.Param.label"
+     },
+     "kind": "choice",
+     "unit": "",
+     "default": "volume",
+     "value": "volume",
+     "choices": [
+      "volume",
+      "surface"
+     ],
+     "minimum": null,
+     "maximum": null,
+     "help": {
+      "key": null,
+      "text": "When a heating profile arrives for this body, it describes one contribution and the body's net heat input is the sum of all of them. This says where the difference goes - which matters most when it is negative, because then it is cooling. 'volume' spreads it by how much material each cell holds, which is what decay heat or ambient radiation from a transparent body does. 'surface' puts all of it in the outermost cell, which is what convection to a coolant does. The two reach the same total and give different profiles.",
+      "source": "core",
+      "from": "g4system.Param.help"
+     },
+     "from": "library",
+     "method": "stack_1d",
+     "belongs_to": {
+      "domain": 0,
+      "capability": "heat",
+      "method": "stack_1d",
+      "label": {
+       "key": null,
+       "text": "Temperature - Finite elements through a body's thickness",
+       "source": "core",
+       "from": "g4study.Domain.label"
+      },
+      "where": [
+       "Body 1"
+      ]
+     }
+    },
+    {
+     "name": "contact_face",
+     "label": {
+      "key": null,
+      "text": "The face that touches a neighbour",
+      "source": "core",
+      "from": "g4system.Param.label"
+     },
+     "kind": "choice",
+     "unit": "",
+     "default": "auto",
+     "value": "auto",
+     "choices": [
+      "auto",
+      "front",
+      "back"
+     ],
+     "minimum": null,
+     "maximum": null,
+     "help": {
+      "key": null,
+      "text": "'auto' reads it from the geometry, which works when the bodies are nested and share a radius. A box has no orientation in the model, so it has to be said: heat crossing into the wrong face enters at the far side of the body and has the whole thickness to cross.",
+      "source": "core",
+      "from": "g4system.Param.help"
+     },
+     "from": "library",
+     "method": "stack_1d",
+     "belongs_to": {
+      "domain": 0,
+      "capability": "heat",
+      "method": "stack_1d",
+      "label": {
+       "key": null,
+       "text": "Temperature - Finite elements through a body's thickness",
+       "source": "core",
+       "from": "g4study.Domain.label"
+      },
+      "where": [
+       "Body 1"
+      ]
+     }
+    },
+    {
+     "name": "orientation",
+     "label": {
+      "key": null,
+      "text": "Which way a slab's thickness runs",
+      "source": "core",
+      "from": "g4system.Param.label"
+     },
+     "kind": "text",
+     "unit": "",
+     "default": "",
+     "value": "",
+     "choices": [],
+     "minimum": null,
+     "maximum": null,
+     "help": {
+      "key": null,
+      "text": "Only for a planar body, and only where something else has to know which direction its profile runs along: a curved body takes that from its shape. An equivalent slab has a thickness and no orientation in the model, so its profiles are labelled 'depth' until this says 'x', 'y' or 'z'.",
+      "source": "core",
+      "from": "g4system.Param.help"
+     },
+     "from": "library",
+     "method": "stack_1d",
+     "belongs_to": {
+      "domain": 0,
+      "capability": "heat",
+      "method": "stack_1d",
+      "label": {
+       "key": null,
+       "text": "Temperature - Finite elements through a body's thickness",
+       "source": "core",
+       "from": "g4study.Domain.label"
+      },
+      "where": [
+       "Body 1"
+      ]
+     }
+    },
+    {
+     "name": "cooled_face",
+     "label": {
+      "key": null,
+      "text": "The face a fluid flows against",
+      "source": "core",
+      "from": "g4system.Param.label"
+     },
+     "kind": "choice",
+     "unit": "",
+     "default": "none",
+     "value": "none",
+     "choices": [
+      "none",
+      "front",
+      "back"
+     ],
+     "minimum": null,
+     "maximum": null,
+     "help": {
+      "key": null,
+      "text": "Turns that face into a convective boundary that takes its film coefficient and its fluid temperature from the model, so a coolant which warms as it passes and a correlation which depends on the flow both reach the surface they are about. The face may not also be held at a temperature - that is two boundary conditions on one surface.",
+      "source": "core",
+      "from": "g4system.Param.help"
+     },
+     "from": "library",
+     "method": "stack_1d",
+     "belongs_to": {
+      "domain": 0,
+      "capability": "heat",
+      "method": "stack_1d",
+      "label": {
+       "key": null,
+       "text": "Temperature - Finite elements through a body's thickness",
+       "source": "core",
+       "from": "g4study.Domain.label"
+      },
+      "where": [
+       "Body 1"
+      ]
+     }
+    },
+    {
+     "name": "gap_width",
+     "label": {
+      "key": null,
+      "text": "Cold gap width",
+      "source": "core",
+      "from": "g4system.Param.label"
+     },
+     "kind": "float",
+     "unit": "m",
+     "default": 0.0,
+     "value": 0.0,
+     "choices": [],
+     "minimum": 0.0,
+     "maximum": null,
+     "help": {
+      "key": null,
+      "text": "The gap as measured at gap_reference_temperature. State this instead of a conductance and the gap follows the metal: the inner body's expansion closes it, the outer body's opens it, and the conductance rises as it narrows. That loop is why a fuel pellet runs cooler once it has grown into its cladding, and a fixed conductance cannot represent it.",
+      "source": "core",
+      "from": "g4system.Param.help"
+     },
+     "from": "library",
+     "method": "stack_1d",
+     "belongs_to": {
+      "domain": 0,
+      "capability": "heat",
+      "method": "stack_1d",
+      "label": {
+       "key": null,
+       "text": "Temperature - Finite elements through a body's thickness",
+       "source": "core",
+       "from": "g4study.Domain.label"
+      },
+      "where": [
+       "Body 1"
+      ]
+     }
+    },
+    {
+     "name": "gap_gas_conductivity",
+     "label": {
+      "key": null,
+      "text": "Conductivity of what is in the gap",
+      "source": "core",
+      "from": "g4system.Param.label"
+     },
+     "kind": "float",
+     "unit": "W/m/K",
+     "default": 0.0,
+     "value": 0.0,
+     "choices": [],
+     "minimum": 0.0,
+     "maximum": null,
+     "help": {
+      "key": null,
+      "text": "Needed by gap_width. Helium is about 0.15 W/m/K at 500 K, air about 0.04, argon about 0.02.",
+      "source": "core",
+      "from": "g4system.Param.help"
+     },
+     "from": "library",
+     "method": "stack_1d",
+     "belongs_to": {
+      "domain": 0,
+      "capability": "heat",
+      "method": "stack_1d",
+      "label": {
+       "key": null,
+       "text": "Temperature - Finite elements through a body's thickness",
+       "source": "core",
+       "from": "g4study.Domain.label"
+      },
+      "where": [
+       "Body 1"
+      ]
+     }
+    },
+    {
+     "name": "gap_min_width",
+     "label": {
+      "key": null,
+      "text": "Roughness floor",
+      "source": "core",
+      "from": "g4system.Param.label"
+     },
+     "kind": "float",
+     "unit": "m",
+     "default": 0.0,
+     "value": 0.0,
+     "choices": [],
+     "minimum": 0.0,
+     "maximum": null,
+     "help": {
+      "key": null,
+      "text": "How close the surfaces get before they are touching. Below this the gas gap stops meaning anything and what conducts is the contact between asperities. A few micrometres for machined metal. Zero lets the gap close to nothing, which gives an unbounded conductance no real surface has.",
+      "source": "core",
+      "from": "g4system.Param.help"
+     },
+     "from": "library",
+     "method": "stack_1d",
+     "belongs_to": {
+      "domain": 0,
+      "capability": "heat",
+      "method": "stack_1d",
+      "label": {
+       "key": null,
+       "text": "Temperature - Finite elements through a body's thickness",
+       "source": "core",
+       "from": "g4study.Domain.label"
+      },
+      "where": [
+       "Body 1"
+      ]
+     }
+    },
+    {
+     "name": "gap_reference_temperature",
+     "label": {
+      "key": null,
+      "text": "Where the gap was measured",
+      "source": "core",
+      "from": "g4system.Param.label"
+     },
+     "kind": "float",
+     "unit": "K",
+     "default": null,
+     "value": null,
+     "choices": [],
+     "minimum": null,
+     "maximum": null,
+     "help": {
+      "key": null,
+      "text": "The temperature the cold gap was measured at. Empty uses the body's own starting temperature.",
+      "source": "core",
+      "from": "g4system.Param.help"
+     },
+     "from": "library",
+     "method": "stack_1d",
+     "belongs_to": {
+      "domain": 0,
+      "capability": "heat",
+      "method": "stack_1d",
+      "label": {
+       "key": null,
+       "text": "Temperature - Finite elements through a body's thickness",
+       "source": "core",
+       "from": "g4study.Domain.label"
+      },
+      "where": [
+       "Body 1"
+      ]
+     }
+    },
+    {
+     "name": "gap_conductance",
+     "label": {
+      "key": null,
+      "text": "Contact conductance",
+      "source": "core",
+      "from": "g4system.Param.label"
+     },
+     "kind": "float",
+     "unit": "W/m2/K",
+     "default": 0.0,
+     "value": 0.0,
+     "choices": [],
+     "minimum": 0.0,
+     "maximum": null,
+     "help": {
+      "key": null,
+      "text": "A fixed conductance, which does not change as the component heats. Zero is perfect contact. A real gap - a fuel-clad gap, a bolted joint - adds a temperature step across the interface of q/h, which for a fresh fuel rod is a few hundred kelvin.",
+      "source": "core",
+      "from": "g4system.Param.help"
+     },
+     "from": "library",
+     "method": "stack_1d",
+     "belongs_to": {
+      "domain": 0,
+      "capability": "heat",
+      "method": "stack_1d",
+      "label": {
+       "key": null,
+       "text": "Temperature - Finite elements through a body's thickness",
+       "source": "core",
+       "from": "g4study.Domain.label"
+      },
+      "where": [
+       "Body 1"
+      ]
+     }
+    },
+    {
+     "name": "reduction",
+     "label": {
+      "key": null,
+      "text": "One temperature for this body means",
+      "source": "core",
+      "from": "g4system.Param.label"
+     },
+     "kind": "choice",
+     "unit": "",
+     "default": "mean",
+     "value": "mean",
+     "choices": [
+      "mean",
+      "front",
+      "back",
+      "max",
+      "min"
+     ],
+     "minimum": null,
+     "maximum": null,
+     "help": {
+      "key": null,
+      "text": "This body has a temperature at every node, and anything asking it for one number - a reaction rate, a material property, a creep law - has to be given one of them. The volume average is what 'the temperature of this body' usually means; 'max' is the conservative choice against a limit, and 'front' is the near face.",
+      "source": "core",
+      "from": "g4system.Param.help"
+     },
+     "from": "library",
+     "method": "stack_1d",
+     "belongs_to": {
+      "domain": 0,
+      "capability": "heat",
+      "method": "stack_1d",
+      "label": {
+       "key": null,
+       "text": "Temperature - Finite elements through a body's thickness",
+       "source": "core",
+       "from": "g4study.Domain.label"
+      },
+      "where": [
+       "Body 1"
+      ]
+     }
+    }
+   ],
+   "engine_settings": [],
+   "counts": {
+    "total": 16,
+    "from_library": 16,
+    "stated": 0
+   }
+  }
+ }
+}

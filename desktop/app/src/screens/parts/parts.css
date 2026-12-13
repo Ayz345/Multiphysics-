@@ -1,0 +1,921 @@
+/*
+ * The part screen: a screen of its own over the study. Commands along the top, the open step's numbers
+ * under them, the hand's tools on the left, the views top right, the steps along the bottom, the helper (the
+ * assistant's own panel) bottom right. While it is on, the rail, the sentence and the bottom row step aside.
+ */
+:root[data-part-screen] .bar-slot,
+:root[data-part-screen] .rail,
+:root[data-part-screen] .bottom-row,
+:root[data-part-screen] .detail-handle.glass,
+:root[data-part-screen] .titlebar-brand,
+:root[data-part-screen] .scale-bar,
+:root[data-part-screen] .stage-legend.glass {
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+:root[data-part-screen] {
+  --ya-right: var(--ps-k);
+  --ya-bottom: var(--ps-k);
+  --ya-w: clamp(340px, 21vw, 400px);
+  --ps-k: 24px;
+}
+
+.ps {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  background: radial-gradient(ellipse 70% 60% at 50% 48%, rgba(255, 255, 255, 0.05), transparent 72%), var(--void);
+  color: var(--text-1);
+  pointer-events: auto;
+  font-size: 13.5px;
+  --dim: #94949d;
+}
+.ps button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+.ps button:focus-visible,
+.ps input:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.75);
+  outline-offset: 1px;
+}
+.ps button[disabled] {
+  color: #55555e;
+  cursor: default;
+}
+.ps-stage,
+.ps-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.ps .glass {
+  border-radius: 18px;
+}
+
+:root[data-part-screen] .titlebar {
+  pointer-events: none;
+  background: none;
+}
+:root[data-part-screen] .titlebar-actions {
+  pointer-events: auto;
+}
+:root[data-part-screen] .titlebar-actions .machine {
+  display: none;
+}
+.ps-drag {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--titlebar-h);
+}
+
+/* the title row's own content: where this screen came from, what it has made, the way on */
+.ps-head {
+  position: fixed;
+  z-index: 61;
+  top: 0;
+  left: 20px;
+  height: var(--titlebar-h);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 13.5px;
+}
+.ps-head .ps-back {
+  color: var(--text-2);
+}
+.ps-head .ps-back:hover {
+  color: var(--text-1);
+}
+.ps-trail {
+  color: var(--dim);
+  max-width: 26vw;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ps-name {
+  field-sizing: content;
+  min-width: 40px;
+  max-width: 220px;
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--text-1);
+  font: 500 13.5px var(--font-sans, inherit);
+}
+.ps-name:hover,
+.ps-name:focus {
+  background: rgba(255, 255, 255, 0.07);
+}
+.ps-ask {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+.ps-ask button {
+  text-decoration: underline;
+  text-decoration-color: rgba(255, 255, 255, 0.3);
+  text-underline-offset: 3px;
+}
+.ps-state {
+  position: fixed;
+  z-index: 61;
+  top: 9px;
+  left: 50%;
+  transform: translateX(-50%);
+  height: 30px;
+  padding: 0 14px;
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12.5px;
+  color: var(--text-2);
+  background: rgba(255, 255, 255, 0.045);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.09);
+  white-space: nowrap;
+}
+.ps-state b {
+  font-weight: 400;
+  color: var(--text-1);
+}
+.ps-state i {
+  width: 1px;
+  height: 14px;
+  background: rgba(255, 255, 255, 0.14);
+}
+.ps-state s {
+  color: var(--dim);
+}
+.ps-ends {
+  position: fixed;
+  z-index: 61;
+  top: 8px;
+  right: 206px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ps button.ps-finish {
+  height: 32px;
+  padding: 0 16px;
+  border-radius: 999px;
+  background: #fff;
+  color: #050506;
+  font-weight: 550;
+}
+.ps button.ps-finish[disabled] {
+  background: rgba(255, 255, 255, 0.12);
+  color: var(--dim);
+}
+/* the part as a file of its own: quieter than Finish, beside it */
+.ps button.ps-export {
+  height: 32px;
+  padding: 0 14px 0 11px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-1);
+  white-space: nowrap;
+  background: rgba(255, 255, 255, 0.045);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+}
+.ps button.ps-export svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.ps button.ps-export:hover:not([disabled]) {
+  background: rgba(255, 255, 255, 0.09);
+}
+.ps button.ps-export[disabled] {
+  color: var(--dim);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+.ps-state .ps-wrote {
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text-1);
+}
+
+/* commands */
+.ps-commands.glass {
+  position: fixed;
+  top: 54px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: stretch;
+  padding: 6px 8px;
+  white-space: nowrap;
+}
+.ps-group {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 8px;
+}
+.ps-group + .ps-group::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 10px;
+  bottom: 10px;
+  width: 1px;
+  background: rgba(255, 255, 255, 0.1);
+}
+.ps-group button {
+  min-width: 62px;
+  height: 56px;
+  padding: 0 5px;
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: #c4c4cc;
+}
+.ps-group svg {
+  width: 21px;
+  height: 21px;
+}
+.ps-group button:not([disabled]):hover,
+.ps-tools button:not([disabled]):hover,
+.ps-views button:hover {
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--text-1);
+}
+.ps-group button.is-on,
+.ps-tools button.is-on,
+.ps-views button.is-on {
+  background: rgba(255, 255, 255, 0.16);
+  color: var(--text-1);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.24);
+}
+/* the open step's numbers */
+.ps-set.glass {
+  position: fixed;
+  top: 130px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 54px;
+  padding: 0 14px;
+  border-radius: 16px;
+  white-space: nowrap;
+}
+.ps-set.is-refused {
+  box-shadow: var(--lg-shadow), inset 0 0 0 1px rgba(255, 255, 255, 0.42);
+}
+.ps-set > i {
+  width: 1px;
+  height: 24px;
+  background: rgba(255, 255, 255, 0.1);
+}
+.ps-set .ps-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 14.5px;
+  font-weight: 500;
+}
+.ps-set .ps-title svg {
+  width: 18px;
+  height: 18px;
+}
+.ps-set .ps-title input {
+  field-sizing: content;
+  min-width: 24px;
+  max-width: 140px;
+  padding: 3px 5px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+.ps-set .ps-title input:hover,
+.ps-set .ps-title input:focus {
+  background: rgba(255, 255, 255, 0.07);
+}
+.ps-label {
+  font-size: 12px;
+  color: var(--text-2);
+  margin-right: -4px;
+}
+.ps-boxes {
+  display: inline-flex;
+  gap: 8px;
+}
+.ps-box {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 34px;
+  padding: 0 9px;
+  border-radius: 10px;
+  background: rgba(5, 5, 7, 0.62);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.11);
+}
+.ps-box:focus-within {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.55), 0 0 0 4px rgba(255, 255, 255, 0.06);
+}
+.ps-box b {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--dim);
+}
+.ps-box em {
+  font-style: normal;
+  font-size: 12.5px;
+  color: var(--dim);
+}
+.ps-box input,
+.ps-dim input {
+  field-sizing: content;
+  min-width: 18px;
+  max-width: 74px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: inherit;
+  font: 14px var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.ps .ps-box input:focus-visible,
+.ps .ps-dim input:focus-visible {
+  outline: 0;
+}
+.ps-seg {
+  display: inline-flex;
+  padding: 3px;
+  gap: 2px;
+  border-radius: 11px;
+  background: rgba(5, 5, 7, 0.55);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+.ps-seg button {
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+.ps-seg button.is-on {
+  background: rgba(255, 255, 255, 0.14);
+  color: var(--text-1);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+}
+.ps-said {
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+.ps-said b {
+  font-weight: 400;
+  color: var(--text-1);
+}
+.ps-set .ps-small {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  color: #c4c4cc;
+}
+.ps-set .ps-small:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-1);
+}
+.ps-set .ps-small svg {
+  width: 17px;
+  height: 17px;
+}
+.ps-link {
+  text-decoration: underline !important;
+  text-decoration-color: rgba(255, 255, 255, 0.3) !important;
+  text-underline-offset: 3px;
+}
+
+/* where a drawing stands, the action it leads to, a second one, small choices */
+.ps-set .ps-where {
+  font-weight: 500;
+  font-size: 13.5px;
+  color: var(--text-1);
+}
+.ps-said .ps-right {
+  margin-left: 10px;
+}
+.ps-set .ps-main,
+.ps-set .ps-side {
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 999px;
+  font-size: 13px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.ps-set .ps-main {
+  background: #fff;
+  color: #050506;
+  font-weight: 550;
+}
+.ps-set .ps-side {
+  background: rgba(255, 255, 255, 0.07);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+  color: var(--text-1);
+}
+.ps-set .ps-side:hover {
+  background: rgba(255, 255, 255, 0.13);
+}
+.ps-set .ps-main svg,
+.ps-set .ps-side svg {
+  width: 16px;
+  height: 16px;
+}
+.ps-pair {
+  display: inline-flex;
+}
+.ps-set .ps-chip {
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 8px;
+  font: 12.5px var(--font-mono);
+  color: var(--text-2);
+}
+.ps-set .ps-chip.is-on {
+  background: rgba(255, 255, 255, 0.14);
+  color: var(--text-1);
+}
+.ps-dim em:first-child {
+  margin-right: 2px;
+}
+
+/* the hand's tools, left; the views, top right */
+.ps-tools.glass {
+  position: fixed;
+  left: var(--ps-k);
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 6px;
+}
+.ps-tools button {
+  position: relative;
+  width: 46px;
+  height: 46px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  color: #c4c4cc;
+}
+.ps-tools svg {
+  width: 20px;
+  height: 20px;
+}
+.ps-tools kbd {
+  position: absolute;
+  right: 5px;
+  bottom: 3px;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  min-width: 0;
+  height: auto;
+  font: 9px var(--font-mono);
+  color: var(--dim);
+}
+.ps-tools hr {
+  width: 30px;
+  height: 1px;
+  margin: 3px auto;
+  border: 0;
+  background: rgba(255, 255, 255, 0.1);
+}
+.ps-tools button::after,
+.ps-views button::after {
+  content: attr(data-tip);
+  position: absolute;
+  left: 100%;
+  top: 50%;
+  z-index: 3;
+  transform: translate(10px, -50%);
+  padding: 5px 9px;
+  border-radius: 8px;
+  background: rgba(10, 10, 13, 0.94);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
+  font-size: 12px;
+  color: var(--text-1);
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+}
+.ps-tools button:hover::after,
+.ps-views button:hover::after {
+  opacity: 1;
+}
+.ps-cube {
+  position: fixed;
+  right: 54px;
+  top: 84px;
+  width: 74px;
+  height: 74px;
+  perspective: 520px;
+}
+.ps-cube > div {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+}
+.ps-cube button {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  color: #d7d7dd;
+  background: rgba(24, 24, 29, 0.86);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.36);
+  backface-visibility: hidden;
+}
+.ps-cube button:hover {
+  background: rgba(70, 70, 78, 0.95);
+  color: #fff;
+}
+.ps-views.glass {
+  position: fixed;
+  right: var(--ps-k);
+  top: 186px;
+  display: flex;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 14px;
+}
+.ps-views button {
+  position: relative;
+  width: 31px;
+  height: 32px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  color: #c4c4cc;
+}
+.ps-views svg {
+  width: 17px;
+  height: 17px;
+}
+.ps-views button::after {
+  left: auto;
+  right: 0;
+  top: 100%;
+  transform: translate(0, 8px);
+}
+.ps-section.glass {
+  position: fixed;
+  right: var(--ps-k);
+  top: 234px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 12px 0 6px;
+  border-radius: 13px;
+}
+.ps-section button {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  font: 12px var(--font-mono);
+  color: var(--text-2);
+}
+.ps-section button.is-on {
+  background: rgba(255, 255, 255, 0.16);
+  color: var(--text-1);
+}
+.ps-section input {
+  width: 80px;
+  accent-color: #fff;
+}
+
+/* the steps */
+.ps-steps.glass {
+  position: fixed;
+  left: var(--ps-k);
+  bottom: var(--ps-k);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px;
+  max-width: calc(100vw - 2 * var(--ps-k) - var(--ya-w) - 24px);
+}
+.ps-steps-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.ps-step {
+  flex: none;
+  display: inline-flex !important;
+  align-items: center;
+  gap: 9px;
+  height: 46px;
+  padding: 0 13px 0 11px !important;
+  border-radius: 12px;
+  color: #d7d7dd !important;
+}
+.ps-step svg {
+  width: 18px;
+  height: 18px;
+}
+.ps-step em {
+  font: normal 13px var(--font-mono);
+  color: var(--dim);
+}
+.ps-step:hover {
+  background: rgba(255, 255, 255, 0.07) !important;
+}
+.ps-step.is-on {
+  background: rgba(255, 255, 255, 0.16) !important;
+  color: var(--text-1) !important;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.24);
+}
+.ps-step.is-proposed {
+  outline: 1px dashed rgba(255, 255, 255, 0.45);
+  outline-offset: -1px;
+}
+.ps-step.is-refused {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.6);
+}
+.ps-tie {
+  flex: none;
+  width: 10px;
+  height: 1px;
+  background: rgba(255, 255, 255, 0.22);
+}
+.ps-all {
+  flex: none;
+  height: 40px;
+  padding: 0 13px !important;
+  margin-left: 4px !important;
+  border-radius: 12px;
+  color: #d7d7dd !important;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+}
+.ps-list.glass {
+  position: fixed;
+  left: calc(var(--ps-k) + 74px);
+  bottom: calc(var(--ps-k) + 68px);
+  z-index: 2;
+  width: 290px;
+  max-height: 46vh;
+  overflow-y: auto;
+  scrollbar-width: none;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  background: rgba(16, 16, 20, 0.94);
+}
+.ps-list button {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  padding: 0 10px;
+  border-radius: 10px;
+  font-size: 13px;
+  text-align: left;
+}
+.ps-list button:hover {
+  background: rgba(255, 255, 255, 0.07);
+}
+.ps-list button.is-on {
+  background: rgba(255, 255, 255, 0.16);
+}
+.ps-list svg {
+  width: 16px;
+  height: 16px;
+}
+.ps-list em {
+  width: 18px;
+  font: normal 11.5px var(--font-mono);
+  color: var(--dim);
+}
+.ps-list span {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--dim);
+}
+
+/* on the stage */
+.ps-over {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+.ps-dim {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 8px;
+  background: rgba(10, 10, 13, 0.86);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2);
+  font: 12.5px var(--font-mono);
+  white-space: nowrap;
+}
+.ps-dim input {
+  font-size: 12.5px;
+  text-align: right;
+}
+.ps-dim em {
+  font: normal 11px var(--font-sans, inherit);
+  color: var(--dim);
+}
+.ps-dim:focus-within {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.75), 0 0 0 4px rgba(255, 255, 255, 0.08);
+}
+.ps-axis {
+  position: absolute;
+  left: 0;
+  top: 0;
+  font: 500 11.5px var(--font-mono);
+  color: #c4c4cc;
+  text-shadow: 0 0 6px #050506;
+}
+.ps-tip {
+  position: fixed;
+  z-index: 3;
+  transform: translate(14px, 16px);
+  padding: 6px 10px;
+  border-radius: 9px;
+  background: rgba(10, 10, 13, 0.9);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
+  font-size: 12.5px;
+  color: #d7d7dd;
+  pointer-events: none;
+  white-space: nowrap;
+}
+.ps-empty {
+  position: fixed;
+  left: 50%;
+  top: 45%;
+  transform: translate(-50%, -50%);
+  text-align: center;
+  pointer-events: none;
+}
+.ps-empty h1 {
+  margin: 0;
+  font-size: 38px;
+  font-weight: 300;
+  letter-spacing: -0.034em;
+}
+.ps-empty p {
+  margin: 10px 0 0;
+  font-size: 15px;
+  color: var(--text-2);
+}
+
+/* the way in: what kind of part (the System card's "+ Part") */
+.ps-choose {
+  margin-top: 12px;
+}
+.ps-choose-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 8px 0 10px;
+}
+.ps-choose-tiles button {
+  height: 98px;
+  padding: 12px;
+  border: 0;
+  border-radius: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  text-align: left;
+  font: inherit;
+  font-size: 14px;
+  color: var(--text-1);
+  background: var(--row-bg);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  cursor: pointer;
+}
+.ps-choose-tiles button:hover,
+.ps-choose-tiles button:focus-visible {
+  background: var(--row-hover);
+  box-shadow: var(--row-ring);
+  outline: none;
+}
+.ps-choose-tiles svg {
+  width: 22px;
+  height: 22px;
+}
+.ps-choose-tiles small {
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.tc-part-screen {
+  margin: 12px 0;
+}
+
+@media (max-height: 900px), (max-width: 1500px) {
+  :root[data-part-screen] {
+    --ps-k: 16px;
+  }
+  .ps-commands.glass {
+    top: 50px;
+    padding: 4px;
+  }
+  .ps-group {
+    padding: 0 5px;
+    gap: 0;
+  }
+  .ps-group button {
+    min-width: 54px;
+    height: 50px;
+    padding: 0 3px;
+    gap: 4px;
+    font-size: 11px;
+    border-radius: 10px;
+  }
+  .ps-group svg {
+    width: 19px;
+    height: 19px;
+  }
+  .ps-set.glass {
+    top: 116px;
+    height: 46px;
+    gap: 9px;
+    padding: 0 11px;
+  }
+  .ps-box {
+    height: 30px;
+    padding: 0 7px;
+  }
+  .ps-box input {
+    font-size: 13px;
+  }
+  .ps-boxes {
+    gap: 5px;
+  }
+  .ps-seg button {
+    height: 24px;
+    padding: 0 8px;
+  }
+  .ps-tools button {
+    width: 42px;
+    height: 42px;
+  }
+  .ps-cube {
+    width: 60px;
+    height: 60px;
+    right: 48px;
+    top: 76px;
+  }
+  .ps-views.glass {
+    top: 158px;
+  }
+  .ps-section.glass {
+    top: 204px;
+  }
+  .ps-step {
+    height: 40px;
+    padding: 0 10px 0 9px !important;
+    gap: 7px;
+    font-size: 13px !important;
+  }
+}

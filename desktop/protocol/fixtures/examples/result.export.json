@@ -1,0 +1,23 @@
+{
+ "request": {
+  "jsonrpc": "2.0",
+  "id": 98,
+  "method": "result.export",
+  "params": {
+   "folder": "C:\\Multiphysics\\desktop\\service\\.tmp\\capture\\runs\\20261130-232149-steel-block-how-hot",
+   "out": "C:\\Multiphysics\\desktop\\service\\.tmp\\capture\\exports",
+   "what": "all"
+  }
+ },
+ "response": {
+  "jsonrpc": "2.0",
+  "id": 98,
+  "result": {
+   "written": [
+    "C:\\Multiphysics\\desktop\\service\\.tmp\\capture\\exports\\report.html",
+    "C:\\Multiphysics\\desktop\\service\\.tmp\\capture\\exports\\signals.csv",
+    "C:\\Multiphysics\\desktop\\service\\.tmp\\capture\\exports\\paraview\\model.temperature.profile_Body_1.csv"
+   ]
+  }
+ }
+}

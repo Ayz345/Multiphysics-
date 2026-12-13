@@ -1,0 +1,524 @@
+{
+ "request": {
+  "jsonrpc": "2.0",
+  "id": 67,
+  "method": "machine.engines"
+ },
+ "response": {
+  "jsonrpc": "2.0",
+  "id": 67,
+  "result": {
+   "engines": [
+    {
+     "id": "geant4",
+     "label": {
+      "key": null,
+      "text": "Geant4 - Monte Carlo particle transport",
+      "source": "core",
+      "from": "g4catalog.Engine.label"
+     },
+     "modes": {
+      "precompute": [
+       "dose_rate",
+       "niel_rate",
+       "heat_source",
+       "ambient_dose"
+      ],
+      "per_step": [
+       "dose_rate",
+       "niel_rate",
+       "heat_source"
+      ],
+      "post": [
+       "ambient_dose"
+      ]
+     },
+     "needs": [
+      "geometry",
+      "materials from mixtures",
+      "a source"
+     ],
+     "cost": "compiles once, then one subprocess per invocation",
+     "detect": "g4build.find_geant4",
+     "note": {
+      "key": null,
+      "text": "Leakage, mean free path and kerma factors are precompute answers; live dose is a per-step answer. Same code.",
+      "source": "core",
+      "from": "g4catalog.Engine.note"
+     },
+     "meshes": false,
+     "check": {
+      "method": "g4interview.UsageDialog.connection_report -> g4engine.make_adapter(engine, 'check', params).available()",
+      "exercised": false,
+      "why": {
+       "key": "machine.not_exercised",
+       "text": "Not run: the check can start WSL, Docker or the solver's own Python.",
+       "source": "app"
+      }
+     },
+     "found": true,
+     "found_by": {
+      "cmake_dir": "C:\\Users\\person\\Geant4\\install\\lib\\cmake\\Geant4",
+      "by": "g4build.find_geant4_cmake_dir (file lookups)"
+     },
+     "found_state": "found",
+     "found_words": null,
+     "version": null,
+     "version_note": {
+      "key": "machine.version_after_run",
+      "text": "An engine's version is known only from a run it answered; without starting it nothing here can tell.",
+      "source": "app"
+     },
+     "native_bridge": false,
+     "uses": [],
+     "check_here": {
+      "method": "machine.check",
+      "native_only": true,
+      "last": null
+     }
+    },
+    {
+     "id": "openmc",
+     "label": {
+      "key": null,
+      "text": "OpenMC - reference-model neutron transport",
+      "source": "core",
+      "from": "g4catalog.Engine.label"
+     },
+     "modes": {
+      "precompute": [
+       "neutron_flux",
+       "k_eff",
+       "beta_eff",
+       "generation_time"
+      ],
+      "per_step": [
+       "neutron_flux",
+       "power_density",
+       "heat_source",
+       "k_eff",
+       "k_live",
+       "k_live_sigma"
+      ],
+      "post": [
+       "neutron_flux",
+       "k_eff",
+       "activity",
+       "decay_heat",
+       "beta_eff",
+       "generation_time"
+      ]
+     },
+     "needs": [
+      "geometry",
+      "materials",
+      "cross section data"
+     ],
+     "cost": "minutes to hours per invocation",
+     "detect": "",
+     "note": {
+      "key": null,
+      "text": "On Windows this needs a Linux runtime: there is no Windows build of the transport executable. It can also report a Doppler coefficient rather than a value - two eigenvalue runs - which point kinetics then integrates at the solver's own resolution instead of the macro step's. With the connection's \"kinetics\": \"groups\" it hands point kinetics its delayed constants as coefficients - beta_groups, lambda_groups and generation_time, six groups each, each with its _std_dev - computed for this core (stage 8, M3-1).",
+      "source": "core",
+      "from": "g4catalog.Engine.note"
+     },
+     "meshes": false,
+     "check": {
+      "method": "g4interview.UsageDialog.connection_report -> g4engine.make_adapter(engine, 'check', params).available()",
+      "exercised": false,
+      "why": {
+       "key": "machine.not_exercised",
+       "text": "Not run: the check can start WSL, Docker or the solver's own Python.",
+       "source": "app"
+      }
+     },
+     "found": null,
+     "found_by": null,
+     "found_state": "not_checked",
+     "found_words": {
+      "key": "machine.found.not_checked",
+      "text": "Not checked yet.",
+      "source": "app"
+     },
+     "version": null,
+     "version_note": {
+      "key": "machine.version_after_run",
+      "text": "An engine's version is known only from a run it answered; without starting it nothing here can tell.",
+      "source": "app"
+     },
+     "native_bridge": true,
+     "uses": [],
+     "check_here": {
+      "method": "machine.check",
+      "native_only": true,
+      "last": null
+     }
+    },
+    {
+     "id": "fem",
+     "label": {
+      "key": null,
+      "text": "CalculiX - stress and heat on a reference mesh",
+      "source": "core",
+      "from": "g4catalog.Engine.label"
+     },
+     "modes": {
+      "per_step": [
+       "stress_vm",
+       "stress",
+       "strain",
+       "displacement",
+       "displacement_vector",
+       "temperature"
+      ],
+      "post": [
+       "stress_vm",
+       "stress",
+       "displacement",
+       "displacement_vector"
+      ]
+     },
+     "needs": [
+      "a mesh",
+      "boundary conditions"
+     ],
+     "cost": "minutes per invocation",
+     "detect": "",
+     "note": null,
+     "meshes": false,
+     "check": {
+      "method": "g4interview.UsageDialog.connection_report -> g4engine.make_adapter(engine, 'check', params).available()",
+      "exercised": false,
+      "why": {
+       "key": "machine.not_exercised",
+       "text": "Not run: the check can start WSL, Docker or the solver's own Python.",
+       "source": "app"
+      }
+     },
+     "found": null,
+     "found_by": null,
+     "found_state": "not_checked",
+     "found_words": {
+      "key": "machine.found.not_checked",
+      "text": "Not checked yet.",
+      "source": "app"
+     },
+     "version": null,
+     "version_note": {
+      "key": "machine.version_after_run",
+      "text": "An engine's version is known only from a run it answered; without starting it nothing here can tell.",
+      "source": "app"
+     },
+     "native_bridge": true,
+     "uses": [],
+     "check_here": {
+      "method": "machine.check",
+      "native_only": true,
+      "last": null
+     }
+    },
+    {
+     "id": "cfd",
+     "label": {
+      "key": null,
+      "text": "OpenFOAM - reference-case flow and convection",
+      "source": "core",
+      "from": "g4catalog.Engine.label"
+     },
+     "modes": {
+      "precompute": [
+       "htc",
+       "heat_flux",
+       "pressure",
+       "temperature",
+       "velocity",
+       "interface_balance"
+      ],
+      "per_step": [
+       "htc",
+       "mass_flow",
+       "pressure",
+       "temperature",
+       "heat_flux"
+      ]
+     },
+     "needs": [
+      "a mesh",
+      "inlet conditions"
+     ],
+     "cost": "hours per invocation",
+     "detect": "",
+     "note": {
+      "key": null,
+      "text": "Usually worth running once to fit a heat transfer coefficient rather than every step. Two participants coupled by preCICE - a fluid and a solid, conjugate heat transfer - run in precompute only (stage 7b).",
+      "source": "core",
+      "from": "g4catalog.Engine.note"
+     },
+     "meshes": false,
+     "check": {
+      "method": "g4interview.UsageDialog.connection_report -> g4engine.make_adapter(engine, 'check', params).available()",
+      "exercised": false,
+      "why": {
+       "key": "machine.not_exercised",
+       "text": "Not run: the check can start WSL, Docker or the solver's own Python.",
+       "source": "app"
+      }
+     },
+     "found": null,
+     "found_by": null,
+     "found_state": "not_checked",
+     "found_words": {
+      "key": "machine.found.not_checked",
+      "text": "Not checked yet.",
+      "source": "app"
+     },
+     "version": null,
+     "version_note": {
+      "key": "machine.version_after_run",
+      "text": "An engine's version is known only from a run it answered; without starting it nothing here can tell.",
+      "source": "app"
+     },
+     "native_bridge": true,
+     "uses": [],
+     "check_here": {
+      "method": "machine.check",
+      "native_only": true,
+      "last": null
+     }
+    },
+    {
+     "id": "meshfem",
+     "label": {
+      "key": null,
+      "text": "Conduction on a mesh built from the geometry",
+      "source": "core",
+      "from": "g4catalog.Engine.label"
+     },
+     "modes": {
+      "per_step": [
+       "temperature",
+       "energy_balance",
+       "displacement_vector",
+       "energy_stored",
+       "energy_lost"
+      ],
+      "precompute": [
+       "temperature",
+       "energy_balance",
+       "displacement_vector"
+      ]
+     },
+     "needs": [
+      "a body the geometry describes exactly",
+      "gmsh",
+      "CalculiX, or scikit-fem for the in-process backend"
+     ],
+     "cost": "seconds to minutes per invocation",
+     "detect": "",
+     "note": {
+      "key": null,
+      "text": "The only bridge with no case to supply: it meshes the body out of the geometry itself, names the boundary faces from where they are - side, outer, z+ - and solves it. A boundary condition names a face and may be held at a number or at another quantity the model already has. `backend` says who solves it: CalculiX from a deck written here, or g4fem, the app's own finite-element backend, in process on the same tetrahedra. It answers with a volume-averaged temperature and the profile behind it. Heat may arrive on a mesh from another engine, carried onto the mesh this one solves on; the nodal temperature then comes back on that mesh too, and energy_balance is the heat put in against what left through the held faces. Each mesh's shortfall against the geometry it is a mesh of is recorded as mesh_deficit, which a goal may ask for. energy_stored and energy_lost are a transient g4fem step's own flows - what it stored over the step and what left through its faces - asked of a transient connection with backend g4fem, per step, and refused of any other.",
+      "source": "core",
+      "from": "g4catalog.Engine.note"
+     },
+     "meshes": true,
+     "check": {
+      "method": "g4interview.UsageDialog.connection_report -> g4engine.make_adapter(engine, 'check', params).available()",
+      "exercised": false,
+      "why": {
+       "key": "machine.not_exercised",
+       "text": "Not run: the check can start WSL, Docker or the solver's own Python.",
+       "source": "app"
+      }
+     },
+     "found": null,
+     "found_by": null,
+     "found_state": "not_checked",
+     "found_words": {
+      "key": "machine.found.not_checked",
+      "text": "Not checked yet.",
+      "source": "app"
+     },
+     "version": null,
+     "version_note": {
+      "key": "machine.version_after_run",
+      "text": "An engine's version is known only from a run it answered; without starting it nothing here can tell.",
+      "source": "app"
+     },
+     "native_bridge": true,
+     "uses": [],
+     "check_here": {
+      "method": "machine.check",
+      "native_only": true,
+      "last": null
+     }
+    },
+    {
+     "id": "cantera",
+     "label": {
+      "key": null,
+      "text": "Cantera - gas reaction rates and heat",
+      "source": "core",
+      "from": "g4catalog.Engine.label"
+     },
+     "modes": {
+      "per_step": [
+       "heat_source"
+      ],
+      "precompute": [
+       "heat_source"
+      ]
+     },
+     "needs": [
+      "a mechanism file"
+     ],
+     "cost": "seconds per invocation",
+     "detect": "",
+     "note": {
+      "key": null,
+      "text": "For evolving species inventories select Chemistry / Cantera; that backend evaluates rates at every internal solver stage.",
+      "source": "core",
+      "from": "g4catalog.Engine.note"
+     },
+     "meshes": false,
+     "check": {
+      "method": "g4interview.UsageDialog.connection_report -> g4engine.make_adapter(engine, 'check', params).available()",
+      "exercised": false,
+      "why": {
+       "key": "machine.not_exercised",
+       "text": "Not run: the check can start WSL, Docker or the solver's own Python.",
+       "source": "app"
+      }
+     },
+     "found": null,
+     "found_by": null,
+     "found_state": "not_checked",
+     "found_words": {
+      "key": "machine.found.not_checked",
+      "text": "Not checked yet.",
+      "source": "app"
+     },
+     "version": null,
+     "version_note": {
+      "key": "machine.version_after_run",
+      "text": "An engine's version is known only from a run it answered; without starting it nothing here can tell.",
+      "source": "app"
+     },
+     "native_bridge": true,
+     "uses": [],
+     "check_here": {
+      "method": "machine.check",
+      "native_only": true,
+      "last": null
+     }
+    },
+    {
+     "id": "thermo",
+     "label": {
+      "key": null,
+      "text": "A CALPHAD database - equilibrium speciation",
+      "source": "core",
+      "from": "g4catalog.Engine.label"
+     },
+     "modes": {
+      "precompute": [
+       "phase_fraction",
+       "melt_fraction"
+      ],
+      "per_step": [
+       "moles",
+       "phase_fraction",
+       "melt_fraction"
+      ],
+      "post": [
+       "phase_fraction",
+       "melt_fraction"
+      ]
+     },
+     "needs": [
+      "a thermodynamic database"
+     ],
+     "cost": "seconds per invocation",
+     "detect": "",
+     "note": {
+      "key": null,
+      "text": "pycalphad answers with phase fractions and a melt fraction against a database you supply. Equilibrium speciation back into the inventory (moles) is not implemented: that would have the engine overwrite state the model integrates.",
+      "source": "core",
+      "from": "g4catalog.Engine.note"
+     },
+     "meshes": false,
+     "check": {
+      "method": "g4interview.UsageDialog.connection_report -> g4engine.make_adapter(engine, 'check', params).available()",
+      "exercised": false,
+      "why": {
+       "key": "machine.not_exercised",
+       "text": "Not run: the check can start WSL, Docker or the solver's own Python.",
+       "source": "app"
+      }
+     },
+     "found": null,
+     "found_by": null,
+     "found_state": "not_checked",
+     "found_words": {
+      "key": "machine.found.not_checked",
+      "text": "Not checked yet.",
+      "source": "app"
+     },
+     "version": null,
+     "version_note": {
+      "key": "machine.version_after_run",
+      "text": "An engine's version is known only from a run it answered; without starting it nothing here can tell.",
+      "source": "app"
+     },
+     "native_bridge": true,
+     "uses": [],
+     "check_here": {
+      "method": "machine.check",
+      "native_only": true,
+      "last": null
+     }
+    }
+   ],
+   "study_uses": [],
+   "last_compile_refused_starts": [],
+   "fence": {
+    "policy": "all",
+    "mode": "all",
+    "words": {
+     "key": "machine.fence.all",
+     "text": "Nothing outside is started by itself: no solver, helper process or Docker. WSL starts only when you press its own check, and it is left running.",
+     "source": "app"
+    },
+    "probes": "python",
+    "starts": []
+   },
+   "on_path": {
+    "wsl": true,
+    "docker": true
+   },
+   "builtin": {
+    "ready": null,
+    "methods_built": 69,
+    "methods_with_an_engine": 4,
+    "text": {
+     "key": "machine.builtin.other",
+     "text": "69 built-in methods need no outside engine.",
+     "source": "app",
+     "args": {
+      "count": 69
+     },
+     "plural": {
+      "of": "machine.builtin",
+      "count": 69
+     }
+    },
+    "not_claimed": {
+     "key": "machine.builtin.not_claimed",
+     "text": "Not said to be ready: a built-in method can still need a Python package (Cantera's) or start a helper process of its own (an FMU, a mesh-to-mesh mapping); whether a study's methods are ready shows when it is worked out.",
+     "source": "app"
+    },
+    "from": "g4catalog Method.ready (is_buildable) and Method.engine"
+   }
+  }
+ }
+}

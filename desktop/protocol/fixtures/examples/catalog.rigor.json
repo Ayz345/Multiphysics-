@@ -1,0 +1,103 @@
+{
+ "request": {
+  "jsonrpc": "2.0",
+  "id": 37,
+  "method": "catalog.rigor"
+ },
+ "response": {
+  "jsonrpc": "2.0",
+  "id": 37,
+  "result": {
+   "levels": [
+    {
+     "id": "sizing",
+     "label": {
+      "key": null,
+      "text": "Rough sizing",
+      "source": "core",
+      "from": "g4catalog.RIGOR_LEVELS"
+     },
+     "hint": {
+      "key": null,
+      "text": "I want to know if this is even close",
+      "source": "core",
+      "from": "g4catalog.RIGOR_LEVELS"
+     },
+     "tier": "screening",
+     "tier_label": {
+      "key": null,
+      "text": "Screening - simplified model; check its assumptions",
+      "source": "core",
+      "from": "g4catalog.TIERS"
+     }
+    },
+    {
+     "id": "design",
+     "label": {
+      "key": null,
+      "text": "Design work",
+      "source": "core",
+      "from": "g4catalog.RIGOR_LEVELS"
+     },
+     "hint": {
+      "key": null,
+      "text": "numbers I will act on",
+      "source": "core",
+      "from": "g4catalog.RIGOR_LEVELS"
+     },
+     "tier": "working",
+     "tier_label": {
+      "key": null,
+      "text": "Working - more detail; validate for your application",
+      "source": "core",
+      "from": "g4catalog.TIERS"
+     }
+    },
+    {
+     "id": "publication",
+     "label": {
+      "key": null,
+      "text": "Publishable",
+      "source": "core",
+      "from": "g4catalog.RIGOR_LEVELS"
+     },
+     "hint": {
+      "key": null,
+      "text": "I will have to defend these",
+      "source": "core",
+      "from": "g4catalog.RIGOR_LEVELS"
+     },
+     "tier": "reference",
+     "tier_label": {
+      "key": null,
+      "text": "Reference - specialist method; validation still required",
+      "source": "core",
+      "from": "g4catalog.TIERS"
+     }
+    },
+    {
+     "id": "safety",
+     "label": {
+      "key": null,
+      "text": "Safety or licensing case",
+      "source": "core",
+      "from": "g4catalog.RIGOR_LEVELS"
+     },
+     "hint": {
+      "key": null,
+      "text": "somebody audits this",
+      "source": "core",
+      "from": "g4catalog.RIGOR_LEVELS"
+     },
+     "tier": "reference",
+     "tier_label": {
+      "key": null,
+      "text": "Reference - specialist method; validation still required",
+      "source": "core",
+      "from": "g4catalog.TIERS"
+     }
+    }
+   ]
+  }
+ }
+}

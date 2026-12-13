@@ -1,0 +1,444 @@
+{
+ "request": {
+  "jsonrpc": "2.0",
+  "id": 56,
+  "method": "model.contract"
+ },
+ "response": {
+  "jsonrpc": "2.0",
+  "id": 56,
+  "result": {
+   "will_answer": {
+    "goals": [
+     {
+      "goal": "g1",
+      "ask": "How hot does it get?",
+      "quantity": "temperature",
+      "describe": {
+       "key": null,
+       "text": "temperature [K] in Body 1",
+       "source": "core",
+       "from": "g4study.Goal.describe"
+      },
+      "limit": {
+       "source": null,
+       "judged": null,
+       "judged_value": null,
+       "judged_unit": null,
+       "shown": [],
+       "account": {
+        "key": "B3.account.nothing",
+        "text": "nothing judges it - it reports a number",
+        "source": "app"
+       },
+       "shown_unit": null,
+       "shown_value": null,
+       "placeholder": false,
+       "placeholder_words": null
+      },
+      "line": {
+       "key": "sentence.goal.forms",
+       "text": "temperature in Body 1: one number, over time, through the part",
+       "source": "app",
+       "args": {
+        "quantity": "temperature",
+        "quantity_id": "temperature",
+        "goal": "g1",
+        "where": "Body 1",
+        "bodies": [
+         "Body 1"
+        ],
+        "forms": "one number, over time, through the part",
+        "form_ids": [
+         "number",
+         "over_time",
+         "through_part"
+        ]
+       }
+      },
+      "parts": {
+       "goal": "g1",
+       "quantity": {
+        "id": "temperature",
+        "name": "temperature",
+        "name_source": "id",
+        "name_text": {
+         "key": null,
+         "text": "temperature",
+         "source": "study"
+        },
+        "help": {
+         "key": null,
+         "text": "How hot each body is",
+         "source": "core",
+         "from": "g4catalog.Quantity.help"
+        },
+        "unit": "K"
+       },
+       "where": [
+        "Body 1"
+       ],
+       "forms": [
+        "number",
+        "over_time",
+        "through_part"
+       ],
+       "form_labels": [
+        {
+         "key": "B2.form.number.short",
+         "text": "one number",
+         "source": "app"
+        },
+        {
+         "key": "B2.form.over_time.short",
+         "text": "over time",
+         "source": "app"
+        },
+        {
+         "key": "B2.form.through_part.short",
+         "text": "through the part",
+         "source": "app"
+        }
+       ]
+      }
+     }
+    ],
+    "asked_as": {
+     "key": null,
+     "text": "watch it happen - what happens over the next stretch of time",
+     "source": "core",
+     "from": "g4catalog.StudyType (label - says)"
+    },
+    "asked_as_line": {
+     "key": "C4.asked_as",
+     "text": "Watch it happen - What happens over the next stretch of time",
+     "source": "app",
+     "args": {
+      "type": "Watch it happen",
+      "says": "What happens over the next stretch of time",
+      "type_id": "transient"
+     }
+    },
+    "conditions": [
+     {
+      "key": null,
+      "text": "Ambient pressure: 101325 Pa in every body",
+      "source": "core",
+      "from": "g4study.Study.conditions"
+     },
+     {
+      "key": null,
+      "text": "Heating power: 100 W in every body",
+      "source": "core",
+      "from": "g4study.Study.conditions"
+     }
+    ],
+    "condition_lines": [
+     {
+      "key": "C4.condition",
+      "text": "Ambient pressure: 101325 Pa in every body",
+      "source": "app",
+      "args": {
+       "load": "Ambient pressure",
+       "load_id": "ambient_pressure",
+       "value": "101325",
+       "number": 101325.0,
+       "unit": "Pa",
+       "where": "every body",
+       "bodies": []
+      }
+     },
+     {
+      "key": "C4.condition",
+      "text": "Heating power: 100 W in every body",
+      "source": "app",
+      "args": {
+       "load": "Heating power",
+       "load_id": "heat_load",
+       "value": "100",
+       "number": 100.0,
+       "unit": "W",
+       "where": "every body",
+       "bodies": []
+      }
+     }
+    ],
+    "will_run": [
+     {
+      "what": {
+       "key": null,
+       "text": "Temperature - Finite elements through a body's thickness",
+       "source": "core",
+       "from": "g4study.Study.will_run"
+      },
+      "where": "Body 1",
+      "why": {
+       "key": null,
+       "text": "goal g1",
+       "source": "core",
+       "from": "g4study.Study.will_run (why)"
+      },
+      "why_absent": null,
+      "cost": "seconds",
+      "ready": true,
+      "status": null
+     }
+    ]
+   },
+   "will_not_tell": {
+    "unconnected": [],
+    "reads_zero": [
+     {
+      "key": null,
+      "text": "coolant_temperature in Body 1 has nothing feeding it, so it is zero.",
+      "source": "core",
+      "from": "g4compile.RunPlan.notes"
+     },
+     {
+      "key": null,
+      "text": "dose_rate in Body 1 has nothing feeding it, so it is zero.",
+      "source": "core",
+      "from": "g4compile.RunPlan.notes"
+     },
+     {
+      "key": null,
+      "text": "htc in Body 1 has nothing feeding it, so it is zero.",
+      "source": "core",
+      "from": "g4compile.RunPlan.notes"
+     }
+    ],
+    "reads_zero_lines": [
+     {
+      "key": "C4.reads_zero.unfed",
+      "text": "coolant temperature in Body 1: nothing feeds it, read as zero",
+      "source": "app",
+      "args": {
+       "quantity": "coolant temperature",
+       "quantity_id": "coolant_temperature",
+       "body": "Body 1"
+      },
+      "core": {
+       "key": null,
+       "text": "coolant_temperature in Body 1 has nothing feeding it, so it is zero.",
+       "source": "core",
+       "from": "g4compile.RunPlan.notes"
+      }
+     },
+     {
+      "key": "C4.reads_zero.unfed",
+      "text": "Dose rate in Body 1: nothing feeds it, read as zero",
+      "source": "app",
+      "args": {
+       "quantity": "Dose rate",
+       "quantity_id": "dose_rate",
+       "body": "Body 1"
+      },
+      "core": {
+       "key": null,
+       "text": "dose_rate in Body 1 has nothing feeding it, so it is zero.",
+       "source": "core",
+       "from": "g4compile.RunPlan.notes"
+      }
+     },
+     {
+      "key": "C4.reads_zero.unfed",
+      "text": "htc in Body 1: nothing feeds it, read as zero",
+      "source": "app",
+      "args": {
+       "quantity": "htc",
+       "quantity_id": "htc",
+       "body": "Body 1"
+      },
+      "core": {
+       "key": null,
+       "text": "htc in Body 1 has nothing feeding it, so it is zero.",
+       "source": "core",
+       "from": "g4compile.RunPlan.notes"
+      }
+     }
+    ],
+    "method_limits": [
+     {
+      "what": {
+       "key": null,
+       "text": "Temperature - Finite elements through a body's thickness",
+       "source": "core",
+       "from": "g4study.Study.wont_tell"
+      },
+      "limit": {
+       "key": null,
+       "text": "One direction: through the thickness, or from the centre outward. A tube is solved as cylindrical shells and a sphere as spherical ones, so a pellet is not flattened into a slab; anything else is an equivalent slab, and there is no lateral spreading and no second direction. Conductivity and specific heat may each vary with each cell's own temperature. Heat crosses a contact into a named face - read from the geometry where bodies nest and share a radius, otherwise set `contact_face`, since a body with a gradient has a near side and a far side and nothing else in the model says which is which. Zero face temperature means insulated. Solved by the finite-element backend, g4fem, which also carries transport_1d and joule_heating.spatial_1d on the same cells.",
+       "source": "core",
+       "from": "g4catalog.Method.limits / StudyType.note"
+      }
+     }
+    ],
+    "missing": [],
+    "missing_all": [],
+    "nothing_missing": {
+     "key": "C4.nothing_missing",
+     "text": "Nothing. Every quantity has an owner.",
+     "source": "app"
+    },
+    "notes": [
+     {
+      "key": null,
+      "text": "Ambient pressure: 101325 Pa in every body - nothing in this model reads pressure, so it has no effect on the answer.",
+      "source": "core",
+      "from": "g4compile.RunPlan.notes"
+     }
+    ],
+    "resolver_notes": []
+   },
+   "cost": {
+    "runs": 1,
+    "runs_kind": "one",
+    "executor_runs": {
+     "core_run_count": 1,
+     "exact": true,
+     "trials": 1,
+     "at_most": null,
+     "extra_model_runs": 0,
+     "from": "g4studytypes._transient",
+     "runs": 1,
+     "runs_at_most": null,
+     "total": 1,
+     "total_is": "exact",
+     "differs_from_core": false
+    },
+    "runs_executor": 1,
+    "runs_executor_is": "exact",
+    "pieces": [
+     {
+      "what": {
+       "key": null,
+       "text": "Temperature - Finite elements through a body's thickness",
+       "source": "core",
+       "from": "g4study.Domain.label"
+      },
+      "kind": "method",
+      "cost": "seconds"
+     }
+    ],
+    "slowest": "seconds",
+    "sentence": {
+     "key": null,
+     "text": "One run. Slowest piece: seconds.",
+     "source": "core",
+     "from": "g4study.Study.cost_note"
+    },
+    "line": {
+     "key": "C4.runs.one",
+     "text": "One run; its slowest part takes seconds.",
+     "source": "app",
+     "args": {
+      "count": 1,
+      "slowest": "seconds",
+      "slowest_id": "seconds"
+     },
+     "plural": {
+      "of": "C4.runs",
+      "count": 1
+     }
+    },
+    "time_and_disk": {
+     "key": "C4.cost.estimate",
+     "text": "No time or disk estimate: none is made before a run.",
+     "source": "app"
+    }
+   },
+   "can_run": {
+    "state": "ready",
+    "text": {
+     "key": "C4.ready",
+     "text": "Yes, it can run.",
+     "source": "app"
+    },
+    "describe": [
+     {
+      "key": null,
+      "text": "1 domains sharing 20 state variables",
+      "source": "core",
+      "from": "g4compile.RunPlan.describe"
+     },
+     {
+      "key": null,
+      "text": "heat_source@Body 1 held at 100",
+      "source": "core",
+      "from": "g4compile.RunPlan.describe"
+     }
+    ],
+    "ready": true,
+    "wired": true,
+    "not_exercised": [],
+    "problems": [],
+    "unavailable": [],
+    "also_missing": null,
+    "starts_refused": [],
+    "blocked_here": []
+   },
+   "where_numbers_came_from": [
+    {
+     "body": "Body 1",
+     "values": [
+      {
+       "name": "conductivity",
+       "tier": "measured",
+       "describe": {
+        "key": null,
+        "text": "16.2 W/m/K   [measured] handbook values for 316 austenitic stainless",
+        "source": "core",
+        "from": "g4props.Value.describe"
+       }
+      },
+      {
+       "name": "specific_heat",
+       "tier": "measured",
+       "describe": {
+        "key": null,
+        "text": "500 J/kg/K   [measured] handbook values for 316 austenitic stainless",
+        "source": "core",
+        "from": "g4props.Value.describe"
+       }
+      }
+     ]
+    }
+   ],
+   "assumptions": [
+    {
+     "goal": "g1",
+     "assumptions": [
+      {
+       "key": "assumption.insulated",
+       "text": "No heat leaves Body 1: nothing was said about its surroundings, so it is taken as perfectly insulated.",
+       "source": "app",
+       "args": {
+        "body": "Body 1",
+        "goal_quantity_id": "temperature"
+       }
+      },
+      {
+       "key": "assumption.zero.dose_rate",
+       "text": "Body 1 is not irradiated: no dose rate was stated.",
+       "source": "app",
+       "args": {
+        "quantity": "Dose rate",
+        "quantity_id": "dose_rate",
+        "body": "Body 1",
+        "goal_quantity_id": "temperature"
+       }
+      }
+     ]
+    }
+   ],
+   "warnings": [],
+   "missing_lines": [],
+   "runs_here": {
+    "blocking": [],
+    "state": null,
+    "fence_mode": "all"
+   },
+   "geometry_said": []
+  }
+ }
+}

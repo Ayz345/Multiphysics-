@@ -1,0 +1,24 @@
+{
+  "_about": "Starter recipes the desktop ships itself (read-only; never written into the person's own catalogue). Each holds only what a study of the physics program's own states, with every property left null so the program's mixing estimate is used and said as an estimate. Read by mpservice/starters.py.",
+  "materials": [
+    {
+      "id": "starter:li_ion_cell_06",
+      "name_key": "starter.li_ion_cell.name",
+      "note_key": "starter.li_ion_cell.note",
+      "components": [["Ethanol", 0.18], ["Graphite", 0.3], ["Copper", 0.22], ["Alumina", 0.3]],
+      "basis": "mole",
+      "density": null,
+      "conductivity": null,
+      "specific_heat": null,
+      "waits": ["density"],
+      "source": {
+        "file": "studies/06_battery_runaway.json",
+        "lines": "262-297 (CellA), 298-333 (CellB), 334-369 (CellC): model.regions.<cell>.mixture",
+        "commit": "968fca980ef6b1738b8f17b05545cc4bb6c1b756",
+        "basis": "none stated in the file: g4molecule.picked_mixture's default, mole (l.1521)"
+      },
+      "words": ["cell", "battery", "li-ion", "li ion", "lithium-ion", "lithium ion", "hücre", "batarya", "pil",
+                "li-iyon", "li iyon", "lityum iyon", "lityum-iyon"]
+    }
+  ]
+}

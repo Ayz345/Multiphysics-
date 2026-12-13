@@ -1,0 +1,460 @@
+/* Home, "Cam Dizin".
+   Monochrome; colour only for a result's value and a verdict. */
+
+.home {
+  /* the whole window, as the mockup's: measured from the window's top, under the title bar */
+  position: absolute;
+  top: calc(-1 * var(--titlebar-h));
+  right: 0;
+  bottom: 0;
+  left: 0;
+  pointer-events: none;
+  /* The design said #8d8d96 for 4.5:1; over the sheet's lit top-left it measured 4.29:1, so a step lighter */
+  --dim: #94949d;
+}
+
+/* ---------------------------------------------------------------- the left block */
+
+.home-left {
+  position: absolute;
+  left: clamp(40px, 5vw, 96px);
+  top: 50%;
+  transform: translateY(-50%);
+  width: min(700px, 46vw);
+  z-index: 2;
+  pointer-events: auto;
+}
+.home-start {
+  display: flex;
+  align-items: center;
+  gap: clamp(14px, 1.3vw, 24px);
+  margin: 0 0 clamp(22px, 3.4vh, 40px) 18px;
+}
+.home-new {
+  padding: 0;
+  border-radius: 12px;
+  color: var(--text-1);
+  text-align: left;
+}
+.home-new-t {
+  margin: 0;
+  font-size: clamp(38px, min(3.6vw, 5.6vh), 66px);
+  font-weight: var(--fw-title);
+  letter-spacing: -0.042em;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+/* the only white thing on the screen */
+.home-plus {
+  position: relative;
+  flex: none;
+  width: clamp(44px, 3.1vw, 58px);
+  height: clamp(44px, 3.1vw, 58px);
+  border-radius: 50%;
+  background: #fff;
+  box-shadow:
+    0 12px 34px -8px rgba(255, 255, 255, 0.42),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.14);
+  transition: transform 150ms var(--ease-out);
+}
+.home-plus:active {
+  transform: scale(0.96, 0.93);
+}
+.home-plus-glyph::before,
+.home-plus-glyph::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 36%;
+  height: 2px;
+  border-radius: 1px;
+  background: #050506;
+  transform: translate(-50%, -50%);
+}
+.home-plus-glyph::after {
+  transform: translate(-50%, -50%) rotate(90deg);
+}
+.home-plus:focus-visible,
+.home-new:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.home-plus:focus-visible {
+  box-shadow:
+    0 12px 34px -8px rgba(255, 255, 255, 0.42),
+    var(--focus-ring);
+}
+.home-key {
+  flex: none;
+}
+/* a quiet glass chip (the mockup's .btn-q) */
+.home-q {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 14px;
+  border-radius: var(--r-pill);
+  font-size: 13.5px;
+  color: var(--text-1);
+  white-space: nowrap;
+  background: rgba(255, 255, 255, 0.05);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.11);
+  transition: background-color var(--dur-react) var(--ease-out);
+}
+.home-q:hover {
+  background: rgba(255, 255, 255, 0.09);
+}
+.home-q:focus-visible {
+  outline: none;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.11),
+    var(--focus-ring);
+}
+.home-q kbd {
+  padding: 2px 6px;
+  border-radius: 5px;
+  min-width: 0;
+  height: auto;
+}
+.home-q.is-second {
+  color: #c4c4cc;
+}
+.home-open {
+  margin-left: auto;
+  height: 40px;
+  padding: 0 16px;
+  font-size: 14px;
+}
+/* a part on its own: a small chip before "Open a file", which it pushes right */
+.home-part {
+  margin-left: auto;
+  height: 40px;
+  padding: 0 15px 0 12px;
+  font-size: 14px;
+}
+.home-part + .home-open {
+  margin-left: 0;
+}
+
+/* ---------------------------------------------------------------- the sheet */
+
+.home-sheet.glass {
+  --lg-floor: rgba(8, 8, 11, 0.56);
+  display: flex;
+  flex-direction: column;
+  min-height: 120px;
+  padding: 8px;
+  border-radius: 28px;
+}
+.home-sheet-body {
+  min-height: 0;
+}
+.home-sec {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+  padding: 14px 18px 8px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.home-rows {
+  display: flex;
+  flex-direction: column;
+}
+.home-sec + .home-rows {
+  margin-bottom: 4px;
+}
+.home-rule {
+  height: 1px;
+  margin: 6px 18px;
+  background: rgba(255, 255, 255, 0.08);
+}
+.home-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  width: 100%;
+  height: clamp(44px, 5.2vh, 58px);
+  padding: 0 18px;
+  border-radius: 16px;
+  text-align: left;
+  color: var(--dim);
+}
+.home-row-name {
+  min-width: 0;
+  overflow: hidden;
+  font-size: clamp(17px, min(1.3vw, 2.2vh), 23px);
+  font-weight: 330;
+  letter-spacing: -0.022em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.home-row-meta {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+  color: var(--dim);
+}
+.home-row.is-on {
+  color: var(--text-1);
+  background: rgba(255, 255, 255, 0.075);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+}
+.home-row.is-on .home-row-meta {
+  color: #c4c4cc;
+}
+.home-row.is-on .home-row-value {
+  color: var(--text-1);
+}
+.home-row:focus-visible {
+  outline: none;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.12),
+    var(--focus-ring);
+}
+.home-row .is-pass {
+  color: var(--pass);
+}
+.home-row .is-fail {
+  color: var(--fail);
+}
+/* an example that does not run here: faint, and says so. Unpointed rows are already at the floor
+   of 4.5:1 (#8d8d96), so it is faint where it can be: pointed, it stays grey instead of white */
+.home-row.is-on.is-faint {
+  color: #c4c4cc;
+}
+.home-row-enter {
+  margin-left: 2px;
+}
+.home-more {
+  height: 44px;
+}
+.home-more .home-row-name {
+  font-size: 14.5px;
+}
+.home-failed {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 0;
+  padding: 12px 18px 14px;
+  font-size: 14.5px;
+  color: var(--dim);
+}
+.home-link {
+  padding: 2px 4px;
+  margin: -2px -4px;
+  border-radius: 6px;
+  color: var(--text-1);
+  text-decoration: underline;
+  text-decoration-color: rgba(255, 255, 255, 0.3);
+  text-underline-offset: 3px;
+}
+.home-none {
+  margin: 0;
+  padding: 12px 18px;
+  font-size: 14.5px;
+  color: var(--dim);
+}
+.home-error.glass {
+  margin-top: 16px;
+  padding: 18px 22px;
+}
+
+/* ---------------------------------------------------------------- All examples: the sheet grows in place */
+
+.home.is-all .home-left,
+.home.is-growing .home-left {
+  top: var(--left-top, 50%);
+  transform: none;
+}
+/* the growing: the sheet's height eases over 240 ms, Continue fades in the first 120 ms */
+.home.is-growing .home-sheet.glass {
+  overflow: hidden;
+  transition: height 240ms var(--ease-out);
+}
+.home.is-growing .home-continue {
+  opacity: 0;
+  transition: opacity 120ms var(--ease-out);
+}
+.home.is-all .home-sheet.glass {
+  overflow: hidden;
+  max-height: calc(100vh - var(--sheet-top, 200px) - 40px);
+  transition: height 160ms var(--ease-out);
+}
+.home.is-all .home-sheet-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+/* only what scrolls fades at its bottom */
+.home.is-all .home-sheet.is-overflow .home-sheet-body {
+  -webkit-mask: linear-gradient(#000 calc(100% - 40px), transparent);
+  mask: linear-gradient(#000 calc(100% - 40px), transparent);
+  padding-bottom: 32px;
+}
+:root[data-reduce-motion="true"] .home .home-sheet.glass {
+  transition: none !important;
+}
+.home-all-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 8px 10px 10px;
+}
+.home-search-box {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+}
+.home-search-icon {
+  position: absolute;
+  left: 13px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--dim);
+  pointer-events: none;
+}
+.home-search {
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+  padding: 0 14px 0 38px;
+  border: 0;
+  border-radius: 12px;
+  outline: none;
+  background: rgba(5, 5, 7, 0.62);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.11);
+  font-size: 14.5px;
+  color: var(--text-1);
+}
+.home-search::placeholder {
+  color: var(--dim);
+}
+/* a quieter edge than the shared ring: the white plus stands right above it */
+.home-search:focus-visible,
+.home-search:focus {
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.28),
+    0 0 0 4px rgba(255, 255, 255, 0.05);
+}
+.home-q.home-close {
+  border-radius: 12px;
+}
+.home-search::-webkit-search-cancel-button {
+  display: none;
+}
+
+/* ---------------------------------------------------------------- the plaque */
+
+.home-plaque.glass {
+  --lg-floor: rgba(8, 8, 11, 0.62);
+  position: absolute;
+  right: clamp(40px, 5vw, 96px);
+  bottom: clamp(40px, 6vh, 76px);
+  z-index: 2;
+  width: 336px;
+  padding: 16px 18px;
+  pointer-events: auto;
+}
+.home-plaque p {
+  margin: 0;
+}
+.home-plaque-kind {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12px;
+  color: #c4c4cc;
+}
+.home-plaque-line {
+  margin-top: 8px !important;
+  font-size: 14.5px;
+  line-height: 1.35;
+  color: var(--text-1);
+}
+.home-plaque-line.is-whole {
+  font-weight: 500;
+}
+.home-plaque-line.is-second {
+  margin-top: 4px !important;
+  font-size: 13px;
+  color: #c4c4cc;
+}
+.home-plaque-res {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px !important;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+.home-plaque-value {
+  font-size: 17px;
+  color: var(--text-1);
+}
+.home-plaque .scale-lines-row {
+  font-size: 12px;
+  color: #c4c4cc;
+}
+.home-plaque .scale-lines-bar {
+  width: 110px;
+}
+.home-plaque .sparkline {
+  display: block;
+  margin-top: 12px;
+}
+.home-plaque-go .home-q {
+  padding: 0 12px;
+  font-size: 13px;
+}
+.home-plaque-go {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 8px;
+  margin-top: 14px !important;
+}
+
+/* "Drag to turn": top right, until the first turn */
+.home-drag {
+  position: absolute;
+  right: clamp(40px, 5vw, 96px);
+  top: 76px;
+  margin: 0;
+  font-size: 12px;
+  color: var(--dim);
+  pointer-events: none;
+}
+
+/* ---------------------------------------------------------------- a narrow window (< 1100 px) */
+
+.home.is-narrow .home-left {
+  left: clamp(20px, 4vw, 40px);
+  right: clamp(20px, 4vw, 40px);
+  width: auto;
+}
+:root[data-home-narrow="true"] .stage {
+  opacity: 0.45;
+}
+
+/* leaving for A1: the sheet steps away while the white circle becomes the caret */
+.home.is-leaving .home-sheet,
+.home.is-leaving .home-new,
+.home.is-leaving .home-key,
+.home.is-leaving .home-open,
+.home.is-leaving .home-part,
+.home.is-leaving .home-plaque {
+  opacity: 0;
+  transition: opacity 200ms var(--ease-out);
+}

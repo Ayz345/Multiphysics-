@@ -1,0 +1,295 @@
+{
+ "state": "?kontrol: the model-free check-up",
+ "request": {
+  "method": "study.checkup"
+ },
+ "result": {
+  "findings": [
+   {
+    "id": "proposal:temperature:1",
+    "severity": "confirm",
+    "card": "system",
+    "row": "part:Hücre A",
+    "section": "shape",
+    "text": {
+     "key": "checkup.proposal.value.other",
+     "text": "At the start 20 °C was proposed on 3 rows (Hücre A, Hücre B, Hücre C).",
+     "source": "app",
+     "args": {
+      "field": "At the start",
+      "field_key": "part.field.start",
+      "field_id": "temperature",
+      "value": 20,
+      "value_unit": "C",
+      "count": 3,
+      "rows": [
+       "Hücre A",
+       "Hücre B",
+       "Hücre C"
+      ]
+     },
+     "plural": {
+      "of": "checkup.proposal.value",
+      "count": 3
+     },
+     "shown": {
+      "value": "20"
+     }
+    },
+    "rows": [
+     "part:Hücre A",
+     "part:Hücre B",
+     "part:Hücre C"
+    ],
+    "field": "temperature",
+    "action": {
+     "method": "study.confirm",
+     "params": {
+      "fields": [
+       "part:Hücre A/temperature",
+       "part:Hücre B/temperature",
+       "part:Hücre C/temperature"
+      ]
+     }
+    },
+    "open": {
+     "method": "thought.card",
+     "params": {
+      "card": "system",
+      "open": {
+       "row": "part:Hücre A",
+       "section": "shape"
+      }
+     }
+    }
+   },
+   {
+    "id": "contract:missing",
+    "severity": "attention",
+    "card": "model",
+    "row": null,
+    "section": null,
+    "text": {
+     "key": "checkup.contract.missing.other",
+     "text": "9 things the model leaves open or below your rigor: see the list.",
+     "source": "app",
+     "args": {
+      "count": 9
+     },
+     "plural": {
+      "of": "checkup.contract.missing",
+      "count": 9
+     }
+    },
+    "items": [
+     {
+      "key": null,
+      "text": "What is heating it in Hücre A?",
+      "source": "core",
+      "from": "g4study.Study.missing"
+     },
+     {
+      "key": null,
+      "text": "What is heating it in Hücre A? Nothing here produces it - state a value, or leave it at zero in W.",
+      "source": "core",
+      "from": "g4study.Study.missing"
+     },
+     {
+      "key": null,
+      "text": "What is heating it in Bariyer AB?",
+      "source": "core",
+      "from": "g4study.Study.missing"
+     },
+     {
+      "key": null,
+      "text": "What is heating it in Bariyer AB? Nothing here produces it - state a value, or leave it at zero in W.",
+      "source": "core",
+      "from": "g4study.Study.missing"
+     },
+     {
+      "key": null,
+      "text": "What is heating it in Bariyer BC?",
+      "source": "core",
+      "from": "g4study.Study.missing"
+     },
+     {
+      "key": null,
+      "text": "What is heating it in Bariyer BC? Nothing here produces it - state a value, or leave it at zero in W.",
+      "source": "core",
+      "from": "g4study.Study.missing"
+     },
+     {
+      "key": null,
+      "text": "What is heating it in Hücre C?",
+      "source": "core",
+      "from": "g4study.Study.missing"
+     },
+     {
+      "key": null,
+      "text": "What is heating it in Hücre C? Nothing here produces it - state a value, or leave it at zero in W.",
+      "source": "core",
+      "from": "g4study.Study.missing"
+     },
+     {
+      "key": null,
+      "text": "Radiative heat transfer - Grey body to a fixed ambient is below the rigor you asked for",
+      "source": "core",
+      "from": "g4study.Study.missing"
+     }
+    ]
+   },
+   {
+    "id": "estimate:Hücre karışımı",
+    "severity": "attention",
+    "card": "system",
+    "row": "part:Hücre A",
+    "section": "material",
+    "text": {
+     "key": "checkup.estimates",
+     "text": "Hücre karışımı is not a library material (Hücre A, Hücre B, Hücre C): its properties are estimated.",
+     "source": "app",
+     "args": {
+      "material": "Hücre karışımı",
+      "parts": [
+       "Hücre A",
+       "Hücre B",
+       "Hücre C"
+      ]
+     }
+    },
+    "rows": [
+     "part:Hücre A",
+     "part:Hücre B",
+     "part:Hücre C"
+    ],
+    "open": {
+     "method": "thought.card",
+     "params": {
+      "card": "system",
+      "open": {
+       "row": "part:Hücre A",
+       "section": "material"
+      }
+     }
+    },
+    "action": {
+     "method": "thought.card",
+     "params": {
+      "card": "system",
+      "open": {
+       "row": "part:Hücre A",
+       "section": "material"
+      }
+     }
+    }
+   },
+   {
+    "id": "default:contacts",
+    "severity": "attention",
+    "card": "system",
+    "row": "contacts",
+    "section": "contacts",
+    "text": {
+     "key": "checkup.default.contacts.other",
+     "text": "4 contacts are taken as perfect: no resistance was given.",
+     "source": "app",
+     "args": {
+      "count": 4
+     },
+     "plural": {
+      "of": "checkup.default.contacts",
+      "count": 4
+     }
+    },
+    "action": {
+     "method": "thought.card",
+     "params": {
+      "card": "system",
+      "open": {
+       "row": "contacts"
+      }
+     }
+    },
+    "open": {
+     "method": "thought.card",
+     "params": {
+      "card": "system",
+      "open": {
+       "row": "contacts",
+       "section": "contacts"
+      }
+     }
+    }
+   },
+   {
+    "id": "default:temperature",
+    "severity": "attention",
+    "card": "system",
+    "row": "part:Bariyer AB",
+    "section": "shape",
+    "text": {
+     "key": "checkup.default.temperature",
+     "text": "Bariyer AB, Bariyer BC: the start temperature is the default (20 °C).",
+     "source": "app",
+     "args": {
+      "parts": [
+       "Bariyer AB",
+       "Bariyer BC"
+      ]
+     }
+    },
+    "rows": [
+     "part:Bariyer AB",
+     "part:Bariyer BC"
+    ],
+    "open": {
+     "method": "thought.card",
+     "params": {
+      "card": "system",
+      "open": {
+       "row": "part:Bariyer AB",
+       "section": "shape"
+      }
+     }
+    },
+    "action": {
+     "method": "thought.card",
+     "params": {
+      "card": "system",
+      "open": {
+       "row": "part:Bariyer AB",
+       "section": "shape"
+      }
+     }
+    }
+   }
+  ],
+  "counts": {
+   "blocks": 0,
+   "confirm": 1,
+   "attention": 4
+  },
+  "line": {
+   "key": "checkup.line",
+   "text": "5 findings: 0 stop the run, 1 wait for your confirmation.",
+   "source": "app",
+   "args": {
+    "count": 5,
+    "blocks": 0,
+    "confirm": 1
+   }
+  },
+  "verdict": {
+   "can_run": true,
+   "text": {
+    "key": "model.verdict.ready",
+    "text": "It can run here.",
+    "source": "app"
+   }
+  },
+  "run": {
+   "proposals": 1,
+   "waiting": 0
+  }
+ }
+}

@@ -1,0 +1,30 @@
+{
+ "request": {
+  "jsonrpc": "2.0",
+  "id": 20,
+  "method": "geometry.contacts"
+ },
+ "response": {
+  "jsonrpc": "2.0",
+  "id": 20,
+  "result": {
+   "found": [],
+   "stated": [],
+   "by_body": {},
+   "refused": null,
+   "words": {
+    "key": "A2.contacts.other",
+    "text": "0 contacts found",
+    "source": "app",
+    "args": {
+     "count": 0
+    },
+    "plural": {
+     "of": "A2.contacts",
+     "count": 0
+    }
+   },
+   "found_by": "g4regions.find_interfaces (bodies with matter only)"
+  }
+ }
+}

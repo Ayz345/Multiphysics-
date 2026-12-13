@@ -1,0 +1,1729 @@
+{
+ "request": {
+  "jsonrpc": "2.0",
+  "id": 61,
+  "method": "catalog.phenomena"
+ },
+ "response": {
+  "jsonrpc": "2.0",
+  "id": 61,
+  "result": {
+   "fields": [
+    {
+     "id": "heat",
+     "label": {
+      "key": null,
+      "text": "Heat",
+      "source": "core",
+      "from": "g4catalog.FIELDS"
+     },
+     "capabilities": [
+      {
+       "id": "heat",
+       "label": {
+        "key": null,
+        "text": "Temperature",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "provides": [
+        "temperature",
+        "temperature_max",
+        "temperature_back",
+        "heat_flux",
+        "face_power",
+        "gap_width",
+        "gap_conductance",
+        "gap_closed"
+       ],
+       "applies_to": [
+        "Body 1"
+       ],
+       "applies_when": "has_matter",
+       "question": {
+        "key": null,
+        "text": "Does anything get hotter or colder, and does that matter?",
+        "source": "core",
+        "from": "g4catalog.Capability.question"
+       },
+       "off_means": {
+        "key": null,
+        "text": "every body stays at the temperature you gave it",
+        "source": "core",
+        "from": "g4catalog.Capability.off_means"
+       },
+       "built": true,
+       "in_study": true
+      },
+      {
+       "id": "heat_load",
+       "label": {
+        "key": null,
+        "text": "A heating power",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "provides": [
+        "heat_source"
+       ],
+       "applies_to": [
+        "Body 1"
+       ],
+       "applies_when": "has_matter",
+       "question": {
+        "key": null,
+        "text": "Is something heating it that the model need not work out?",
+        "source": "core",
+        "from": "g4catalog.Capability.question"
+       },
+       "off_means": {
+        "key": null,
+        "text": "nothing heats it except what the model computes",
+        "source": "core",
+        "from": "g4catalog.Capability.off_means"
+       },
+       "built": true,
+       "in_study": false
+      },
+      {
+       "id": "convection",
+       "label": {
+        "key": null,
+        "text": "Convective cooling",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "provides": [
+        "htc",
+        "coolant_temperature",
+        "coolant_outlet",
+        "interface_power",
+        "interface_balance",
+        "wall_surface"
+       ],
+       "applies_to": [
+        "Body 1"
+       ],
+       "applies_when": "has_matter",
+       "question": {
+        "key": null,
+        "text": "Is anything cooled by a fluid moving past it?",
+        "source": "core",
+        "from": "g4catalog.Capability.question"
+       },
+       "off_means": {
+        "key": null,
+        "text": "surfaces exchange heat only by conduction and radiation",
+        "source": "core",
+        "from": "g4catalog.Capability.off_means"
+       },
+       "built": true,
+       "in_study": false
+      },
+      {
+       "id": "radiative_exchange",
+       "label": {
+        "key": null,
+        "text": "Radiative heat transfer",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "provides": [
+        "heat_flux"
+       ],
+       "applies_to": [
+        "Body 1"
+       ],
+       "applies_when": "has_matter",
+       "question": {
+        "key": null,
+        "text": "Do hot surfaces radiate to each other or to the surroundings?",
+        "source": "core",
+        "from": "g4catalog.Capability.question"
+       },
+       "off_means": {
+        "key": null,
+        "text": "radiation carries no heat, which understates cooling above about 700 K",
+        "source": "core",
+        "from": "g4catalog.Capability.off_means"
+       },
+       "built": true,
+       "in_study": false
+      },
+      {
+       "id": "phase_change",
+       "label": {
+        "key": null,
+        "text": "Melting and boiling",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "provides": [
+        "melt_fraction",
+        "melted_mass"
+       ],
+       "applies_to": [
+        "Body 1"
+       ],
+       "applies_when": "has_matter",
+       "question": {
+        "key": null,
+        "text": "Does anything melt, freeze or boil?",
+        "source": "core",
+        "from": "g4catalog.Capability.question"
+       },
+       "off_means": {
+        "key": null,
+        "text": "a body can be driven past its melting point and nothing happens",
+        "source": "core",
+        "from": "g4catalog.Capability.off_means"
+       },
+       "built": true,
+       "in_study": false
+      }
+     ]
+    },
+    {
+     "id": "mechanics",
+     "label": {
+      "key": null,
+      "text": "Mechanics",
+      "source": "core",
+      "from": "g4catalog.FIELDS"
+     },
+     "capabilities": [
+      {
+       "id": "thermal_stress",
+       "label": {
+        "key": null,
+        "text": "Stress and strain",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "provides": [
+        "stress_vm",
+        "strain",
+        "thermal_strain",
+        "yield_margin",
+        "stress_hoop",
+        "stress_radial",
+        "stress_axial",
+        "displacement"
+       ],
+       "applies_to": [
+        "Body 1"
+       ],
+       "applies_when": "solid",
+       "question": {
+        "key": null,
+        "text": "Does it stretch, bend or build up stress?",
+        "source": "core",
+        "from": "g4catalog.Capability.question"
+       },
+       "off_means": {
+        "key": null,
+        "text": "nothing deforms, and no mechanical limit can be checked",
+        "source": "core",
+        "from": "g4catalog.Capability.off_means"
+       },
+       "built": true,
+       "in_study": false
+      },
+      {
+       "id": "contact",
+       "label": {
+        "key": null,
+        "text": "Contact between touching bodies",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "provides": [
+        "contact_pressure"
+       ],
+       "applies_to": [],
+       "applies_when": "touches_something",
+       "question": {
+        "key": null,
+        "text": "What happens after two surfaces meet?",
+        "source": "core",
+        "from": "g4catalog.Capability.question"
+       },
+       "off_means": {
+        "key": null,
+        "text": "a closing gap stops narrowing at its roughness and nothing presses on anything: no contact pressure, no solid-to-solid conduction, no change to the stress",
+        "source": "core",
+        "from": "g4catalog.Capability.off_means"
+       },
+       "built": true,
+       "in_study": false
+      },
+      {
+       "id": "creep",
+       "label": {
+        "key": null,
+        "text": "Creep",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "provides": [
+        "strain_rate",
+        "creep_strain",
+        "creep_rate",
+        "stress_relaxation",
+        "creep_life_fraction",
+        "time_to_rupture"
+       ],
+       "applies_to": [
+        "Body 1"
+       ],
+       "applies_when": "solid",
+       "question": {
+        "key": null,
+        "text": "Does it slowly deform under load at temperature?",
+        "source": "core",
+        "from": "g4catalog.Capability.question"
+       },
+       "off_means": {
+        "key": null,
+        "text": "deformation stops as soon as the load stops changing",
+        "source": "core",
+        "from": "g4catalog.Capability.off_means"
+       },
+       "built": true,
+       "in_study": false
+      },
+      {
+       "id": "fatigue",
+       "label": {
+        "key": null,
+        "text": "Fatigue",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "provides": [
+        "fatigue_usage",
+        "cycles_to_failure"
+       ],
+       "applies_to": [
+        "Body 1"
+       ],
+       "applies_when": "solid",
+       "question": {
+        "key": null,
+        "text": "Does cyclic loading use it up?",
+        "source": "core",
+        "from": "g4catalog.Capability.question"
+       },
+       "off_means": {
+        "key": null,
+        "text": "cycling costs nothing, so a component that would crack appears to last forever",
+        "source": "core",
+        "from": "g4catalog.Capability.off_means"
+       },
+       "built": true,
+       "in_study": false
+      },
+      {
+       "id": "crack_growth",
+       "label": {
+        "key": null,
+        "text": "Crack growth",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "provides": [
+        "crack_length",
+        "stress_intensity",
+        "toughness_margin",
+        "toughness"
+       ],
+       "applies_to": [
+        "Body 1"
+       ],
+       "applies_when": "solid",
+       "question": {
+        "key": null,
+        "text": "Does an existing flaw grow?",
+        "source": "core",
+        "from": "g4catalog.Capability.question"
+       },
+       "off_means": {
+        "key": null,
+        "text": "flaws stay the size you assumed",
+        "source": "core",
+        "from": "g4catalog.Capability.off_means"
+       },
+       "built": true,
+       "in_study": false
+      },
+      {
+       "id": "embrittlement",
+       "label": {
+        "key": null,
+        "text": "Embrittlement",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "provides": [
+        "dbtt_shift",
+        "yield_strength",
+        "swelling"
+       ],
+       "applies_to": [
+        "Body 1"
+       ],
+       "applies_when": "metal",
+       "question": {
+        "key": null,
+        "text": "Does irradiation or ageing make it brittle?",
+        "source": "core",
+        "from": "g4catalog.Capability.question"
+       },
+       "off_means": {
+        "key": null,
+        "text": "the material stays as tough as it started",
+        "source": "core",
+        "from": "g4catalog.Capability.off_means"
+       },
+       "built": true,
+       "in_study": false
+      }
+     ]
+    },
+    {
+     "id": "fluids",
+     "label": {
+      "key": null,
+      "text": "Fluids",
+      "source": "core",
+      "from": "g4catalog.FIELDS"
+     },
+     "capabilities": [
+      {
+       "id": "flow_network",
+       "label": {
+        "key": null,
+        "text": "Flow between bodies",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "provides": [
+        "mass_flow",
+        "pressure",
+        "velocity",
+        "energy_balance"
+       ],
+       "applies_to": [],
+       "applies_when": "fluid",
+       "question": {
+        "key": null,
+        "text": "Does fluid move from one place to another?",
+        "source": "core",
+        "from": "g4catalog.Capability.question"
+       },
+       "off_means": {
+        "key": null,
+        "text": "fluid stays where it is and carries no heat with it",
+        "source": "core",
+        "from": "g4catalog.Capability.off_means"
+       },
+       "built": true,
+       "in_study": false
+      },
+      {
+       "id": "two_phase",
+       "label": {
+        "key": null,
+        "text": "Boiling",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "provides": [
+        "void_fraction",
+        "chf_ratio",
+        "quality"
+       ],
+       "applies_to": [],
+       "applies_when": "liquid",
+       "question": {
+        "key": null,
+        "text": "Does the coolant boil, and how close is it to burning out?",
+        "source": "core",
+        "from": "g4catalog.Capability.question"
+       },
+       "off_means": {
+        "key": null,
+        "text": "the coolant is assumed to stay liquid however hard it is heated",
+        "source": "core",
+        "from": "g4catalog.Capability.off_means"
+       },
+       "built": true,
+       "in_study": false
+      },
+      {
+       "id": "flow_schedule",
+       "label": {
+        "key": null,
+        "text": "A coolant flow over time",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "provides": [
+        "mass_flow"
+       ],
+       "applies_to": [
+        "Body 1"
+       ],
+       "applies_when": "has_matter",
+       "question": {
+        "key": null,
+        "text": "Is the flow through it set from outside, on a schedule?",
+        "source": "core",
+        "from": "g4catalog.Capability.question"
+       },
+       "off_means": {
+        "key": null,
+        "text": "the flow is whatever the model works out, or nothing",
+        "source": "core",
+        "from": "g4catalog.Capability.off_means"
+       },
+       "built": true,
+       "in_study": false
+      },
+      {
+       "id": "wake_field",
+       "label": {
+        "key": null,
+        "text": "Wakes between machines",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "provides": [
+        "velocity",
+        "power_output",
+        "force",
+        "turbulence",
+        "wake_deficit"
+       ],
+       "applies_to": [
+        "Body 1"
+       ],
+       "applies_when": "always",
+       "question": {
+        "key": null,
+        "text": "Does one machine stand in another's wake?",
+        "source": "core",
+        "from": "g4catalog.Capability.question"
+       },
+       "off_means": {
+        "key": null,
+        "text": "every machine sees the free stream and none affects another",
+        "source": "core",
+        "from": "g4catalog.Capability.off_means"
+       },
+       "built": true,
+       "in_study": false
+      }
+     ]
+    },
+    {
+     "id": "chemistry",
+     "label": {
+      "key": null,
+      "text": "Chemistry",
+      "source": "core",
+      "from": "g4catalog.FIELDS"
+     },
+     "capabilities": [
+      {
+       "id": "chemistry",
+       "label": {
+        "key": null,
+        "text": "Chemical reactions",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "provides": [
+        "moles",
+        "reaction_heat",
+        "rate_ratio",
+        "reaction_rate",
+        "temperature"
+       ],
+       "applies_to": [
+        "Body 1"
+       ],
+       "applies_when": "has_matter",
+       "question": {
+        "key": null,
+        "text": "Do the substances react with each other?",
+        "source": "core",
+        "from": "g4catalog.Capability.question"
+       },
+       "off_means": {
+        "key": null,
+        "text": "composition only changes through radiolysis and transport",
+        "source": "core",
+        "from": "g4catalog.Capability.off_means"
+       },
+       "built": true,
+       "in_study": false
+      },
+      {
+       "id": "radiolysis",
+       "label": {
+        "key": null,
+        "text": "Radiolysis",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "provides": [
+        "moles"
+       ],
+       "applies_to": [
+        "Body 1"
+       ],
+       "applies_when": "has_matter",
+       "question": {
+        "key": null,
+        "text": "Does radiation break the molecules apart?",
+        "source": "core",
+        "from": "g4catalog.Capability.question"
+       },
+       "off_means": {
+        "key": null,
+        "text": "radiation heats but does not decompose anything",
+        "source": "core",
+        "from": "g4catalog.Capability.off_means"
+       },
+       "built": true,
+       "in_study": false
+      },
+      {
+       "id": "corrosion",
+       "label": {
+        "key": null,
+        "text": "Corrosion",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "provides": [
+        "oxide_thickness",
+        "wall_loss",
+        "corrosion_rate",
+        "current_density"
+       ],
+       "applies_to": [
+        "Body 1"
+       ],
+       "applies_when": "metal",
+       "question": {
+        "key": null,
+        "text": "Does the surface corrode away?",
+        "source": "core",
+        "from": "g4catalog.Capability.question"
+       },
+       "off_means": {
+        "key": null,
+        "text": "walls keep their original thickness for ever",
+        "source": "core",
+        "from": "g4catalog.Capability.off_means"
+       },
+       "built": true,
+       "in_study": false
+      },
+      {
+       "id": "combustion",
+       "label": {
+        "key": null,
+        "text": "Combustion",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "provides": [
+        "heat_source",
+        "moles",
+        "reaction_rate"
+       ],
+       "applies_to": [],
+       "applies_when": "fluid",
+       "question": {
+        "key": null,
+        "text": "Can it ignite or burn?",
+        "source": "core",
+        "from": "g4catalog.Capability.question"
+       },
+       "off_means": {
+        "key": null,
+        "text": "a flammable mixture simply sits there",
+        "source": "core",
+        "from": "g4catalog.Capability.off_means"
+       },
+       "built": true,
+       "in_study": false
+      }
+     ]
+    },
+    {
+     "id": "materials",
+     "label": {
+      "key": null,
+      "text": "Materials",
+      "source": "core",
+      "from": "g4catalog.FIELDS"
+     },
+     "capabilities": [
+      {
+       "id": "species_transport",
+       "label": {
+        "key": null,
+        "text": "Species moving between bodies",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "provides": [
+        "moles",
+        "concentration_profile",
+        "permeation_flux",
+        "wall_inventory",
+        "concentration"
+       ],
+       "applies_to": [],
+       "applies_when": "touches_something",
+       "question": {
+        "key": null,
+        "text": "Do substances cross from one body into another?",
+        "source": "core",
+        "from": "g4catalog.Capability.question"
+       },
+       "off_means": {
+        "key": null,
+        "text": "each body keeps its own contents; nothing migrates",
+        "source": "core",
+        "from": "g4catalog.Capability.off_means"
+       },
+       "built": true,
+       "in_study": false
+      },
+      {
+       "id": "species_field",
+       "label": {
+        "key": null,
+        "text": "Composition inside a body",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "provides": [
+        "moles",
+        "composition_spread",
+        "species_flux"
+       ],
+       "applies_to": [
+        "Body 1"
+       ],
+       "applies_when": "has_matter",
+       "question": {
+        "key": null,
+        "text": "Does it matter where inside a body each substance is?",
+        "source": "core",
+        "from": "g4catalog.Capability.question"
+       },
+       "off_means": {
+        "key": null,
+        "text": "each body holds one composition, mixed instantly throughout itself",
+        "source": "core",
+        "from": "g4catalog.Capability.off_means"
+       },
+       "built": true,
+       "in_study": false
+      },
+      {
+       "id": "material_state",
+       "label": {
+        "key": null,
+        "text": "Properties that follow composition",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "provides": [
+        "conductivity"
+       ],
+       "applies_to": [
+        "Body 1"
+       ],
+       "applies_when": "has_matter",
+       "question": {
+        "key": null,
+        "text": "Do the material's properties change as it reacts?",
+        "source": "core",
+        "from": "g4catalog.Capability.question"
+       },
+       "off_means": {
+        "key": null,
+        "text": "properties stay those of the mixture the body was made of, however much of it has since turned into something else",
+        "source": "core",
+        "from": "g4catalog.Capability.off_means"
+       },
+       "built": true,
+       "in_study": false
+      },
+      {
+       "id": "lattice_damage",
+       "label": {
+        "key": null,
+        "text": "Displacement damage",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "provides": [
+        "dpa"
+       ],
+       "applies_to": [
+        "Body 1"
+       ],
+       "applies_when": "solid",
+       "question": {
+        "key": null,
+        "text": "Does radiation knock atoms off their lattice sites?",
+        "source": "core",
+        "from": "g4catalog.Capability.question"
+       },
+       "off_means": {
+        "key": null,
+        "text": "irradiation deposits heat but leaves the lattice perfect",
+        "source": "core",
+        "from": "g4catalog.Capability.off_means"
+       },
+       "built": true,
+       "in_study": false
+      },
+      {
+       "id": "defect_kinetics",
+       "label": {
+        "key": null,
+        "text": "Defect evolution",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "provides": [
+        "defect_conc"
+       ],
+       "applies_to": [
+        "Body 1"
+       ],
+       "applies_when": "solid",
+       "question": {
+        "key": null,
+        "text": "Do the defects recombine, cluster or anneal out?",
+        "source": "core",
+        "from": "g4catalog.Capability.question"
+       },
+       "off_means": {
+        "key": null,
+        "text": "damage accumulates linearly and never heals",
+        "source": "core",
+        "from": "g4catalog.Capability.off_means"
+       },
+       "built": true,
+       "in_study": false
+      },
+      {
+       "id": "gas_release",
+       "label": {
+        "key": null,
+        "text": "Gas generation and release",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "provides": [
+        "gas_produced",
+        "pressure",
+        "release_fraction",
+        "gas_pressure"
+       ],
+       "applies_to": [
+        "Body 1"
+       ],
+       "applies_when": "solid",
+       "question": {
+        "key": null,
+        "text": "Does gas build up inside it, and does it get out?",
+        "source": "core",
+        "from": "g4catalog.Capability.question"
+       },
+       "off_means": {
+        "key": null,
+        "text": "gas produced stays dissolved and applies no pressure",
+        "source": "core",
+        "from": "g4catalog.Capability.off_means"
+       },
+       "built": true,
+       "in_study": false
+      },
+      {
+       "id": "phase_transformation",
+       "label": {
+        "key": null,
+        "text": "Phase change in a solid",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "provides": [
+        "phase_fraction",
+        "transformation_rate"
+       ],
+       "applies_to": [
+        "Body 1"
+       ],
+       "applies_when": "solid",
+       "question": {
+        "key": null,
+        "text": "Does the microstructure transform?",
+        "source": "core",
+        "from": "g4catalog.Capability.question"
+       },
+       "off_means": {
+        "key": null,
+        "text": "the microstructure you started with is the one you keep",
+        "source": "core",
+        "from": "g4catalog.Capability.off_means"
+       },
+       "built": true,
+       "in_study": false
+      },
+      {
+       "id": "grain_growth",
+       "label": {
+        "key": null,
+        "text": "Grain growth",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "provides": [
+        "grain_size"
+       ],
+       "applies_to": [
+        "Body 1"
+       ],
+       "applies_when": "solid",
+       "question": {
+        "key": null,
+        "text": "Do the grains coarsen at temperature?",
+        "source": "core",
+        "from": "g4catalog.Capability.question"
+       },
+       "off_means": {
+        "key": null,
+        "text": "grain size is frozen at its initial value",
+        "source": "core",
+        "from": "g4catalog.Capability.off_means"
+       },
+       "built": true,
+       "in_study": false
+      },
+      {
+       "id": "ablation",
+       "label": {
+        "key": null,
+        "text": "Ablation",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "provides": [
+        "wall_loss",
+        "recession_rate",
+        "remaining_thickness"
+       ],
+       "applies_to": [
+        "Body 1"
+       ],
+       "applies_when": "solid",
+       "question": {
+        "key": null,
+        "text": "Does the surface survive by being carried away?",
+        "source": "core",
+        "from": "g4catalog.Capability.question"
+       },
+       "off_means": {
+        "key": null,
+        "text": "the surface stays where it is and all the heat goes inwards",
+        "source": "core",
+        "from": "g4catalog.Capability.off_means"
+       },
+       "built": true,
+       "in_study": false
+      }
+     ]
+    },
+    {
+     "id": "nuclear",
+     "label": {
+      "key": null,
+      "text": "Nuclear",
+      "source": "core",
+      "from": "g4catalog.FIELDS"
+     },
+     "capabilities": [
+      {
+       "id": "radiation_field",
+       "label": {
+        "key": null,
+        "text": "Radiation reaching each body",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "provides": [
+        "dose_rate",
+        "niel_rate",
+        "heat_source"
+       ],
+       "applies_to": [
+        "Body 1"
+       ],
+       "applies_when": "always",
+       "question": {
+        "key": null,
+        "text": "How much radiation lands where?",
+        "source": "core",
+        "from": "g4catalog.Capability.question"
+       },
+       "off_means": {
+        "key": null,
+        "text": "nothing is irradiated; chemistry and heat still run",
+        "source": "core",
+        "from": "g4catalog.Capability.off_means"
+       },
+       "built": true,
+       "in_study": false
+      },
+      {
+       "id": "neutronics",
+       "label": {
+        "key": null,
+        "text": "Neutron flux and criticality",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "provides": [
+        "neutron_flux",
+        "k_eff",
+        "power_density",
+        "neutron_power",
+        "heat_source",
+        "reactivity"
+       ],
+       "applies_to": [],
+       "applies_when": "fissile",
+       "question": {
+        "key": null,
+        "text": "What is the neutron population doing?",
+        "source": "core",
+        "from": "g4catalog.Capability.question"
+       },
+       "off_means": {
+        "key": null,
+        "text": "fission power is whatever you state, and does not respond to temperature",
+        "source": "core",
+        "from": "g4catalog.Capability.off_means"
+       },
+       "built": true,
+       "in_study": false
+      },
+      {
+       "id": "depletion",
+       "label": {
+        "key": null,
+        "text": "Burnup and inventory",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "provides": [
+        "activity"
+       ],
+       "applies_to": [
+        "Body 1"
+       ],
+       "applies_when": "has_matter",
+       "question": {
+        "key": null,
+        "text": "How does the isotopic inventory change?",
+        "source": "core",
+        "from": "g4catalog.Capability.question"
+       },
+       "off_means": {
+        "key": null,
+        "text": "composition is fixed; nothing burns up and nothing builds in",
+        "source": "core",
+        "from": "g4catalog.Capability.off_means"
+       },
+       "built": true,
+       "in_study": false
+      },
+      {
+       "id": "decay_heat",
+       "label": {
+        "key": null,
+        "text": "Decay heat",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "provides": [
+        "decay_heat",
+        "heat_source"
+       ],
+       "applies_to": [
+        "Body 1"
+       ],
+       "applies_when": "has_matter",
+       "question": {
+        "key": null,
+        "text": "How much heat keeps coming out after shutdown?",
+        "source": "core",
+        "from": "g4catalog.Capability.question"
+       },
+       "off_means": {
+        "key": null,
+        "text": "power drops to zero the instant the source stops",
+        "source": "core",
+        "from": "g4catalog.Capability.off_means"
+       },
+       "built": true,
+       "in_study": false
+      },
+      {
+       "id": "shielding_dose",
+       "label": {
+        "key": null,
+        "text": "Dose to people",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "provides": [
+        "ambient_dose",
+        "shield_transmission"
+       ],
+       "applies_to": [
+        "Body 1"
+       ],
+       "applies_when": "always",
+       "question": {
+        "key": null,
+        "text": "How much dose does somebody standing there receive?",
+        "source": "core",
+        "from": "g4catalog.Capability.question"
+       },
+       "off_means": {
+        "key": null,
+        "text": "the model tracks activity but never converts it to a dose anybody receives",
+        "source": "core",
+        "from": "g4catalog.Capability.off_means"
+       },
+       "built": true,
+       "in_study": false
+      },
+      {
+       "id": "dose_schedule",
+       "label": {
+        "key": null,
+        "text": "A dose rate over time",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "provides": [
+        "dose_rate"
+       ],
+       "applies_to": [
+        "Body 1"
+       ],
+       "applies_when": "has_matter",
+       "question": {
+        "key": null,
+        "text": "Is it irradiated to a schedule rather than steadily?",
+        "source": "core",
+        "from": "g4catalog.Capability.question"
+       },
+       "off_means": {
+        "key": null,
+        "text": "nothing irradiates it except what the model computes",
+        "source": "core",
+        "from": "g4catalog.Capability.off_means"
+       },
+       "built": true,
+       "in_study": false
+      },
+      {
+       "id": "flux_schedule",
+       "label": {
+        "key": null,
+        "text": "A neutron flux over time",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "provides": [
+        "neutron_flux"
+       ],
+       "applies_to": [
+        "Body 1"
+       ],
+       "applies_when": "has_matter",
+       "question": {
+        "key": null,
+        "text": "Does the neutron flux follow a schedule?",
+        "source": "core",
+        "from": "g4catalog.Capability.question"
+       },
+       "off_means": {
+        "key": null,
+        "text": "the flux is whatever else in the model produces one",
+        "source": "core",
+        "from": "g4catalog.Capability.off_means"
+       },
+       "built": true,
+       "in_study": false
+      }
+     ]
+    },
+    {
+     "id": "electrical",
+     "label": {
+      "key": null,
+      "text": "Electrical",
+      "source": "core",
+      "from": "g4catalog.FIELDS"
+     },
+     "capabilities": [
+      {
+       "id": "joule_heating",
+       "label": {
+        "key": null,
+        "text": "Electrical heating",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "provides": [
+        "heat_source",
+        "resistance",
+        "voltage",
+        "joule_heat",
+        "current_crowding"
+       ],
+       "applies_to": [
+        "Body 1"
+       ],
+       "applies_when": "has_matter",
+       "question": {
+        "key": null,
+        "text": "Does current heat anything up?",
+        "source": "core",
+        "from": "g4catalog.Capability.question"
+       },
+       "off_means": {
+        "key": null,
+        "text": "current flows without warming anything",
+        "source": "core",
+        "from": "g4catalog.Capability.off_means"
+       },
+       "built": true,
+       "in_study": false
+      },
+      {
+       "id": "semiconductor_damage",
+       "label": {
+        "key": null,
+        "text": "Electronics degradation",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "provides": [
+        "carrier_lifetime"
+       ],
+       "applies_to": [
+        "Body 1"
+       ],
+       "applies_when": "solid",
+       "question": {
+        "key": null,
+        "text": "Do the electronics degrade under radiation?",
+        "source": "core",
+        "from": "g4catalog.Capability.question"
+       },
+       "off_means": {
+        "key": null,
+        "text": "devices work identically at the end of life",
+        "source": "core",
+        "from": "g4catalog.Capability.off_means"
+       },
+       "built": true,
+       "in_study": false
+      },
+      {
+       "id": "battery_ageing",
+       "label": {
+        "key": null,
+        "text": "Battery ageing",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "provides": [
+        "state_of_charge",
+        "capacity_fade",
+        "capacity_remaining",
+        "equivalent_cycles"
+       ],
+       "applies_to": [
+        "Body 1"
+       ],
+       "applies_when": "has_matter",
+       "question": {
+        "key": null,
+        "text": "Does the cell lose capacity over its life?",
+        "source": "core",
+        "from": "g4catalog.Capability.question"
+       },
+       "off_means": {
+        "key": null,
+        "text": "capacity never fades",
+        "source": "core",
+        "from": "g4catalog.Capability.off_means"
+       },
+       "built": true,
+       "in_study": false
+      },
+      {
+       "id": "electrical_load",
+       "label": {
+        "key": null,
+        "text": "A current",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "provides": [
+        "current"
+       ],
+       "applies_to": [
+        "Body 1"
+       ],
+       "applies_when": "has_matter",
+       "question": {
+        "key": null,
+        "text": "Is a current being driven through it?",
+        "source": "core",
+        "from": "g4catalog.Capability.question"
+       },
+       "off_means": {
+        "key": null,
+        "text": "no current flows unless something else drives one",
+        "source": "core",
+        "from": "g4catalog.Capability.off_means"
+       },
+       "built": true,
+       "in_study": false
+      }
+     ]
+    },
+    {
+     "id": "environment",
+     "label": {
+      "key": null,
+      "text": "Environment",
+      "source": "core",
+      "from": "g4catalog.FIELDS"
+     },
+     "capabilities": [
+      {
+       "id": "dispersion",
+       "label": {
+        "key": null,
+        "text": "Release and dispersion",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "provides": [
+        "air_concentration",
+        "release_rate"
+       ],
+       "applies_to": [
+        "Body 1"
+       ],
+       "applies_when": "always",
+       "question": {
+        "key": null,
+        "text": "If it gets out, where does it go?",
+        "source": "core",
+        "from": "g4catalog.Capability.question"
+       },
+       "off_means": {
+        "key": null,
+        "text": "a release is tracked as an amount, not as a concentration anyone is exposed to",
+        "source": "core",
+        "from": "g4catalog.Capability.off_means"
+       },
+       "built": true,
+       "in_study": false
+      }
+     ]
+    },
+    {
+     "id": "control",
+     "label": {
+      "key": null,
+      "text": "Control and operation",
+      "source": "core",
+      "from": "g4catalog.FIELDS"
+     },
+     "capabilities": [
+      {
+       "id": "control_loop",
+       "label": {
+        "key": null,
+        "text": "Control",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "provides": [
+        "control_signal"
+       ],
+       "applies_to": [
+        "Body 1"
+       ],
+       "applies_when": "always",
+       "question": {
+        "key": null,
+        "text": "Is something actively held at a setpoint?",
+        "source": "core",
+        "from": "g4catalog.Capability.question"
+       },
+       "off_means": {
+        "key": null,
+        "text": "nothing regulates anything; the system runs open loop",
+        "source": "core",
+        "from": "g4catalog.Capability.off_means"
+       },
+       "built": true,
+       "in_study": false
+      },
+      {
+       "id": "motion",
+       "label": {
+        "key": null,
+        "text": "Movement",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "provides": [
+        "position",
+        "position_demand"
+       ],
+       "applies_to": [
+        "Body 1"
+       ],
+       "applies_when": "always",
+       "question": {
+        "key": null,
+        "text": "Does anything move during the run - a rod, a level, a shutter?",
+        "source": "core",
+        "from": "g4catalog.Capability.question"
+       },
+       "off_means": {
+        "key": null,
+        "text": "every body stays exactly where you placed it",
+        "source": "core",
+        "from": "g4catalog.Capability.off_means"
+       },
+       "built": true,
+       "in_study": false
+      },
+      {
+       "id": "trips",
+       "label": {
+        "key": null,
+        "text": "Trips and interlocks",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "provides": [
+        "trip_state"
+       ],
+       "applies_to": [
+        "Body 1"
+       ],
+       "applies_when": "always",
+       "question": {
+        "key": null,
+        "text": "Does anything shut it down automatically?",
+        "source": "core",
+        "from": "g4catalog.Capability.question"
+       },
+       "off_means": {
+        "key": null,
+        "text": "the system is allowed to run past every protective limit",
+        "source": "core",
+        "from": "g4catalog.Capability.off_means"
+       },
+       "built": true,
+       "in_study": false
+      }
+     ]
+    },
+    {
+     "id": "reliability",
+     "label": {
+      "key": null,
+      "text": "Reliability",
+      "source": "core",
+      "from": "g4catalog.FIELDS"
+     },
+     "capabilities": [
+      {
+       "id": "reliability",
+       "label": {
+        "key": null,
+        "text": "Failure and availability",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "provides": [
+        "failure_rate",
+        "availability",
+        "survival"
+       ],
+       "applies_to": [
+        "Body 1"
+       ],
+       "applies_when": "always",
+       "question": {
+        "key": null,
+        "text": "How often does it fail, and how much is it out of service?",
+        "source": "core",
+        "from": "g4catalog.Capability.question"
+       },
+       "off_means": {
+        "key": null,
+        "text": "every component works perfectly for the whole run",
+        "source": "core",
+        "from": "g4catalog.Capability.off_means"
+       },
+       "built": true,
+       "in_study": false
+      },
+      {
+       "id": "conservation",
+       "label": {
+        "key": null,
+        "text": "Whether the accounting closed",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "provides": [
+        "energy_balance",
+        "species_balance",
+        "energy_in"
+       ],
+       "applies_to": [
+        "Body 1"
+       ],
+       "applies_when": "always",
+       "question": {
+        "key": null,
+        "text": "Did every accepted step account for the energy and matter it moved?",
+        "source": "core",
+        "from": "g4catalog.Capability.question"
+       },
+       "off_means": {
+        "key": null,
+        "text": "the answer is reported without anything checking that the run conserved what it was given",
+        "source": "core",
+        "from": "g4catalog.Capability.off_means"
+       },
+       "built": true,
+       "in_study": false
+      }
+     ]
+    },
+    {
+     "id": "economics",
+     "label": {
+      "key": null,
+      "text": "Cost and waste",
+      "source": "core",
+      "from": "g4catalog.FIELDS"
+     },
+     "capabilities": [
+      {
+       "id": "cost",
+       "label": {
+        "key": null,
+        "text": "Cost",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "provides": [
+        "cost_rate",
+        "total_cost"
+       ],
+       "applies_to": [
+        "Body 1"
+       ],
+       "applies_when": "always",
+       "question": {
+        "key": null,
+        "text": "What does running this cost?",
+        "source": "core",
+        "from": "g4catalog.Capability.question"
+       },
+       "off_means": {
+        "key": null,
+        "text": "the model says nothing about money",
+        "source": "core",
+        "from": "g4catalog.Capability.off_means"
+       },
+       "built": false,
+       "in_study": false
+      },
+      {
+       "id": "waste",
+       "label": {
+        "key": null,
+        "text": "Waste",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "provides": [
+        "waste_mass"
+       ],
+       "applies_to": [
+        "Body 1"
+       ],
+       "applies_when": "always",
+       "question": {
+        "key": null,
+        "text": "How much waste comes out, and how does it classify?",
+        "source": "core",
+        "from": "g4catalog.Capability.question"
+       },
+       "off_means": {
+        "key": null,
+        "text": "activated and contaminated material is never counted",
+        "source": "core",
+        "from": "g4catalog.Capability.off_means"
+       },
+       "built": false,
+       "in_study": false
+      }
+     ]
+    },
+    {
+     "id": "biology",
+     "label": {
+      "key": null,
+      "text": "Living systems",
+      "source": "core",
+      "from": "g4catalog.FIELDS"
+     },
+     "capabilities": [
+      {
+       "id": "biological_response",
+       "label": {
+        "key": null,
+        "text": "Dose response",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "provides": [
+        "dose",
+        "survival_fraction",
+        "tcp",
+        "bed",
+        "ntcp"
+       ],
+       "applies_to": [
+        "Body 1"
+       ],
+       "applies_when": "has_matter",
+       "question": {
+        "key": null,
+        "text": "What does the dose do to the tissue?",
+        "source": "core",
+        "from": "g4catalog.Capability.question"
+       },
+       "off_means": {
+        "key": null,
+        "text": "dose is reported as energy and never as an effect",
+        "source": "core",
+        "from": "g4catalog.Capability.off_means"
+       },
+       "built": true,
+       "in_study": false
+      },
+      {
+       "id": "electrophysiology",
+       "label": {
+        "key": null,
+        "text": "Excitable tissue",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "provides": [
+        "membrane_potential",
+        "activation",
+        "block_fraction",
+        "conduction_velocity"
+       ],
+       "applies_to": [
+        "Body 1"
+       ],
+       "applies_when": "has_matter",
+       "question": {
+        "key": null,
+        "text": "Does an electrical wave travel through it?",
+        "source": "core",
+        "from": "g4catalog.Capability.question"
+       },
+       "off_means": {
+        "key": null,
+        "text": "the tissue is inert - no beat, no wave, no conduction",
+        "source": "core",
+        "from": "g4catalog.Capability.off_means"
+       },
+       "built": true,
+       "in_study": false
+      },
+      {
+       "id": "population_dynamics",
+       "label": {
+        "key": null,
+        "text": "A growing population",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "provides": [
+        "moles",
+        "heat_source",
+        "growth_rate",
+        "metabolic_heat"
+       ],
+       "applies_to": [
+        "Body 1"
+       ],
+       "applies_when": "has_matter",
+       "question": {
+        "key": null,
+        "text": "Is something in it growing and eating?",
+        "source": "core",
+        "from": "g4catalog.Capability.question"
+       },
+       "off_means": {
+        "key": null,
+        "text": "the biomass sits there as an inert species",
+        "source": "core",
+        "from": "g4catalog.Capability.off_means"
+       },
+       "built": true,
+       "in_study": false
+      }
+     ]
+    }
+   ]
+  }
+ }
+}

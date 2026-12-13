@@ -1,0 +1,137 @@
+{
+ "state": "the turn strip: what the turn changed since its snapshot",
+ "request": {
+  "method": "study.snapshot_summary",
+  "params": {
+   "id": "s1"
+  }
+ },
+ "result": {
+  "id": "s1",
+  "since": "turn 1",
+  "cards": {
+   "system": {
+    "added": [
+     "part:Bariyer AB",
+     "part:Bariyer BC",
+     "part:Hücre A",
+     "part:Hücre B",
+     "part:Hücre C"
+    ],
+    "changed": [],
+    "removed": [],
+    "count": 5,
+    "placeholders": []
+   },
+   "effects": {
+    "added": [
+     "effect:e1",
+     "effect:e3"
+    ],
+    "changed": [],
+    "removed": [],
+    "count": 2,
+    "placeholders": []
+   },
+   "question": {
+    "added": [
+     "goal:g1"
+    ],
+    "changed": [
+     "study"
+    ],
+    "removed": [],
+    "count": 2,
+    "placeholders": []
+   },
+   "model": {
+    "added": [
+     "solver:heat"
+    ],
+    "changed": [],
+    "removed": [],
+    "count": 1,
+    "placeholders": []
+   }
+  },
+  "proposals": 1,
+  "waiting": 0,
+  "line": {
+   "key": "assistant.turn.applied",
+   "text": "5 parts, 2 effects, 1 goal · 1 proposal waits",
+   "source": "app",
+   "args": {
+    "items": "5 parts, 2 effects, 1 goal · 1 proposal waits",
+    "items_args": {
+     "pieces": [
+      {
+       "key": "assistant.turn.parts.other",
+       "text": "5 parts",
+       "source": "app",
+       "args": {
+        "count": 5
+       },
+       "plural": {
+        "of": "assistant.turn.parts",
+        "count": 5
+       }
+      },
+      {
+       "key": "assistant.turn.effects.other",
+       "text": "2 effects",
+       "source": "app",
+       "args": {
+        "count": 2
+       },
+       "plural": {
+        "of": "assistant.turn.effects",
+        "count": 2
+       }
+      },
+      {
+       "key": "assistant.turn.goals.one",
+       "text": "1 goal",
+       "source": "app",
+       "args": {
+        "count": 1
+       },
+       "plural": {
+        "of": "assistant.turn.goals",
+        "count": 1
+       }
+      },
+      {
+       "key": "assistant.turn.proposals.one",
+       "text": "1 proposal waits",
+       "source": "app",
+       "args": {
+        "count": 1
+       },
+       "plural": {
+        "of": "assistant.turn.proposals",
+        "count": 1
+       }
+      }
+     ]
+    },
+    "parts": 5,
+    "effects": 2,
+    "goals": 1,
+    "proposals": 1,
+    "waiting": 0
+   }
+  },
+  "rail": {
+   "system": 5,
+   "effects": 2,
+   "question": 2,
+   "model": 1
+  },
+  "added": {
+   "system": 5,
+   "effects": 2,
+   "question": 1,
+   "model": 1
+  }
+ }
+}

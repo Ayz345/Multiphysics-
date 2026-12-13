@@ -1,0 +1,6502 @@
+{
+ "request": {
+  "jsonrpc": "2.0",
+  "id": 30,
+  "method": "catalog.goal_quantities"
+ },
+ "response": {
+  "jsonrpc": "2.0",
+  "id": 30,
+  "result": {
+   "groups": [
+    {
+     "id": "heat",
+     "label": {
+      "key": null,
+      "text": "Heat",
+      "source": "core",
+      "from": "g4catalog.FIELDS"
+     },
+     "quantities": [
+      {
+       "name": "temperature",
+       "unit": "K",
+       "help": {
+        "key": null,
+        "text": "How hot each body is",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "How hot each body is",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "K",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": "K"
+        },
+        {
+         "unit": "°C",
+         "scale": 1.0,
+         "offset": 273.15,
+         "catalogue_unit": "K"
+        }
+       ],
+       "id": "temperature",
+       "display_name": {
+        "key": null,
+        "text": "temperature",
+        "source": "study"
+       },
+       "name_source": "id",
+       "kind": "state",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "heat",
+        "chemistry"
+       ]
+      },
+      {
+       "name": "heat_source",
+       "unit": "W",
+       "help": {
+        "key": null,
+        "text": "Power deposited in a body",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Power deposited in a body",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "W",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": "W"
+        },
+        {
+         "unit": "kW",
+         "scale": 1000.0,
+         "offset": 0.0,
+         "catalogue_unit": "W"
+        },
+        {
+         "unit": "MW",
+         "scale": 1000000.0,
+         "offset": 0.0,
+         "catalogue_unit": "W"
+        }
+       ],
+       "id": "heat_source",
+       "display_name": {
+        "key": null,
+        "text": "heat source",
+        "source": "study"
+       },
+       "name_source": "id",
+       "kind": "source",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "heat",
+        "chemistry",
+        "nuclear",
+        "electrical",
+        "biology"
+       ]
+      },
+      {
+       "name": "heat_flux",
+       "unit": "W/m2",
+       "help": {
+        "key": null,
+        "text": "Power crossing a contact",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Power crossing a contact",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "W/m2",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": "W/m2"
+        }
+       ],
+       "id": "heat_flux",
+       "display_name": {
+        "key": null,
+        "text": "heat flux",
+        "source": "study"
+       },
+       "name_source": "id",
+       "kind": "source",
+       "scope": "interface",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "heat"
+       ]
+      },
+      {
+       "name": "face_power",
+       "unit": "W",
+       "help": {
+        "key": null,
+        "text": "Power crossing a contact, integrated over its area",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Power crossing a contact, integrated over its area",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "W",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": "W"
+        },
+        {
+         "unit": "kW",
+         "scale": 1000.0,
+         "offset": 0.0,
+         "catalogue_unit": "W"
+        },
+        {
+         "unit": "MW",
+         "scale": 1000000.0,
+         "offset": 0.0,
+         "catalogue_unit": "W"
+        }
+       ],
+       "id": "face_power",
+       "display_name": {
+        "key": null,
+        "text": "face power",
+        "source": "study"
+       },
+       "name_source": "id",
+       "kind": "source",
+       "scope": "interface",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "heat"
+       ]
+      },
+      {
+       "name": "melt_fraction",
+       "unit": "",
+       "help": {
+        "key": null,
+        "text": "Fraction melted",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Fraction melted",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": ""
+        }
+       ],
+       "id": "melt_fraction",
+       "display_name": {
+        "key": null,
+        "text": "Fraction melted",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "name_source": "g4catalog.Quantity.help",
+       "kind": "source",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "heat"
+       ]
+      },
+      {
+       "name": "melted_mass",
+       "unit": "kg",
+       "help": {
+        "key": null,
+        "text": "How much of it is liquid",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "How much of it is liquid",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "kg",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": "kg"
+        }
+       ],
+       "id": "melted_mass",
+       "display_name": {
+        "key": null,
+        "text": "melted mass",
+        "source": "study"
+       },
+       "name_source": "id",
+       "kind": "derived",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "heat"
+       ]
+      },
+      {
+       "name": "coolant_temperature",
+       "unit": "K",
+       "help": {
+        "key": null,
+        "text": "The fluid temperature the wall's cooled face is exchanging against",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "The fluid temperature the wall's cooled face is exchanging against",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "K",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": "K"
+        },
+        {
+         "unit": "°C",
+         "scale": 1.0,
+         "offset": 273.15,
+         "catalogue_unit": "K"
+        }
+       ],
+       "id": "coolant_temperature",
+       "display_name": {
+        "key": null,
+        "text": "coolant temperature",
+        "source": "study"
+       },
+       "name_source": "id",
+       "kind": "derived",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "heat"
+       ]
+      },
+      {
+       "name": "wall_surface",
+       "unit": "K",
+       "help": {
+        "key": null,
+        "text": "The wetted surface itself, which is not the outermost cell's centre",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "The wetted surface itself, which is not the outermost cell's centre",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "K",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": "K"
+        },
+        {
+         "unit": "°C",
+         "scale": 1.0,
+         "offset": 273.15,
+         "catalogue_unit": "K"
+        }
+       ],
+       "id": "wall_surface",
+       "display_name": {
+        "key": null,
+        "text": "wall surface",
+        "source": "study"
+       },
+       "name_source": "id",
+       "kind": "derived",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "heat"
+       ]
+      },
+      {
+       "name": "coolant_outlet",
+       "unit": "K",
+       "help": {
+        "key": null,
+        "text": "What the stream leaves at, having picked the heat up",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "What the stream leaves at, having picked the heat up",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "K",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": "K"
+        },
+        {
+         "unit": "°C",
+         "scale": 1.0,
+         "offset": 273.15,
+         "catalogue_unit": "K"
+        }
+       ],
+       "id": "coolant_outlet",
+       "display_name": {
+        "key": null,
+        "text": "coolant outlet",
+        "source": "study"
+       },
+       "name_source": "id",
+       "kind": "derived",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "heat"
+       ]
+      },
+      {
+       "name": "interface_power",
+       "unit": "W",
+       "help": {
+        "key": null,
+        "text": "Power crossing from the solid into the fluid",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Power crossing from the solid into the fluid",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "W",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": "W"
+        },
+        {
+         "unit": "kW",
+         "scale": 1000.0,
+         "offset": 0.0,
+         "catalogue_unit": "W"
+        },
+        {
+         "unit": "MW",
+         "scale": 1000000.0,
+         "offset": 0.0,
+         "catalogue_unit": "W"
+        }
+       ],
+       "id": "interface_power",
+       "display_name": {
+        "key": null,
+        "text": "interface power",
+        "source": "study"
+       },
+       "name_source": "id",
+       "kind": "derived",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "heat"
+       ]
+      },
+      {
+       "name": "interface_balance",
+       "unit": "",
+       "help": {
+        "key": null,
+        "text": "What the two sides of that interface disagree by, relative to what crosses it - zero by construction, and reported so that stays checkable",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "What the two sides of that interface disagree by, relative to what crosses it - zero by construction, and reported so that stays checkable",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": ""
+        }
+       ],
+       "id": "interface_balance",
+       "display_name": {
+        "key": null,
+        "text": "interface balance",
+        "source": "study"
+       },
+       "name_source": "id",
+       "kind": "derived",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "heat"
+       ]
+      },
+      {
+       "name": "gap_width",
+       "unit": "m",
+       "help": {
+        "key": null,
+        "text": "How wide the gap against this body currently is",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "How wide the gap against this body currently is",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "m",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": "m"
+        },
+        {
+         "unit": "mm",
+         "scale": 0.001,
+         "offset": 0.0,
+         "catalogue_unit": "m"
+        },
+        {
+         "unit": "cm",
+         "scale": 0.01,
+         "offset": 0.0,
+         "catalogue_unit": "m"
+        },
+        {
+         "unit": "km",
+         "scale": 1000.0,
+         "offset": 0.0,
+         "catalogue_unit": "m"
+        }
+       ],
+       "id": "gap_width",
+       "display_name": {
+        "key": null,
+        "text": "gap width",
+        "source": "study"
+       },
+       "name_source": "id",
+       "kind": "derived",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "heat"
+       ]
+      },
+      {
+       "name": "gap_conductance",
+       "unit": "W/m2/K",
+       "help": {
+        "key": null,
+        "text": "What that gap currently conducts",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "What that gap currently conducts",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "W/m2/K",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": "W/m2/K"
+        }
+       ],
+       "id": "gap_conductance",
+       "display_name": {
+        "key": null,
+        "text": "gap conductance",
+        "source": "study"
+       },
+       "name_source": "id",
+       "kind": "derived",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "heat"
+       ]
+      },
+      {
+       "name": "gap_closed",
+       "unit": "",
+       "help": {
+        "key": null,
+        "text": "1 once the surfaces have met and the width is the roughness floor - past which this models no contact pressure and no solid-to-solid conduction",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "1 once the surfaces have met and the width is the roughness floor - past which this models no contact pressure and no solid-to-solid conduction",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": ""
+        }
+       ],
+       "id": "gap_closed",
+       "display_name": {
+        "key": null,
+        "text": "gap closed",
+        "source": "study"
+       },
+       "name_source": "id",
+       "kind": "derived",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "heat"
+       ]
+      },
+      {
+       "name": "temperature_max",
+       "unit": "K",
+       "help": {
+        "key": null,
+        "text": "Hottest node in the stack",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Hottest node in the stack",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "K",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": "K"
+        },
+        {
+         "unit": "°C",
+         "scale": 1.0,
+         "offset": 273.15,
+         "catalogue_unit": "K"
+        }
+       ],
+       "id": "temperature_max",
+       "display_name": {
+        "key": null,
+        "text": "temperature max",
+        "source": "study"
+       },
+       "name_source": "id",
+       "kind": "derived",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "heat"
+       ]
+      },
+      {
+       "name": "temperature_back",
+       "unit": "K",
+       "help": {
+        "key": null,
+        "text": "Temperature at the far face",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Temperature at the far face",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "K",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": "K"
+        },
+        {
+         "unit": "°C",
+         "scale": 1.0,
+         "offset": 273.15,
+         "catalogue_unit": "K"
+        }
+       ],
+       "id": "temperature_back",
+       "display_name": {
+        "key": null,
+        "text": "Temperature at the far face",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "name_source": "g4catalog.Quantity.help",
+       "kind": "derived",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "heat"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "mechanics",
+     "label": {
+      "key": null,
+      "text": "Mechanics",
+      "source": "core",
+      "from": "g4catalog.FIELDS"
+     },
+     "quantities": [
+      {
+       "name": "stress_vm",
+       "unit": "Pa",
+       "help": {
+        "key": null,
+        "text": "Von Mises equivalent stress",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Von Mises equivalent stress",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "Pa",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": "Pa"
+        },
+        {
+         "unit": "kPa",
+         "scale": 1000.0,
+         "offset": 0.0,
+         "catalogue_unit": "Pa"
+        },
+        {
+         "unit": "MPa",
+         "scale": 1000000.0,
+         "offset": 0.0,
+         "catalogue_unit": "Pa"
+        },
+        {
+         "unit": "GPa",
+         "scale": 1000000000.0,
+         "offset": 0.0,
+         "catalogue_unit": "Pa"
+        },
+        {
+         "unit": "bar",
+         "scale": 100000.0,
+         "offset": 0.0,
+         "catalogue_unit": "Pa"
+        },
+        {
+         "unit": "atm",
+         "scale": 101325.0,
+         "offset": 0.0,
+         "catalogue_unit": "Pa"
+        }
+       ],
+       "id": "stress_vm",
+       "display_name": {
+        "key": null,
+        "text": "Von Mises equivalent stress",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "name_source": "g4catalog.Quantity.help",
+       "kind": "state",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "mechanics"
+       ]
+      },
+      {
+       "name": "stress",
+       "unit": "Pa",
+       "help": {
+        "key": null,
+        "text": "Stress tensor at each place, xx yy zz xy yz xz",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Stress tensor at each place, xx yy zz xy yz xz",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "Pa",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": "Pa"
+        },
+        {
+         "unit": "kPa",
+         "scale": 1000.0,
+         "offset": 0.0,
+         "catalogue_unit": "Pa"
+        },
+        {
+         "unit": "MPa",
+         "scale": 1000000.0,
+         "offset": 0.0,
+         "catalogue_unit": "Pa"
+        },
+        {
+         "unit": "GPa",
+         "scale": 1000000000.0,
+         "offset": 0.0,
+         "catalogue_unit": "Pa"
+        },
+        {
+         "unit": "bar",
+         "scale": 100000.0,
+         "offset": 0.0,
+         "catalogue_unit": "Pa"
+        },
+        {
+         "unit": "atm",
+         "scale": 101325.0,
+         "offset": 0.0,
+         "catalogue_unit": "Pa"
+        }
+       ],
+       "id": "stress",
+       "display_name": {
+        "key": null,
+        "text": "stress",
+        "source": "study"
+       },
+       "name_source": "id",
+       "kind": "derived",
+       "scope": "region",
+       "components": 6,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "mechanics"
+       ]
+      },
+      {
+       "name": "strain",
+       "unit": "",
+       "help": {
+        "key": null,
+        "text": "Total strain, all mechanisms summed",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Total strain, all mechanisms summed",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": ""
+        }
+       ],
+       "id": "strain",
+       "display_name": {
+        "key": null,
+        "text": "Total strain",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "name_source": "g4catalog.Quantity.help",
+       "kind": "state",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "mechanics"
+       ]
+      },
+      {
+       "name": "strain_rate",
+       "unit": "1/s",
+       "help": {
+        "key": null,
+        "text": "Contributions to strain add",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Contributions to strain add",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "1/s",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": "1/s"
+        }
+       ],
+       "id": "strain_rate",
+       "display_name": {
+        "key": null,
+        "text": "Imposed strain rate",
+        "source": "core",
+        "from": "g4catalog.Load.label"
+       },
+       "name_source": "g4catalog.Load.label",
+       "kind": "source",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "mechanics"
+       ]
+      },
+      {
+       "name": "displacement",
+       "unit": "m",
+       "help": {
+        "key": null,
+        "text": "Deflection",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Deflection",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "m",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": "m"
+        },
+        {
+         "unit": "mm",
+         "scale": 0.001,
+         "offset": 0.0,
+         "catalogue_unit": "m"
+        },
+        {
+         "unit": "cm",
+         "scale": 0.01,
+         "offset": 0.0,
+         "catalogue_unit": "m"
+        },
+        {
+         "unit": "km",
+         "scale": 1000.0,
+         "offset": 0.0,
+         "catalogue_unit": "m"
+        }
+       ],
+       "id": "displacement",
+       "display_name": {
+        "key": null,
+        "text": "displacement",
+        "source": "study"
+       },
+       "name_source": "id",
+       "kind": "derived",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "mechanics"
+       ]
+      },
+      {
+       "name": "displacement_vector",
+       "unit": "m",
+       "help": {
+        "key": null,
+        "text": "Displacement at each place, x y z in the mesh's own frame",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Displacement at each place, x y z in the mesh's own frame",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "m",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": "m"
+        },
+        {
+         "unit": "mm",
+         "scale": 0.001,
+         "offset": 0.0,
+         "catalogue_unit": "m"
+        },
+        {
+         "unit": "cm",
+         "scale": 0.01,
+         "offset": 0.0,
+         "catalogue_unit": "m"
+        },
+        {
+         "unit": "km",
+         "scale": 1000.0,
+         "offset": 0.0,
+         "catalogue_unit": "m"
+        }
+       ],
+       "id": "displacement_vector",
+       "display_name": {
+        "key": null,
+        "text": "displacement vector",
+        "source": "study"
+       },
+       "name_source": "id",
+       "kind": "derived",
+       "scope": "region",
+       "components": 3,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "mechanics",
+        "heat"
+       ]
+      },
+      {
+       "name": "crack_length",
+       "unit": "m",
+       "help": {
+        "key": null,
+        "text": "Representative crack size",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Representative crack size",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "m",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": "m"
+        },
+        {
+         "unit": "mm",
+         "scale": 0.001,
+         "offset": 0.0,
+         "catalogue_unit": "m"
+        },
+        {
+         "unit": "cm",
+         "scale": 0.01,
+         "offset": 0.0,
+         "catalogue_unit": "m"
+        },
+        {
+         "unit": "km",
+         "scale": 1000.0,
+         "offset": 0.0,
+         "catalogue_unit": "m"
+        }
+       ],
+       "id": "crack_length",
+       "display_name": {
+        "key": null,
+        "text": "Representative crack size",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "name_source": "g4catalog.Quantity.help",
+       "kind": "state",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "mechanics"
+       ]
+      },
+      {
+       "name": "fatigue_usage",
+       "unit": "",
+       "help": {
+        "key": null,
+        "text": "Cumulative damage fraction, 1 = spent",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Cumulative damage fraction, 1 = spent",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": ""
+        }
+       ],
+       "id": "fatigue_usage",
+       "display_name": {
+        "key": null,
+        "text": "fatigue usage",
+        "source": "study"
+       },
+       "name_source": "id",
+       "kind": "state",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "mechanics"
+       ]
+      },
+      {
+       "name": "dbtt_shift",
+       "unit": "K",
+       "help": {
+        "key": null,
+        "text": "Ductile-to-brittle transition shift",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Ductile-to-brittle transition shift",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "K",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": "K"
+        },
+        {
+         "unit": "°C",
+         "scale": 1.0,
+         "offset": 273.15,
+         "catalogue_unit": "K"
+        }
+       ],
+       "id": "dbtt_shift",
+       "display_name": {
+        "key": null,
+        "text": "Ductile-to-brittle transition shift",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "name_source": "g4catalog.Quantity.help",
+       "kind": "state",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "mechanics"
+       ]
+      },
+      {
+       "name": "swelling",
+       "unit": "",
+       "help": {
+        "key": null,
+        "text": "Volumetric swelling fraction",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Volumetric swelling fraction",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": ""
+        }
+       ],
+       "id": "swelling",
+       "display_name": {
+        "key": null,
+        "text": "Volumetric swelling fraction",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "name_source": "g4catalog.Quantity.help",
+       "kind": "state",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "mechanics"
+       ]
+      },
+      {
+       "name": "creep_strain",
+       "unit": "",
+       "help": {
+        "key": null,
+        "text": "Irreversible strain from creep",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Irreversible strain from creep",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": ""
+        }
+       ],
+       "id": "creep_strain",
+       "display_name": {
+        "key": null,
+        "text": "Irreversible strain from creep",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "name_source": "g4catalog.Quantity.help",
+       "kind": "state",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "mechanics"
+       ]
+      },
+      {
+       "name": "creep_life_fraction",
+       "unit": "",
+       "help": {
+        "key": null,
+        "text": "Creep life used, 1 = ruptured",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Creep life used, 1 = ruptured",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": ""
+        }
+       ],
+       "id": "creep_life_fraction",
+       "display_name": {
+        "key": null,
+        "text": "Creep life used",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "name_source": "g4catalog.Quantity.help",
+       "kind": "state",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "mechanics"
+       ]
+      },
+      {
+       "name": "creep_rate",
+       "unit": "1/s",
+       "help": {
+        "key": null,
+        "text": "Instantaneous creep rate",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Instantaneous creep rate",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "1/s",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": "1/s"
+        }
+       ],
+       "id": "creep_rate",
+       "display_name": {
+        "key": null,
+        "text": "Instantaneous creep rate",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "name_source": "g4catalog.Quantity.help",
+       "kind": "derived",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "mechanics"
+       ]
+      },
+      {
+       "name": "time_to_rupture",
+       "unit": "s",
+       "help": {
+        "key": null,
+        "text": "Time to creep rupture at the current stress and temperature",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Time to creep rupture at the current stress and temperature",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "s",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": "s"
+        },
+        {
+         "unit": "min",
+         "scale": 60.0,
+         "offset": 0.0,
+         "catalogue_unit": "s"
+        },
+        {
+         "unit": "h",
+         "scale": 3600.0,
+         "offset": 0.0,
+         "catalogue_unit": "s"
+        },
+        {
+         "unit": "d",
+         "scale": 86400.0,
+         "offset": 0.0,
+         "catalogue_unit": "s"
+        },
+        {
+         "unit": "y",
+         "scale": 31557600.0,
+         "offset": 0.0,
+         "catalogue_unit": "s"
+        }
+       ],
+       "id": "time_to_rupture",
+       "display_name": {
+        "key": null,
+        "text": "time to rupture",
+        "source": "study"
+       },
+       "name_source": "id",
+       "kind": "derived",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "mechanics"
+       ]
+      },
+      {
+       "name": "stress_relaxation",
+       "unit": "Pa",
+       "help": {
+        "key": null,
+        "text": "Stress shed by creep, where the body is held to a strain",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Stress shed by creep, where the body is held to a strain",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "Pa",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": "Pa"
+        },
+        {
+         "unit": "kPa",
+         "scale": 1000.0,
+         "offset": 0.0,
+         "catalogue_unit": "Pa"
+        },
+        {
+         "unit": "MPa",
+         "scale": 1000000.0,
+         "offset": 0.0,
+         "catalogue_unit": "Pa"
+        },
+        {
+         "unit": "GPa",
+         "scale": 1000000000.0,
+         "offset": 0.0,
+         "catalogue_unit": "Pa"
+        },
+        {
+         "unit": "bar",
+         "scale": 100000.0,
+         "offset": 0.0,
+         "catalogue_unit": "Pa"
+        },
+        {
+         "unit": "atm",
+         "scale": 101325.0,
+         "offset": 0.0,
+         "catalogue_unit": "Pa"
+        }
+       ],
+       "id": "stress_relaxation",
+       "display_name": {
+        "key": null,
+        "text": "Stress shed by creep",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "name_source": "g4catalog.Quantity.help",
+       "kind": "derived",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "mechanics"
+       ]
+      },
+      {
+       "name": "thermal_strain",
+       "unit": "",
+       "help": {
+        "key": null,
+        "text": "Strain from expansion alone",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Strain from expansion alone",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": ""
+        }
+       ],
+       "id": "thermal_strain",
+       "display_name": {
+        "key": null,
+        "text": "Strain from expansion alone",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "name_source": "g4catalog.Quantity.help",
+       "kind": "derived",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "mechanics"
+       ]
+      },
+      {
+       "name": "stress_radial",
+       "unit": "Pa",
+       "help": {
+        "key": null,
+        "text": "Peak stress through the thickness, zero at a free surface",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Peak stress through the thickness, zero at a free surface",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "Pa",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": "Pa"
+        },
+        {
+         "unit": "kPa",
+         "scale": 1000.0,
+         "offset": 0.0,
+         "catalogue_unit": "Pa"
+        },
+        {
+         "unit": "MPa",
+         "scale": 1000000.0,
+         "offset": 0.0,
+         "catalogue_unit": "Pa"
+        },
+        {
+         "unit": "GPa",
+         "scale": 1000000000.0,
+         "offset": 0.0,
+         "catalogue_unit": "Pa"
+        },
+        {
+         "unit": "bar",
+         "scale": 100000.0,
+         "offset": 0.0,
+         "catalogue_unit": "Pa"
+        },
+        {
+         "unit": "atm",
+         "scale": 101325.0,
+         "offset": 0.0,
+         "catalogue_unit": "Pa"
+        }
+       ],
+       "id": "stress_radial",
+       "display_name": {
+        "key": null,
+        "text": "Peak stress through the thickness",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "name_source": "g4catalog.Quantity.help",
+       "kind": "derived",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "mechanics"
+       ]
+      },
+      {
+       "name": "stress_hoop",
+       "unit": "Pa",
+       "help": {
+        "key": null,
+        "text": "Peak stress around the body - what opens a radial crack",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Peak stress around the body - what opens a radial crack",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "Pa",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": "Pa"
+        },
+        {
+         "unit": "kPa",
+         "scale": 1000.0,
+         "offset": 0.0,
+         "catalogue_unit": "Pa"
+        },
+        {
+         "unit": "MPa",
+         "scale": 1000000.0,
+         "offset": 0.0,
+         "catalogue_unit": "Pa"
+        },
+        {
+         "unit": "GPa",
+         "scale": 1000000000.0,
+         "offset": 0.0,
+         "catalogue_unit": "Pa"
+        },
+        {
+         "unit": "bar",
+         "scale": 100000.0,
+         "offset": 0.0,
+         "catalogue_unit": "Pa"
+        },
+        {
+         "unit": "atm",
+         "scale": 101325.0,
+         "offset": 0.0,
+         "catalogue_unit": "Pa"
+        }
+       ],
+       "id": "stress_hoop",
+       "display_name": {
+        "key": null,
+        "text": "Peak stress around the body",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "name_source": "g4catalog.Quantity.help",
+       "kind": "derived",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "mechanics"
+       ]
+      },
+      {
+       "name": "stress_axial",
+       "unit": "Pa",
+       "help": {
+        "key": null,
+        "text": "Peak stress along the body",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Peak stress along the body",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "Pa",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": "Pa"
+        },
+        {
+         "unit": "kPa",
+         "scale": 1000.0,
+         "offset": 0.0,
+         "catalogue_unit": "Pa"
+        },
+        {
+         "unit": "MPa",
+         "scale": 1000000.0,
+         "offset": 0.0,
+         "catalogue_unit": "Pa"
+        },
+        {
+         "unit": "GPa",
+         "scale": 1000000000.0,
+         "offset": 0.0,
+         "catalogue_unit": "Pa"
+        },
+        {
+         "unit": "bar",
+         "scale": 100000.0,
+         "offset": 0.0,
+         "catalogue_unit": "Pa"
+        },
+        {
+         "unit": "atm",
+         "scale": 101325.0,
+         "offset": 0.0,
+         "catalogue_unit": "Pa"
+        }
+       ],
+       "id": "stress_axial",
+       "display_name": {
+        "key": null,
+        "text": "Peak stress along the body",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "name_source": "g4catalog.Quantity.help",
+       "kind": "derived",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "mechanics"
+       ]
+      },
+      {
+       "name": "stress_intensity",
+       "unit": "Pa.m0.5",
+       "help": {
+        "key": null,
+        "text": "Stress intensity range at the crack tip",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Stress intensity range at the crack tip",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "Pa.m0.5",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": "Pa.m0.5"
+        }
+       ],
+       "id": "stress_intensity",
+       "display_name": {
+        "key": null,
+        "text": "stress intensity",
+        "source": "study"
+       },
+       "name_source": "id",
+       "kind": "derived",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "mechanics"
+       ]
+      },
+      {
+       "name": "toughness",
+       "unit": "Pa.m0.5",
+       "help": {
+        "key": null,
+        "text": "Fracture toughness, after whatever irradiation has done to it",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Fracture toughness, after whatever irradiation has done to it",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "Pa.m0.5",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": "Pa.m0.5"
+        }
+       ],
+       "id": "toughness",
+       "display_name": {
+        "key": null,
+        "text": "Fracture toughness",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "name_source": "g4catalog.Quantity.help",
+       "kind": "derived",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "mechanics"
+       ]
+      },
+      {
+       "name": "toughness_margin",
+       "unit": "",
+       "help": {
+        "key": null,
+        "text": "Fracture toughness over the stress intensity, 1 = about to run",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Fracture toughness over the stress intensity, 1 = about to run",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": ""
+        }
+       ],
+       "id": "toughness_margin",
+       "display_name": {
+        "key": null,
+        "text": "toughness margin",
+        "source": "study"
+       },
+       "name_source": "id",
+       "kind": "derived",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "mechanics"
+       ]
+      },
+      {
+       "name": "yield_margin",
+       "unit": "",
+       "help": {
+        "key": null,
+        "text": "Yield strength over stress",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Yield strength over stress",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": ""
+        }
+       ],
+       "id": "yield_margin",
+       "display_name": {
+        "key": null,
+        "text": "Yield strength over stress",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "name_source": "g4catalog.Quantity.help",
+       "kind": "derived",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "mechanics"
+       ]
+      },
+      {
+       "name": "cycles_to_failure",
+       "unit": "",
+       "help": {
+        "key": null,
+        "text": "Allowable cycles at the present amplitude",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Allowable cycles at the present amplitude",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": ""
+        }
+       ],
+       "id": "cycles_to_failure",
+       "display_name": {
+        "key": null,
+        "text": "cycles to failure",
+        "source": "study"
+       },
+       "name_source": "id",
+       "kind": "derived",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "mechanics"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "fluids",
+     "label": {
+      "key": null,
+      "text": "Fluids",
+      "source": "core",
+      "from": "g4catalog.FIELDS"
+     },
+     "quantities": [
+      {
+       "name": "pressure",
+       "unit": "Pa",
+       "help": {
+        "key": null,
+        "text": "Internal or ambient pressure",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Internal or ambient pressure",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "Pa",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": "Pa"
+        },
+        {
+         "unit": "kPa",
+         "scale": 1000.0,
+         "offset": 0.0,
+         "catalogue_unit": "Pa"
+        },
+        {
+         "unit": "MPa",
+         "scale": 1000000.0,
+         "offset": 0.0,
+         "catalogue_unit": "Pa"
+        },
+        {
+         "unit": "GPa",
+         "scale": 1000000000.0,
+         "offset": 0.0,
+         "catalogue_unit": "Pa"
+        },
+        {
+         "unit": "bar",
+         "scale": 100000.0,
+         "offset": 0.0,
+         "catalogue_unit": "Pa"
+        },
+        {
+         "unit": "atm",
+         "scale": 101325.0,
+         "offset": 0.0,
+         "catalogue_unit": "Pa"
+        }
+       ],
+       "id": "pressure",
+       "display_name": {
+        "key": null,
+        "text": "Internal or ambient pressure",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "name_source": "g4catalog.Quantity.help",
+       "kind": "state",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "fluids",
+        "materials"
+       ]
+      },
+      {
+       "name": "force",
+       "unit": "N",
+       "help": {
+        "key": null,
+        "text": "A force applied from outside",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "A force applied from outside",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "N",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": "N"
+        }
+       ],
+       "id": "force",
+       "display_name": {
+        "key": null,
+        "text": "force",
+        "source": "study"
+       },
+       "name_source": "id",
+       "kind": "source",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "fluids"
+       ]
+      },
+      {
+       "name": "mass_flow",
+       "unit": "kg/s",
+       "help": {
+        "key": null,
+        "text": "Flow between bodies",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Flow between bodies",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "kg/s",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": "kg/s"
+        }
+       ],
+       "id": "mass_flow",
+       "display_name": {
+        "key": null,
+        "text": "Flow between bodies",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "name_source": "g4catalog.Quantity.help",
+       "kind": "state",
+       "scope": "interface",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "fluids"
+       ]
+      },
+      {
+       "name": "velocity",
+       "unit": "m/s",
+       "help": {
+        "key": null,
+        "text": "Bulk flow speed",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Bulk flow speed",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "m/s",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": "m/s"
+        }
+       ],
+       "id": "velocity",
+       "display_name": {
+        "key": null,
+        "text": "velocity",
+        "source": "study"
+       },
+       "name_source": "id",
+       "kind": "derived",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "fluids"
+       ]
+      },
+      {
+       "name": "energy_balance",
+       "unit": "",
+       "help": {
+        "key": null,
+        "text": "What this body holds against what crossed into it, relative to the larger of the two - measured off the state rather than the derivative, so it is what the run did and not an identity",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "What this body holds against what crossed into it, relative to the larger of the two - measured off the state rather than the derivative, so it is what the run did and not an identity",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": ""
+        }
+       ],
+       "id": "energy_balance",
+       "display_name": {
+        "key": null,
+        "text": "energy balance",
+        "source": "study"
+       },
+       "name_source": "id",
+       "kind": "derived",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "fluids",
+        "reliability"
+       ]
+      },
+      {
+       "name": "wake_deficit",
+       "unit": "",
+       "help": {
+        "key": null,
+        "text": "Velocity lost to upstream wakes",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Velocity lost to upstream wakes",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": ""
+        }
+       ],
+       "id": "wake_deficit",
+       "display_name": {
+        "key": null,
+        "text": "Velocity lost to upstream wakes",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "name_source": "g4catalog.Quantity.help",
+       "kind": "derived",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "fluids"
+       ]
+      },
+      {
+       "name": "turbulence",
+       "unit": "",
+       "help": {
+        "key": null,
+        "text": "Turbulence intensity - what makes a load fluctuate rather than sit",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Turbulence intensity - what makes a load fluctuate rather than sit",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": ""
+        }
+       ],
+       "id": "turbulence",
+       "display_name": {
+        "key": null,
+        "text": "Turbulence intensity",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "name_source": "g4catalog.Quantity.help",
+       "kind": "source",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "fluids"
+       ]
+      },
+      {
+       "name": "power_output",
+       "unit": "W",
+       "help": {
+        "key": null,
+        "text": "Useful power a body produces",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Useful power a body produces",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "W",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": "W"
+        },
+        {
+         "unit": "kW",
+         "scale": 1000.0,
+         "offset": 0.0,
+         "catalogue_unit": "W"
+        },
+        {
+         "unit": "MW",
+         "scale": 1000000.0,
+         "offset": 0.0,
+         "catalogue_unit": "W"
+        }
+       ],
+       "id": "power_output",
+       "display_name": {
+        "key": null,
+        "text": "power output",
+        "source": "study"
+       },
+       "name_source": "id",
+       "kind": "derived",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "fluids"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "chemistry",
+     "label": {
+      "key": null,
+      "text": "Chemistry",
+      "source": "core",
+      "from": "g4catalog.FIELDS"
+     },
+     "quantities": [
+      {
+       "name": "moles",
+       "unit": "mol",
+       "help": {
+        "key": null,
+        "text": "Amount of each species present",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Amount of each species present",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "mol",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": "mol"
+        }
+       ],
+       "id": "moles",
+       "display_name": {
+        "key": null,
+        "text": "moles",
+        "source": "study"
+       },
+       "name_source": "id",
+       "kind": "state",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "chemistry",
+        "materials",
+        "biology"
+       ]
+      },
+      {
+       "name": "oxide_thickness",
+       "unit": "m",
+       "help": {
+        "key": null,
+        "text": "Grown corrosion layer",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Grown corrosion layer",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "m",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": "m"
+        },
+        {
+         "unit": "mm",
+         "scale": 0.001,
+         "offset": 0.0,
+         "catalogue_unit": "m"
+        },
+        {
+         "unit": "cm",
+         "scale": 0.01,
+         "offset": 0.0,
+         "catalogue_unit": "m"
+        },
+        {
+         "unit": "km",
+         "scale": 1000.0,
+         "offset": 0.0,
+         "catalogue_unit": "m"
+        }
+       ],
+       "id": "oxide_thickness",
+       "display_name": {
+        "key": null,
+        "text": "oxide thickness",
+        "source": "study"
+       },
+       "name_source": "id",
+       "kind": "state",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "chemistry"
+       ]
+      },
+      {
+       "name": "wall_loss",
+       "unit": "m",
+       "help": {
+        "key": null,
+        "text": "Metal consumed by corrosion",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Metal consumed by corrosion",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "m",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": "m"
+        },
+        {
+         "unit": "mm",
+         "scale": 0.001,
+         "offset": 0.0,
+         "catalogue_unit": "m"
+        },
+        {
+         "unit": "cm",
+         "scale": 0.01,
+         "offset": 0.0,
+         "catalogue_unit": "m"
+        },
+        {
+         "unit": "km",
+         "scale": 1000.0,
+         "offset": 0.0,
+         "catalogue_unit": "m"
+        }
+       ],
+       "id": "wall_loss",
+       "display_name": {
+        "key": null,
+        "text": "wall loss",
+        "source": "study"
+       },
+       "name_source": "id",
+       "kind": "state",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "chemistry",
+        "materials"
+       ]
+      },
+      {
+       "name": "reaction_heat",
+       "unit": "W",
+       "help": {
+        "key": null,
+        "text": "Power the reactions are releasing - negative if they are absorbing it",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Power the reactions are releasing - negative if they are absorbing it",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "W",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": "W"
+        },
+        {
+         "unit": "kW",
+         "scale": 1000.0,
+         "offset": 0.0,
+         "catalogue_unit": "W"
+        },
+        {
+         "unit": "MW",
+         "scale": 1000000.0,
+         "offset": 0.0,
+         "catalogue_unit": "W"
+        }
+       ],
+       "id": "reaction_heat",
+       "display_name": {
+        "key": null,
+        "text": "reaction heat",
+        "source": "study"
+       },
+       "name_source": "id",
+       "kind": "derived",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "chemistry"
+       ]
+      },
+      {
+       "name": "rate_ratio",
+       "unit": "",
+       "help": {
+        "key": null,
+        "text": "The body's real reaction rate over the rate at its mean temperature - a temperature-spread diagnostic only, and not a test of whether the uniform-composition assumption holds",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "The body's real reaction rate over the rate at its mean temperature - a temperature-spread diagnostic only, and not a test of whether the uniform-composition assumption holds",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": ""
+        }
+       ],
+       "id": "rate_ratio",
+       "display_name": {
+        "key": null,
+        "text": "rate ratio",
+        "source": "study"
+       },
+       "name_source": "id",
+       "kind": "derived",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "chemistry"
+       ]
+      },
+      {
+       "name": "corrosion_rate",
+       "unit": "m/s",
+       "help": {
+        "key": null,
+        "text": "Metal or scale rate now",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Metal or scale rate now",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "m/s",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": "m/s"
+        }
+       ],
+       "id": "corrosion_rate",
+       "display_name": {
+        "key": null,
+        "text": "corrosion rate",
+        "source": "study"
+       },
+       "name_source": "id",
+       "kind": "derived",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "chemistry"
+       ]
+      },
+      {
+       "name": "current_density",
+       "unit": "A/m2",
+       "help": {
+        "key": null,
+        "text": "Corrosion or deposition current density",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Corrosion or deposition current density",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "A/m2",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": "A/m2"
+        }
+       ],
+       "id": "current_density",
+       "display_name": {
+        "key": null,
+        "text": "Corrosion or deposition current density",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "name_source": "g4catalog.Quantity.help",
+       "kind": "derived",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "chemistry"
+       ]
+      },
+      {
+       "name": "reaction_rate",
+       "unit": "mol/s",
+       "help": {
+        "key": null,
+        "text": "Global reaction rate",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Global reaction rate",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "mol/s",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": "mol/s"
+        }
+       ],
+       "id": "reaction_rate",
+       "display_name": {
+        "key": null,
+        "text": "Global reaction rate",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "name_source": "g4catalog.Quantity.help",
+       "kind": "derived",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "chemistry"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "materials",
+     "label": {
+      "key": null,
+      "text": "Materials",
+      "source": "core",
+      "from": "g4catalog.FIELDS"
+     },
+     "quantities": [
+      {
+       "name": "dpa",
+       "unit": "dpa",
+       "help": {
+        "key": null,
+        "text": "Displacements per atom",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Displacements per atom",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "dpa",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": "dpa"
+        }
+       ],
+       "id": "dpa",
+       "display_name": {
+        "key": null,
+        "text": "dpa",
+        "source": "study"
+       },
+       "name_source": "id",
+       "kind": "state",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "materials"
+       ]
+      },
+      {
+       "name": "defect_conc",
+       "unit": "at.frac",
+       "help": {
+        "key": null,
+        "text": "Vacancy and interstitial fractions",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Vacancy and interstitial fractions",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "at.frac",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": "at.frac"
+        }
+       ],
+       "id": "defect_conc",
+       "display_name": {
+        "key": null,
+        "text": "defect conc",
+        "source": "study"
+       },
+       "name_source": "id",
+       "kind": "state",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "materials"
+       ]
+      },
+      {
+       "name": "gas_produced",
+       "unit": "mol",
+       "help": {
+        "key": null,
+        "text": "Helium or fission gas generated",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Helium or fission gas generated",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "mol",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": "mol"
+        }
+       ],
+       "id": "gas_produced",
+       "display_name": {
+        "key": null,
+        "text": "Helium or fission gas generated",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "name_source": "g4catalog.Quantity.help",
+       "kind": "state",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "materials"
+       ]
+      },
+      {
+       "name": "grain_size",
+       "unit": "m",
+       "help": {
+        "key": null,
+        "text": "Mean grain diameter",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Mean grain diameter",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "m",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": "m"
+        },
+        {
+         "unit": "mm",
+         "scale": 0.001,
+         "offset": 0.0,
+         "catalogue_unit": "m"
+        },
+        {
+         "unit": "cm",
+         "scale": 0.01,
+         "offset": 0.0,
+         "catalogue_unit": "m"
+        },
+        {
+         "unit": "km",
+         "scale": 1000.0,
+         "offset": 0.0,
+         "catalogue_unit": "m"
+        }
+       ],
+       "id": "grain_size",
+       "display_name": {
+        "key": null,
+        "text": "Mean grain diameter",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "name_source": "g4catalog.Quantity.help",
+       "kind": "state",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "materials"
+       ]
+      },
+      {
+       "name": "phase_fraction",
+       "unit": "",
+       "help": {
+        "key": null,
+        "text": "Fraction transformed",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Fraction transformed",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": ""
+        }
+       ],
+       "id": "phase_fraction",
+       "display_name": {
+        "key": null,
+        "text": "Fraction transformed",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "name_source": "g4catalog.Quantity.help",
+       "kind": "state",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "materials"
+       ]
+      },
+      {
+       "name": "composition_spread",
+       "unit": "",
+       "help": {
+        "key": null,
+        "text": "Peak-to-trough concentration difference over the mean, worst species - 0 where the body is uniform, and the number that says whether holding one composition for it would have been an approximation or a mistake. A statement about this instant rather than a trend: a body that has depleted everywhere is uniform again, so it does not rise monotonically as the reaction gets faster",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Peak-to-trough concentration difference over the mean, worst species - 0 where the body is uniform, and the number that says whether holding one composition for it would have been an approximation or a mistake. A statement about this instant rather than a trend: a body that has depleted everywhere is uniform again, so it does not rise monotonically as the reaction gets faster",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": ""
+        }
+       ],
+       "id": "composition_spread",
+       "display_name": {
+        "key": null,
+        "text": "composition spread",
+        "source": "study"
+       },
+       "name_source": "id",
+       "kind": "derived",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "materials"
+       ]
+      },
+      {
+       "name": "species_flux",
+       "unit": "mol/s",
+       "help": {
+        "key": null,
+        "text": "Net material crossing the body's outer surfaces, summed over species",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Net material crossing the body's outer surfaces, summed over species",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "mol/s",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": "mol/s"
+        }
+       ],
+       "id": "species_flux",
+       "display_name": {
+        "key": null,
+        "text": "species flux",
+        "source": "study"
+       },
+       "name_source": "id",
+       "kind": "derived",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "materials"
+       ]
+      },
+      {
+       "name": "transformation_rate",
+       "unit": "1/s",
+       "help": {
+        "key": null,
+        "text": "Rate of transformation",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Rate of transformation",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "1/s",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": "1/s"
+        }
+       ],
+       "id": "transformation_rate",
+       "display_name": {
+        "key": null,
+        "text": "Rate of transformation",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "name_source": "g4catalog.Quantity.help",
+       "kind": "derived",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "materials"
+       ]
+      },
+      {
+       "name": "release_fraction",
+       "unit": "",
+       "help": {
+        "key": null,
+        "text": "Gas released over gas made",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Gas released over gas made",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": ""
+        }
+       ],
+       "id": "release_fraction",
+       "display_name": {
+        "key": null,
+        "text": "release fraction",
+        "source": "study"
+       },
+       "name_source": "id",
+       "kind": "derived",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "materials"
+       ]
+      },
+      {
+       "name": "gas_pressure",
+       "unit": "Pa",
+       "help": {
+        "key": null,
+        "text": "Pressure the released gas raises in the space it escapes into",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Pressure the released gas raises in the space it escapes into",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "Pa",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": "Pa"
+        },
+        {
+         "unit": "kPa",
+         "scale": 1000.0,
+         "offset": 0.0,
+         "catalogue_unit": "Pa"
+        },
+        {
+         "unit": "MPa",
+         "scale": 1000000.0,
+         "offset": 0.0,
+         "catalogue_unit": "Pa"
+        },
+        {
+         "unit": "GPa",
+         "scale": 1000000000.0,
+         "offset": 0.0,
+         "catalogue_unit": "Pa"
+        },
+        {
+         "unit": "bar",
+         "scale": 100000.0,
+         "offset": 0.0,
+         "catalogue_unit": "Pa"
+        },
+        {
+         "unit": "atm",
+         "scale": 101325.0,
+         "offset": 0.0,
+         "catalogue_unit": "Pa"
+        }
+       ],
+       "id": "gas_pressure",
+       "display_name": {
+        "key": null,
+        "text": "gas pressure",
+        "source": "study"
+       },
+       "name_source": "id",
+       "kind": "derived",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "materials"
+       ]
+      },
+      {
+       "name": "recession_rate",
+       "unit": "m/s",
+       "help": {
+        "key": null,
+        "text": "Surface receding by ablation",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Surface receding by ablation",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "m/s",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": "m/s"
+        }
+       ],
+       "id": "recession_rate",
+       "display_name": {
+        "key": null,
+        "text": "recession rate",
+        "source": "study"
+       },
+       "name_source": "id",
+       "kind": "derived",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "materials"
+       ]
+      },
+      {
+       "name": "remaining_thickness",
+       "unit": "m",
+       "help": {
+        "key": null,
+        "text": "What is left of a wall",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "What is left of a wall",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "m",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": "m"
+        },
+        {
+         "unit": "mm",
+         "scale": 0.001,
+         "offset": 0.0,
+         "catalogue_unit": "m"
+        },
+        {
+         "unit": "cm",
+         "scale": 0.01,
+         "offset": 0.0,
+         "catalogue_unit": "m"
+        },
+        {
+         "unit": "km",
+         "scale": 1000.0,
+         "offset": 0.0,
+         "catalogue_unit": "m"
+        }
+       ],
+       "id": "remaining_thickness",
+       "display_name": {
+        "key": null,
+        "text": "remaining thickness",
+        "source": "study"
+       },
+       "name_source": "id",
+       "kind": "derived",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "materials"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "nuclear",
+     "label": {
+      "key": null,
+      "text": "Nuclear",
+      "source": "core",
+      "from": "g4catalog.FIELDS"
+     },
+     "quantities": [
+      {
+       "name": "dose_rate",
+       "unit": "Gy/s",
+       "help": {
+        "key": null,
+        "text": "Total energy deposited per mass",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Total energy deposited per mass",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "Gy/s",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": "Gy/s"
+        }
+       ],
+       "id": "dose_rate",
+       "display_name": {
+        "key": null,
+        "text": "Dose rate",
+        "source": "core",
+        "from": "g4catalog.Load.label"
+       },
+       "name_source": "g4catalog.Load.label",
+       "kind": "source",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "nuclear"
+       ]
+      },
+      {
+       "name": "niel_rate",
+       "unit": "Gy/s",
+       "help": {
+        "key": null,
+        "text": "Non-ionising part only - never inferred from dose_rate",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Non-ionising part only - never inferred from dose_rate",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "Gy/s",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": "Gy/s"
+        }
+       ],
+       "id": "niel_rate",
+       "display_name": {
+        "key": null,
+        "text": "Displacement dose rate",
+        "source": "core",
+        "from": "g4catalog.Load.label"
+       },
+       "name_source": "g4catalog.Load.label",
+       "kind": "source",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "nuclear"
+       ]
+      },
+      {
+       "name": "neutron_flux",
+       "unit": "n/cm2/s",
+       "help": {
+        "key": null,
+        "text": "Neutron flux, per energy group",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Neutron flux, per energy group",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "n/cm2/s",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": "n/cm2/s"
+        }
+       ],
+       "id": "neutron_flux",
+       "display_name": {
+        "key": null,
+        "text": "Neutron flux",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "name_source": "g4catalog.Quantity.help",
+       "kind": "state",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "nuclear"
+       ]
+      },
+      {
+       "name": "k_eff",
+       "unit": "",
+       "help": {
+        "key": null,
+        "text": "Effective multiplication factor",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Effective multiplication factor",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": ""
+        }
+       ],
+       "id": "k_eff",
+       "display_name": {
+        "key": null,
+        "text": "Effective multiplication factor",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "name_source": "g4catalog.Quantity.help",
+       "kind": "state",
+       "scope": "global",
+       "components": 1,
+       "bodies": [],
+       "ready_bodies": [
+        "*"
+       ],
+       "fields": [
+        "nuclear"
+       ]
+      },
+      {
+       "name": "k_live",
+       "unit": "",
+       "help": {
+        "key": null,
+        "text": "A live transport's own multiplication factor, a check read by nothing",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "A live transport's own multiplication factor, a check read by nothing",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": ""
+        }
+       ],
+       "id": "k_live",
+       "display_name": {
+        "key": null,
+        "text": "k live",
+        "source": "study"
+       },
+       "name_source": "id",
+       "kind": "derived",
+       "scope": "global",
+       "components": 1,
+       "bodies": [],
+       "ready_bodies": [
+        "*"
+       ],
+       "fields": [
+        "nuclear"
+       ]
+      },
+      {
+       "name": "k_live_sigma",
+       "unit": "",
+       "help": {
+        "key": null,
+        "text": "The standard deviation of a live transport's own multiplication factor",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "The standard deviation of a live transport's own multiplication factor",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": ""
+        }
+       ],
+       "id": "k_live_sigma",
+       "display_name": {
+        "key": null,
+        "text": "k live sigma",
+        "source": "study"
+       },
+       "name_source": "id",
+       "kind": "derived",
+       "scope": "global",
+       "components": 1,
+       "bodies": [],
+       "ready_bodies": [
+        "*"
+       ],
+       "fields": [
+        "nuclear"
+       ]
+      },
+      {
+       "name": "beta_eff",
+       "unit": "",
+       "help": {
+        "key": null,
+        "text": "Effective delayed neutron fraction",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Effective delayed neutron fraction",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": ""
+        }
+       ],
+       "id": "beta_eff",
+       "display_name": {
+        "key": null,
+        "text": "Effective delayed neutron fraction",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "name_source": "g4catalog.Quantity.help",
+       "kind": "derived",
+       "scope": "global",
+       "components": 1,
+       "bodies": [],
+       "ready_bodies": [
+        "*"
+       ],
+       "fields": [
+        "nuclear"
+       ]
+      },
+      {
+       "name": "generation_time",
+       "unit": "s",
+       "help": {
+        "key": null,
+        "text": "Neutron generation time",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Neutron generation time",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "s",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": "s"
+        },
+        {
+         "unit": "min",
+         "scale": 60.0,
+         "offset": 0.0,
+         "catalogue_unit": "s"
+        },
+        {
+         "unit": "h",
+         "scale": 3600.0,
+         "offset": 0.0,
+         "catalogue_unit": "s"
+        },
+        {
+         "unit": "d",
+         "scale": 86400.0,
+         "offset": 0.0,
+         "catalogue_unit": "s"
+        },
+        {
+         "unit": "y",
+         "scale": 31557600.0,
+         "offset": 0.0,
+         "catalogue_unit": "s"
+        }
+       ],
+       "id": "generation_time",
+       "display_name": {
+        "key": null,
+        "text": "Neutron generation time",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "name_source": "g4catalog.Quantity.help",
+       "kind": "derived",
+       "scope": "global",
+       "components": 1,
+       "bodies": [],
+       "ready_bodies": [
+        "*"
+       ],
+       "fields": [
+        "nuclear"
+       ]
+      },
+      {
+       "name": "reactivity",
+       "unit": "pcm",
+       "help": {
+        "key": null,
+        "text": "Reactivity contributions add",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Reactivity contributions add",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "pcm",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": "pcm"
+        }
+       ],
+       "id": "reactivity",
+       "display_name": {
+        "key": null,
+        "text": "reactivity",
+        "source": "study"
+       },
+       "name_source": "id",
+       "kind": "source",
+       "scope": "global",
+       "components": 1,
+       "bodies": [],
+       "ready_bodies": [
+        "*"
+       ],
+       "fields": [
+        "nuclear"
+       ]
+      },
+      {
+       "name": "power_density",
+       "unit": "W/m3",
+       "help": {
+        "key": null,
+        "text": "Fission power per volume",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Fission power per volume",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "W/m3",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": "W/m3"
+        }
+       ],
+       "id": "power_density",
+       "display_name": {
+        "key": null,
+        "text": "Fission power per volume",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "name_source": "g4catalog.Quantity.help",
+       "kind": "derived",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "nuclear"
+       ]
+      },
+      {
+       "name": "activity",
+       "unit": "Bq",
+       "help": {
+        "key": null,
+        "text": "Radionuclide inventory",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Radionuclide inventory",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "Bq",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": "Bq"
+        }
+       ],
+       "id": "activity",
+       "display_name": {
+        "key": null,
+        "text": "activity",
+        "source": "study"
+       },
+       "name_source": "id",
+       "kind": "state",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "nuclear"
+       ]
+      },
+      {
+       "name": "decay_heat",
+       "unit": "W",
+       "help": {
+        "key": null,
+        "text": "Power from decaying inventory",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Power from decaying inventory",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "W",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": "W"
+        },
+        {
+         "unit": "kW",
+         "scale": 1000.0,
+         "offset": 0.0,
+         "catalogue_unit": "W"
+        },
+        {
+         "unit": "MW",
+         "scale": 1000000.0,
+         "offset": 0.0,
+         "catalogue_unit": "W"
+        }
+       ],
+       "id": "decay_heat",
+       "display_name": {
+        "key": null,
+        "text": "Decay heat",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "name_source": "g4catalog.Capability.label",
+       "kind": "source",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "nuclear"
+       ]
+      },
+      {
+       "name": "ambient_dose",
+       "unit": "Sv/h",
+       "help": {
+        "key": null,
+        "text": "Dose rate to a person standing there",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Dose rate to a person standing there",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "Sv/h",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": "Sv/h"
+        }
+       ],
+       "id": "ambient_dose",
+       "display_name": {
+        "key": null,
+        "text": "ambient dose",
+        "source": "study"
+       },
+       "name_source": "id",
+       "kind": "derived",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "nuclear"
+       ]
+      },
+      {
+       "name": "shield_transmission",
+       "unit": "",
+       "help": {
+        "key": null,
+        "text": "Fraction through a shield",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Fraction through a shield",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": ""
+        }
+       ],
+       "id": "shield_transmission",
+       "display_name": {
+        "key": null,
+        "text": "shield transmission",
+        "source": "study"
+       },
+       "name_source": "id",
+       "kind": "derived",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "nuclear"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "electrical",
+     "label": {
+      "key": null,
+      "text": "Electrical",
+      "source": "core",
+      "from": "g4catalog.FIELDS"
+     },
+     "quantities": [
+      {
+       "name": "voltage",
+       "unit": "V",
+       "help": {
+        "key": null,
+        "text": "Node voltage",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Node voltage",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "V",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": "V"
+        }
+       ],
+       "id": "voltage",
+       "display_name": {
+        "key": null,
+        "text": "Node voltage",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "name_source": "g4catalog.Quantity.help",
+       "kind": "state",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "electrical"
+       ]
+      },
+      {
+       "name": "current",
+       "unit": "A",
+       "help": {
+        "key": null,
+        "text": "Current between nodes",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Current between nodes",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "A",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": "A"
+        }
+       ],
+       "id": "current",
+       "display_name": {
+        "key": null,
+        "text": "Current between nodes",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "name_source": "g4catalog.Quantity.help",
+       "kind": "state",
+       "scope": "interface",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "electrical"
+       ]
+      },
+      {
+       "name": "carrier_lifetime",
+       "unit": "s",
+       "help": {
+        "key": null,
+        "text": "Minority carrier lifetime",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Minority carrier lifetime",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "s",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": "s"
+        },
+        {
+         "unit": "min",
+         "scale": 60.0,
+         "offset": 0.0,
+         "catalogue_unit": "s"
+        },
+        {
+         "unit": "h",
+         "scale": 3600.0,
+         "offset": 0.0,
+         "catalogue_unit": "s"
+        },
+        {
+         "unit": "d",
+         "scale": 86400.0,
+         "offset": 0.0,
+         "catalogue_unit": "s"
+        },
+        {
+         "unit": "y",
+         "scale": 31557600.0,
+         "offset": 0.0,
+         "catalogue_unit": "s"
+        }
+       ],
+       "id": "carrier_lifetime",
+       "display_name": {
+        "key": null,
+        "text": "Minority carrier lifetime",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "name_source": "g4catalog.Quantity.help",
+       "kind": "state",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "electrical"
+       ]
+      },
+      {
+       "name": "state_of_charge",
+       "unit": "",
+       "help": {
+        "key": null,
+        "text": "Battery charge fraction, 0 to 1",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Battery charge fraction, 0 to 1",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": ""
+        }
+       ],
+       "id": "state_of_charge",
+       "display_name": {
+        "key": null,
+        "text": "Battery charge fraction",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "name_source": "g4catalog.Quantity.help",
+       "kind": "state",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "electrical"
+       ]
+      },
+      {
+       "name": "joule_heat",
+       "unit": "W",
+       "help": {
+        "key": null,
+        "text": "Electrical power dissipated in a body, summed over its cells",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Electrical power dissipated in a body, summed over its cells",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "W",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": "W"
+        },
+        {
+         "unit": "kW",
+         "scale": 1000.0,
+         "offset": 0.0,
+         "catalogue_unit": "W"
+        },
+        {
+         "unit": "MW",
+         "scale": 1000000.0,
+         "offset": 0.0,
+         "catalogue_unit": "W"
+        }
+       ],
+       "id": "joule_heat",
+       "display_name": {
+        "key": null,
+        "text": "joule heat",
+        "source": "study"
+       },
+       "name_source": "id",
+       "kind": "derived",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "electrical"
+       ]
+      },
+      {
+       "name": "current_crowding",
+       "unit": "",
+       "help": {
+        "key": null,
+        "text": "The largest current density in a body over its mean - 1 is an even share, and a hot metal core carrying less than its share shows as the cold cells going above it",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "The largest current density in a body over its mean - 1 is an even share, and a hot metal core carrying less than its share shows as the cold cells going above it",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": ""
+        }
+       ],
+       "id": "current_crowding",
+       "display_name": {
+        "key": null,
+        "text": "current crowding",
+        "source": "study"
+       },
+       "name_source": "id",
+       "kind": "derived",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "electrical"
+       ]
+      },
+      {
+       "name": "capacity_fade",
+       "unit": "",
+       "help": {
+        "key": null,
+        "text": "Capacity lost, 1 = nothing left",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Capacity lost, 1 = nothing left",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": ""
+        }
+       ],
+       "id": "capacity_fade",
+       "display_name": {
+        "key": null,
+        "text": "Capacity lost",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "name_source": "g4catalog.Quantity.help",
+       "kind": "state",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "electrical"
+       ]
+      },
+      {
+       "name": "capacity_remaining",
+       "unit": "A.h",
+       "help": {
+        "key": null,
+        "text": "Capacity still there",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Capacity still there",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "A.h",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": "A.h"
+        }
+       ],
+       "id": "capacity_remaining",
+       "display_name": {
+        "key": null,
+        "text": "capacity remaining",
+        "source": "study"
+       },
+       "name_source": "id",
+       "kind": "derived",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "electrical"
+       ]
+      },
+      {
+       "name": "equivalent_cycles",
+       "unit": "",
+       "help": {
+        "key": null,
+        "text": "Full cycles of throughput",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Full cycles of throughput",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": ""
+        }
+       ],
+       "id": "equivalent_cycles",
+       "display_name": {
+        "key": null,
+        "text": "Full cycles of throughput",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "name_source": "g4catalog.Quantity.help",
+       "kind": "derived",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "electrical"
+       ]
+      },
+      {
+       "name": "resistance",
+       "unit": "ohm",
+       "help": {
+        "key": null,
+        "text": "Resistance at this temperature",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Resistance at this temperature",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "ohm",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": "ohm"
+        }
+       ],
+       "id": "resistance",
+       "display_name": {
+        "key": null,
+        "text": "resistance",
+        "source": "study"
+       },
+       "name_source": "id",
+       "kind": "derived",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "electrical"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "environment",
+     "label": {
+      "key": null,
+      "text": "Environment",
+      "source": "core",
+      "from": "g4catalog.FIELDS"
+     },
+     "quantities": [
+      {
+       "name": "air_concentration",
+       "unit": "Bq/m3",
+       "help": {
+        "key": null,
+        "text": "Airborne concentration downwind",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Airborne concentration downwind",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "Bq/m3",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": "Bq/m3"
+        }
+       ],
+       "id": "air_concentration",
+       "display_name": {
+        "key": null,
+        "text": "Airborne concentration downwind",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "name_source": "g4catalog.Quantity.help",
+       "kind": "derived",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "environment"
+       ]
+      },
+      {
+       "name": "release_rate",
+       "unit": "Bq/s",
+       "help": {
+        "key": null,
+        "text": "Activity leaving per second",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Activity leaving per second",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "Bq/s",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": "Bq/s"
+        }
+       ],
+       "id": "release_rate",
+       "display_name": {
+        "key": null,
+        "text": "release rate",
+        "source": "study"
+       },
+       "name_source": "id",
+       "kind": "derived",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "environment"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "control",
+     "label": {
+      "key": null,
+      "text": "Control and operation",
+      "source": "core",
+      "from": "g4catalog.FIELDS"
+     },
+     "quantities": [
+      {
+       "name": "position",
+       "unit": "cm",
+       "help": {
+        "key": null,
+        "text": "Where a body is, when it does not stay put",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Where a body is, when it does not stay put",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "cm",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": "cm"
+        },
+        {
+         "unit": "mm",
+         "scale": 0.1,
+         "offset": 0.0,
+         "catalogue_unit": "cm"
+        },
+        {
+         "unit": "m",
+         "scale": 100.0,
+         "offset": 0.0,
+         "catalogue_unit": "cm"
+        }
+       ],
+       "id": "position",
+       "display_name": {
+        "key": null,
+        "text": "position",
+        "source": "study"
+       },
+       "name_source": "id",
+       "kind": "state",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "control"
+       ]
+      },
+      {
+       "name": "control_signal",
+       "unit": "",
+       "help": {
+        "key": null,
+        "text": "Controller output",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Controller output",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": ""
+        }
+       ],
+       "id": "control_signal",
+       "display_name": {
+        "key": null,
+        "text": "Controller output",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "name_source": "g4catalog.Quantity.help",
+       "kind": "derived",
+       "scope": "global",
+       "components": 1,
+       "bodies": [],
+       "ready_bodies": [
+        "*"
+       ],
+       "fields": [
+        "control"
+       ]
+      },
+      {
+       "name": "trip_state",
+       "unit": "",
+       "help": {
+        "key": null,
+        "text": "Whether a protective trip has fired",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Whether a protective trip has fired",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": ""
+        }
+       ],
+       "id": "trip_state",
+       "display_name": {
+        "key": null,
+        "text": "trip state",
+        "source": "study"
+       },
+       "name_source": "id",
+       "kind": "derived",
+       "scope": "global",
+       "components": 1,
+       "bodies": [],
+       "ready_bodies": [
+        "*"
+       ],
+       "fields": [
+        "control"
+       ]
+      },
+      {
+       "name": "position_demand",
+       "unit": "cm",
+       "help": {
+        "key": null,
+        "text": "Where the formula asks a body to be, before the drive's speed limit",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Where the formula asks a body to be, before the drive's speed limit",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "cm",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": "cm"
+        },
+        {
+         "unit": "mm",
+         "scale": 0.1,
+         "offset": 0.0,
+         "catalogue_unit": "cm"
+        },
+        {
+         "unit": "m",
+         "scale": 100.0,
+         "offset": 0.0,
+         "catalogue_unit": "cm"
+        }
+       ],
+       "id": "position_demand",
+       "display_name": {
+        "key": null,
+        "text": "position demand",
+        "source": "study"
+       },
+       "name_source": "id",
+       "kind": "derived",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "control"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "reliability",
+     "label": {
+      "key": null,
+      "text": "Reliability",
+      "source": "core",
+      "from": "g4catalog.FIELDS"
+     },
+     "quantities": [
+      {
+       "name": "failure_rate",
+       "unit": "1/s",
+       "help": {
+        "key": null,
+        "text": "Hazard rate; contributions add",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Hazard rate; contributions add",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "1/s",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": "1/s"
+        }
+       ],
+       "id": "failure_rate",
+       "display_name": {
+        "key": null,
+        "text": "Hazard rate",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "name_source": "g4catalog.Quantity.help",
+       "kind": "source",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "reliability"
+       ]
+      },
+      {
+       "name": "availability",
+       "unit": "",
+       "help": {
+        "key": null,
+        "text": "Fraction of time in service",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Fraction of time in service",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": ""
+        }
+       ],
+       "id": "availability",
+       "display_name": {
+        "key": null,
+        "text": "availability",
+        "source": "study"
+       },
+       "name_source": "id",
+       "kind": "derived",
+       "scope": "global",
+       "components": 1,
+       "bodies": [],
+       "ready_bodies": [
+        "*"
+       ],
+       "fields": [
+        "reliability"
+       ]
+      },
+      {
+       "name": "species_balance",
+       "unit": "",
+       "help": {
+        "key": null,
+        "text": "The worst chemical element's drift from the number of atoms this body started with, relative to how many that was - exactly zero in a closed body, whatever the reactions do",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "The worst chemical element's drift from the number of atoms this body started with, relative to how many that was - exactly zero in a closed body, whatever the reactions do",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": ""
+        }
+       ],
+       "id": "species_balance",
+       "display_name": {
+        "key": null,
+        "text": "species balance",
+        "source": "study"
+       },
+       "name_source": "id",
+       "kind": "derived",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "reliability"
+       ]
+      },
+      {
+       "name": "energy_in",
+       "unit": "J",
+       "help": {
+        "key": null,
+        "text": "Net heat that has crossed into this body since the run began, integrated alongside the physics",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Net heat that has crossed into this body since the run began, integrated alongside the physics",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "J",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": "J"
+        },
+        {
+         "unit": "kJ",
+         "scale": 1000.0,
+         "offset": 0.0,
+         "catalogue_unit": "J"
+        },
+        {
+         "unit": "MJ",
+         "scale": 1000000.0,
+         "offset": 0.0,
+         "catalogue_unit": "J"
+        }
+       ],
+       "id": "energy_in",
+       "display_name": {
+        "key": null,
+        "text": "energy in",
+        "source": "study"
+       },
+       "name_source": "id",
+       "kind": "derived",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "reliability"
+       ]
+      },
+      {
+       "name": "survival",
+       "unit": "",
+       "help": {
+        "key": null,
+        "text": "Probability it has not failed yet",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Probability it has not failed yet",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": ""
+        }
+       ],
+       "id": "survival",
+       "display_name": {
+        "key": null,
+        "text": "survival",
+        "source": "study"
+       },
+       "name_source": "id",
+       "kind": "state",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "reliability"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "economics",
+     "label": {
+      "key": null,
+      "text": "Cost and waste",
+      "source": "core",
+      "from": "g4catalog.FIELDS"
+     },
+     "quantities": [
+      {
+       "name": "cost_rate",
+       "unit": "currency/s",
+       "help": {
+        "key": null,
+        "text": "Spend rate; contributions add",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Spend rate; contributions add",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "currency/s",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": "currency/s"
+        }
+       ],
+       "id": "cost_rate",
+       "display_name": {
+        "key": null,
+        "text": "Spend rate",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "name_source": "g4catalog.Quantity.help",
+       "kind": "source",
+       "scope": "global",
+       "components": 1,
+       "bodies": [],
+       "ready_bodies": [],
+       "fields": [
+        "economics"
+       ]
+      },
+      {
+       "name": "total_cost",
+       "unit": "currency",
+       "help": {
+        "key": null,
+        "text": "Accumulated cost",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Accumulated cost",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "currency",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": "currency"
+        }
+       ],
+       "id": "total_cost",
+       "display_name": {
+        "key": null,
+        "text": "Accumulated cost",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "name_source": "g4catalog.Quantity.help",
+       "kind": "state",
+       "scope": "global",
+       "components": 1,
+       "bodies": [],
+       "ready_bodies": [],
+       "fields": [
+        "economics"
+       ]
+      },
+      {
+       "name": "waste_mass",
+       "unit": "kg",
+       "help": {
+        "key": null,
+        "text": "Waste generated",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Waste generated",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "kg",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": "kg"
+        }
+       ],
+       "id": "waste_mass",
+       "display_name": {
+        "key": null,
+        "text": "Waste generated",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "name_source": "g4catalog.Quantity.help",
+       "kind": "state",
+       "scope": "global",
+       "components": 1,
+       "bodies": [],
+       "ready_bodies": [],
+       "fields": [
+        "economics"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "biology",
+     "label": {
+      "key": null,
+      "text": "Living systems",
+      "source": "core",
+      "from": "g4catalog.FIELDS"
+     },
+     "quantities": [
+      {
+       "name": "dose",
+       "unit": "Gy",
+       "help": {
+        "key": null,
+        "text": "Absorbed dose, with its repair state",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Absorbed dose, with its repair state",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "Gy",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": "Gy"
+        }
+       ],
+       "id": "dose",
+       "display_name": {
+        "key": null,
+        "text": "Absorbed dose",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "name_source": "g4catalog.Quantity.help",
+       "kind": "state",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "biology"
+       ]
+      },
+      {
+       "name": "survival_fraction",
+       "unit": "",
+       "help": {
+        "key": null,
+        "text": "Fraction of cells surviving",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Fraction of cells surviving",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": ""
+        }
+       ],
+       "id": "survival_fraction",
+       "display_name": {
+        "key": null,
+        "text": "Fraction of cells surviving",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "name_source": "g4catalog.Quantity.help",
+       "kind": "derived",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "biology"
+       ]
+      },
+      {
+       "name": "tcp",
+       "unit": "",
+       "help": {
+        "key": null,
+        "text": "Tumour control probability",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Tumour control probability",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": ""
+        }
+       ],
+       "id": "tcp",
+       "display_name": {
+        "key": null,
+        "text": "tcp",
+        "source": "study"
+       },
+       "name_source": "id",
+       "kind": "derived",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "biology"
+       ]
+      },
+      {
+       "name": "ntcp",
+       "unit": "",
+       "help": {
+        "key": null,
+        "text": "Normal tissue complication probability",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Normal tissue complication probability",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": ""
+        }
+       ],
+       "id": "ntcp",
+       "display_name": {
+        "key": null,
+        "text": "ntcp",
+        "source": "study"
+       },
+       "name_source": "id",
+       "kind": "derived",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "biology"
+       ]
+      },
+      {
+       "name": "bed",
+       "unit": "Gy",
+       "help": {
+        "key": null,
+        "text": "Biologically effective dose",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Biologically effective dose",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "Gy",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": "Gy"
+        }
+       ],
+       "id": "bed",
+       "display_name": {
+        "key": null,
+        "text": "bed",
+        "source": "study"
+       },
+       "name_source": "id",
+       "kind": "derived",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "biology"
+       ]
+      },
+      {
+       "name": "membrane_potential",
+       "unit": "",
+       "help": {
+        "key": null,
+        "text": "Transmembrane potential and its gate, dimensionless",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Transmembrane potential and its gate, dimensionless",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": ""
+        }
+       ],
+       "id": "membrane_potential",
+       "display_name": {
+        "key": null,
+        "text": "Transmembrane potential and its gate",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "name_source": "g4catalog.Quantity.help",
+       "kind": "state",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "biology"
+       ]
+      },
+      {
+       "name": "activation",
+       "unit": "",
+       "help": {
+        "key": null,
+        "text": "Whether the tissue is depolarised",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Whether the tissue is depolarised",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": ""
+        }
+       ],
+       "id": "activation",
+       "display_name": {
+        "key": null,
+        "text": "activation",
+        "source": "study"
+       },
+       "name_source": "id",
+       "kind": "derived",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "biology"
+       ]
+      },
+      {
+       "name": "block_fraction",
+       "unit": "",
+       "help": {
+        "key": null,
+        "text": "Channel occupied by a drug",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Channel occupied by a drug",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": ""
+        }
+       ],
+       "id": "block_fraction",
+       "display_name": {
+        "key": null,
+        "text": "block fraction",
+        "source": "study"
+       },
+       "name_source": "id",
+       "kind": "derived",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "biology"
+       ]
+      },
+      {
+       "name": "conduction_velocity",
+       "unit": "m/s",
+       "help": {
+        "key": null,
+        "text": "Wave speed in tissue",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Wave speed in tissue",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "m/s",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": "m/s"
+        }
+       ],
+       "id": "conduction_velocity",
+       "display_name": {
+        "key": null,
+        "text": "conduction velocity",
+        "source": "study"
+       },
+       "name_source": "id",
+       "kind": "derived",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "biology"
+       ]
+      },
+      {
+       "name": "growth_rate",
+       "unit": "1/s",
+       "help": {
+        "key": null,
+        "text": "Specific growth rate",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Specific growth rate",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "1/s",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": "1/s"
+        }
+       ],
+       "id": "growth_rate",
+       "display_name": {
+        "key": null,
+        "text": "Specific growth rate",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "name_source": "g4catalog.Quantity.help",
+       "kind": "derived",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "biology"
+       ]
+      },
+      {
+       "name": "metabolic_heat",
+       "unit": "W",
+       "help": {
+        "key": null,
+        "text": "Heat a growing culture makes - what a jacket is sized on",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Heat a growing culture makes - what a jacket is sized on",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "W",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": "W"
+        },
+        {
+         "unit": "kW",
+         "scale": 1000.0,
+         "offset": 0.0,
+         "catalogue_unit": "W"
+        },
+        {
+         "unit": "MW",
+         "scale": 1000000.0,
+         "offset": 0.0,
+         "catalogue_unit": "W"
+        }
+       ],
+       "id": "metabolic_heat",
+       "display_name": {
+        "key": null,
+        "text": "metabolic heat",
+        "source": "study"
+       },
+       "name_source": "id",
+       "kind": "derived",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": [
+        "biology"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "other",
+     "label": {
+      "key": "catalog.other",
+      "source": "app",
+      "text": "Other"
+     },
+     "quantities": [
+      {
+       "name": "phase",
+       "unit": "",
+       "help": {
+        "key": null,
+        "text": "Solid, liquid or gas",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Solid, liquid or gas",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": ""
+        }
+       ],
+       "id": "phase",
+       "display_name": {
+        "key": null,
+        "text": "phase",
+        "source": "study"
+       },
+       "name_source": "id",
+       "kind": "derived",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": []
+      },
+      {
+       "name": "applied_stress",
+       "unit": "Pa",
+       "help": {
+        "key": null,
+        "text": "Mechanical load applied from outside",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "label": {
+        "key": null,
+        "text": "Mechanical load applied from outside",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "display_units": [
+        {
+         "unit": "Pa",
+         "scale": 1.0,
+         "offset": 0.0,
+         "catalogue_unit": "Pa"
+        },
+        {
+         "unit": "kPa",
+         "scale": 1000.0,
+         "offset": 0.0,
+         "catalogue_unit": "Pa"
+        },
+        {
+         "unit": "MPa",
+         "scale": 1000000.0,
+         "offset": 0.0,
+         "catalogue_unit": "Pa"
+        },
+        {
+         "unit": "GPa",
+         "scale": 1000000000.0,
+         "offset": 0.0,
+         "catalogue_unit": "Pa"
+        },
+        {
+         "unit": "bar",
+         "scale": 100000.0,
+         "offset": 0.0,
+         "catalogue_unit": "Pa"
+        },
+        {
+         "unit": "atm",
+         "scale": 101325.0,
+         "offset": 0.0,
+         "catalogue_unit": "Pa"
+        }
+       ],
+       "id": "applied_stress",
+       "display_name": {
+        "key": null,
+        "text": "Mechanical load applied from outside",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "name_source": "g4catalog.Quantity.help",
+       "kind": "source",
+       "scope": "region",
+       "components": 1,
+       "bodies": [
+        "Body 1"
+       ],
+       "ready_bodies": [
+        "Body 1"
+       ],
+       "fields": []
+      }
+     ]
+    }
+   ],
+   "suggested": [
+    "temperature",
+    "moles",
+    "stress_vm"
+   ],
+   "suggestion_rule": {
+    "key": "B2.quantity.rule",
+    "source": "app",
+    "text": "Suggested first: quantities a built method answers in the most filled parts; then states before derived values and sources; then the catalogue's own order."
+   },
+   "not_reachable_here": [
+    {
+     "name": "concentration",
+     "unit": "mol/L",
+     "help": {
+      "key": null,
+      "text": "Species concentration",
+      "source": "core",
+      "from": "g4catalog.Quantity.help"
+     },
+     "label": {
+      "key": null,
+      "text": "Species concentration",
+      "source": "core",
+      "from": "g4catalog.Quantity.help"
+     },
+     "display_units": [
+      {
+       "unit": "mol/L",
+       "scale": 1.0,
+       "offset": 0.0,
+       "catalogue_unit": "mol/L"
+      }
+     ],
+     "id": "concentration",
+     "display_name": {
+      "key": null,
+      "text": "Species concentration",
+      "source": "core",
+      "from": "g4catalog.Quantity.help"
+     },
+     "name_source": "g4catalog.Quantity.help",
+     "kind": "derived",
+     "scope": "region",
+     "components": 1,
+     "bodies": [],
+     "ready_bodies": [],
+     "fields": [
+      "materials"
+     ]
+    },
+    {
+     "name": "void_fraction",
+     "unit": "",
+     "help": {
+      "key": null,
+      "text": "Vapour fraction in two-phase flow",
+      "source": "core",
+      "from": "g4catalog.Quantity.help"
+     },
+     "label": {
+      "key": null,
+      "text": "Vapour fraction in two-phase flow",
+      "source": "core",
+      "from": "g4catalog.Quantity.help"
+     },
+     "display_units": [
+      {
+       "unit": "",
+       "scale": 1.0,
+       "offset": 0.0,
+       "catalogue_unit": ""
+      }
+     ],
+     "id": "void_fraction",
+     "display_name": {
+      "key": null,
+      "text": "Vapour fraction in two-phase flow",
+      "source": "core",
+      "from": "g4catalog.Quantity.help"
+     },
+     "name_source": "g4catalog.Quantity.help",
+     "kind": "state",
+     "scope": "region",
+     "components": 1,
+     "bodies": [],
+     "ready_bodies": [],
+     "fields": [
+      "fluids"
+     ]
+    },
+    {
+     "name": "chf_ratio",
+     "unit": "",
+     "help": {
+      "key": null,
+      "text": "Margin to critical heat flux",
+      "source": "core",
+      "from": "g4catalog.Quantity.help"
+     },
+     "label": {
+      "key": null,
+      "text": "Margin to critical heat flux",
+      "source": "core",
+      "from": "g4catalog.Quantity.help"
+     },
+     "display_units": [
+      {
+       "unit": "",
+       "scale": 1.0,
+       "offset": 0.0,
+       "catalogue_unit": ""
+      }
+     ],
+     "id": "chf_ratio",
+     "display_name": {
+      "key": null,
+      "text": "chf ratio",
+      "source": "study"
+     },
+     "name_source": "id",
+     "kind": "derived",
+     "scope": "region",
+     "components": 1,
+     "bodies": [],
+     "ready_bodies": [],
+     "fields": [
+      "fluids"
+     ]
+    },
+    {
+     "name": "neutron_power",
+     "unit": "",
+     "help": {
+      "key": null,
+      "text": "Fission power relative to rated, and its delayed precursors",
+      "source": "core",
+      "from": "g4catalog.Quantity.help"
+     },
+     "label": {
+      "key": null,
+      "text": "Fission power relative to rated, and its delayed precursors",
+      "source": "core",
+      "from": "g4catalog.Quantity.help"
+     },
+     "display_units": [
+      {
+       "unit": "",
+       "scale": 1.0,
+       "offset": 0.0,
+       "catalogue_unit": ""
+      }
+     ],
+     "id": "neutron_power",
+     "display_name": {
+      "key": null,
+      "text": "Fission power relative to rated",
+      "source": "core",
+      "from": "g4catalog.Quantity.help"
+     },
+     "name_source": "g4catalog.Quantity.help",
+     "kind": "state",
+     "scope": "region",
+     "components": 1,
+     "bodies": [],
+     "ready_bodies": [],
+     "fields": [
+      "nuclear"
+     ]
+    },
+    {
+     "name": "stress_signed",
+     "unit": "Pa",
+     "help": {
+      "key": null,
+      "text": "Stress with its sign kept - compression closes a crack, tension opens it",
+      "source": "core",
+      "from": "g4catalog.Quantity.help"
+     },
+     "label": {
+      "key": null,
+      "text": "Stress with its sign kept - compression closes a crack, tension opens it",
+      "source": "core",
+      "from": "g4catalog.Quantity.help"
+     },
+     "display_units": [
+      {
+       "unit": "Pa",
+       "scale": 1.0,
+       "offset": 0.0,
+       "catalogue_unit": "Pa"
+      },
+      {
+       "unit": "kPa",
+       "scale": 1000.0,
+       "offset": 0.0,
+       "catalogue_unit": "Pa"
+      },
+      {
+       "unit": "MPa",
+       "scale": 1000000.0,
+       "offset": 0.0,
+       "catalogue_unit": "Pa"
+      },
+      {
+       "unit": "GPa",
+       "scale": 1000000000.0,
+       "offset": 0.0,
+       "catalogue_unit": "Pa"
+      },
+      {
+       "unit": "bar",
+       "scale": 100000.0,
+       "offset": 0.0,
+       "catalogue_unit": "Pa"
+      },
+      {
+       "unit": "atm",
+       "scale": 101325.0,
+       "offset": 0.0,
+       "catalogue_unit": "Pa"
+      }
+     ],
+     "id": "stress_signed",
+     "display_name": {
+      "key": null,
+      "text": "stress signed",
+      "source": "study"
+     },
+     "name_source": "id",
+     "kind": "source",
+     "scope": "region",
+     "components": 1,
+     "bodies": [],
+     "ready_bodies": [],
+     "fields": []
+    },
+    {
+     "name": "contact_pressure",
+     "unit": "Pa",
+     "help": {
+      "key": null,
+      "text": "What two surfaces press on each other with, once they have met",
+      "source": "core",
+      "from": "g4catalog.Quantity.help"
+     },
+     "label": {
+      "key": null,
+      "text": "What two surfaces press on each other with, once they have met",
+      "source": "core",
+      "from": "g4catalog.Quantity.help"
+     },
+     "display_units": [
+      {
+       "unit": "Pa",
+       "scale": 1.0,
+       "offset": 0.0,
+       "catalogue_unit": "Pa"
+      },
+      {
+       "unit": "kPa",
+       "scale": 1000.0,
+       "offset": 0.0,
+       "catalogue_unit": "Pa"
+      },
+      {
+       "unit": "MPa",
+       "scale": 1000000.0,
+       "offset": 0.0,
+       "catalogue_unit": "Pa"
+      },
+      {
+       "unit": "GPa",
+       "scale": 1000000000.0,
+       "offset": 0.0,
+       "catalogue_unit": "Pa"
+      },
+      {
+       "unit": "bar",
+       "scale": 100000.0,
+       "offset": 0.0,
+       "catalogue_unit": "Pa"
+      },
+      {
+       "unit": "atm",
+       "scale": 101325.0,
+       "offset": 0.0,
+       "catalogue_unit": "Pa"
+      }
+     ],
+     "id": "contact_pressure",
+     "display_name": {
+      "key": null,
+      "text": "contact pressure",
+      "source": "study"
+     },
+     "name_source": "id",
+     "kind": "derived",
+     "scope": "interface",
+     "components": 1,
+     "bodies": [],
+     "ready_bodies": [],
+     "fields": [
+      "mechanics"
+     ]
+    },
+    {
+     "name": "transfer_balance",
+     "unit": "",
+     "help": {
+      "key": null,
+      "text": "What carrying values from one mesh of a body onto another gained or lost, relative to what was carried - the sum of an amount, or the integral of a density, where it arrived against where it left. Measured on the numbers that came back rather than assumed from the method",
+      "source": "core",
+      "from": "g4catalog.Quantity.help"
+     },
+     "label": {
+      "key": null,
+      "text": "What carrying values from one mesh of a body onto another gained or lost, relative to what was carried - the sum of an amount, or the integral of a density, where it arrived against where it left. Measured on the numbers that came back rather than assumed from the method",
+      "source": "core",
+      "from": "g4catalog.Quantity.help"
+     },
+     "display_units": [
+      {
+       "unit": "",
+       "scale": 1.0,
+       "offset": 0.0,
+       "catalogue_unit": ""
+      }
+     ],
+     "id": "transfer_balance",
+     "display_name": {
+      "key": null,
+      "text": "transfer balance",
+      "source": "study"
+     },
+     "name_source": "id",
+     "kind": "derived",
+     "scope": "region",
+     "components": 1,
+     "bodies": [],
+     "ready_bodies": [],
+     "fields": []
+    },
+    {
+     "name": "mesh_deficit",
+     "unit": "",
+     "help": {
+      "key": null,
+      "text": "How much of the geometry's volume the elements an engine solves on leave out, relative to it: positive where the mesh encloses less than the geometry, below zero where it encloses more. Study 28's pin, whose mesh encloses 1.642 % less than its cylinder, reads +0.0164",
+      "source": "core",
+      "from": "g4catalog.Quantity.help"
+     },
+     "label": {
+      "key": null,
+      "text": "How much of the geometry's volume the elements an engine solves on leave out, relative to it: positive where the mesh encloses less than the geometry, below zero where it encloses more. Study 28's pin, whose mesh encloses 1.642 % less than its cylinder, reads +0.0164",
+      "source": "core",
+      "from": "g4catalog.Quantity.help"
+     },
+     "display_units": [
+      {
+       "unit": "",
+       "scale": 1.0,
+       "offset": 0.0,
+       "catalogue_unit": ""
+      }
+     ],
+     "id": "mesh_deficit",
+     "display_name": {
+      "key": null,
+      "text": "mesh deficit",
+      "source": "study"
+     },
+     "name_source": "id",
+     "kind": "derived",
+     "scope": "region",
+     "components": 1,
+     "bodies": [],
+     "ready_bodies": [],
+     "fields": []
+    },
+    {
+     "name": "quality",
+     "unit": "",
+     "help": {
+      "key": null,
+      "text": "Vapour mass fraction",
+      "source": "core",
+      "from": "g4catalog.Quantity.help"
+     },
+     "label": {
+      "key": null,
+      "text": "Vapour mass fraction",
+      "source": "core",
+      "from": "g4catalog.Quantity.help"
+     },
+     "display_units": [
+      {
+       "unit": "",
+       "scale": 1.0,
+       "offset": 0.0,
+       "catalogue_unit": ""
+      }
+     ],
+     "id": "quality",
+     "display_name": {
+      "key": null,
+      "text": "quality",
+      "source": "study"
+     },
+     "name_source": "id",
+     "kind": "derived",
+     "scope": "region",
+     "components": 1,
+     "bodies": [],
+     "ready_bodies": [],
+     "fields": [
+      "fluids"
+     ]
+    },
+    {
+     "name": "concentration_profile",
+     "unit": "mol/L",
+     "help": {
+      "key": null,
+      "text": "Concentration through the thickness",
+      "source": "core",
+      "from": "g4catalog.Quantity.help"
+     },
+     "label": {
+      "key": null,
+      "text": "Concentration through the thickness",
+      "source": "core",
+      "from": "g4catalog.Quantity.help"
+     },
+     "display_units": [
+      {
+       "unit": "mol/L",
+       "scale": 1.0,
+       "offset": 0.0,
+       "catalogue_unit": "mol/L"
+      }
+     ],
+     "id": "concentration_profile",
+     "display_name": {
+      "key": null,
+      "text": "Concentration through the thickness",
+      "source": "core",
+      "from": "g4catalog.Quantity.help"
+     },
+     "name_source": "g4catalog.Quantity.help",
+     "kind": "state",
+     "scope": "region",
+     "components": 1,
+     "bodies": [],
+     "ready_bodies": [],
+     "fields": [
+      "materials"
+     ]
+    },
+    {
+     "name": "permeation_flux",
+     "unit": "mol/m2/s",
+     "help": {
+      "key": null,
+      "text": "Species leaving the far face",
+      "source": "core",
+      "from": "g4catalog.Quantity.help"
+     },
+     "label": {
+      "key": null,
+      "text": "Species leaving the far face",
+      "source": "core",
+      "from": "g4catalog.Quantity.help"
+     },
+     "display_units": [
+      {
+       "unit": "mol/m2/s",
+       "scale": 1.0,
+       "offset": 0.0,
+       "catalogue_unit": "mol/m2/s"
+      }
+     ],
+     "id": "permeation_flux",
+     "display_name": {
+      "key": null,
+      "text": "permeation flux",
+      "source": "study"
+     },
+     "name_source": "id",
+     "kind": "derived",
+     "scope": "region",
+     "components": 1,
+     "bodies": [],
+     "ready_bodies": [],
+     "fields": [
+      "materials"
+     ]
+    },
+    {
+     "name": "wall_inventory",
+     "unit": "mol/L.m",
+     "help": {
+      "key": null,
+      "text": "Held in the wall",
+      "source": "core",
+      "from": "g4catalog.Quantity.help"
+     },
+     "label": {
+      "key": null,
+      "text": "Held in the wall",
+      "source": "core",
+      "from": "g4catalog.Quantity.help"
+     },
+     "display_units": [
+      {
+       "unit": "mol/L.m",
+       "scale": 1.0,
+       "offset": 0.0,
+       "catalogue_unit": "mol/L.m"
+      }
+     ],
+     "id": "wall_inventory",
+     "display_name": {
+      "key": null,
+      "text": "wall inventory",
+      "source": "study"
+     },
+     "name_source": "id",
+     "kind": "derived",
+     "scope": "region",
+     "components": 1,
+     "bodies": [],
+     "ready_bodies": [],
+     "fields": [
+      "materials"
+     ]
+    }
+   ]
+  }
+ }
+}

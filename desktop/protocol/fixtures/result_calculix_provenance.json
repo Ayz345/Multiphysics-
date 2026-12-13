@@ -1,0 +1,95 @@
+{
+ "phase_by": {
+  "Body": {
+   "id": "largest_part",
+   "words": {
+    "key": "record.phase_by.largest_part",
+    "text": "from its largest part",
+    "source": "app"
+   }
+  }
+ },
+ "folder": "C:\\Multiphysics\\desktop\\service\\.tmp\\capture\\runs\\20261130-174843-calculix-elastic-thermal-cube-verificati\\saved",
+ "provenance": {
+  "engine_fem_per_step": {
+   "solver": "CalculiX Version 2.23",
+   "case": "calculix.inp",
+   "fields": "nodal: extrapolated from integration points and averaged by CalculiX, six figures"
+  }
+ },
+ "solver_settings": {
+  "integrator": "ros2",
+  "dt": 1,
+  "t_start": 0.0,
+  "t_end": 1,
+  "rtol": 1e-06,
+  "atol": 1e-09,
+  "atol_by_state": {},
+  "max_step": null,
+  "min_step": null,
+  "substeps": 4,
+  "jacobian_age": 25,
+  "jacobian": "auto",
+  "max_substeps": 100000,
+  "loop_tol": 1e-09,
+  "loop_iters": 200,
+  "loop_damping": 1.0,
+  "coupling": "explicit",
+  "coupling_tol": 0.0001,
+  "coupling_iters": 20,
+  "coupling_relax": 1.0,
+  "coupling_time": "start"
+ },
+ "materials": {
+  "bodies": {
+   "Body": {
+    "mixture": {
+     "components": [
+      [
+       "Iron",
+       1.0
+      ]
+     ],
+     "density": 7.85,
+     "conductivity": null,
+     "specific_heat": null
+    },
+    "density": 7.85,
+    "temperature": 300,
+    "phase": "solid",
+    "phase_by": "its largest part",
+    "rows": [
+     {
+      "property": "temperature",
+      "how": "read by engine_fem_per_step",
+      "by": "engine_fem_per_step",
+      "named": true,
+      "value": 300,
+      "said": "temperature: named by the deck's token {{temperature:Body}}, where no input carries temperature"
+     },
+     {
+      "property": "composition, elements, phase, density, mass_kg",
+      "how": "checked unchanged by engine_fem_per_step",
+      "by": "engine_fem_per_step",
+      "keys": [
+       "composition",
+       "elements",
+       "phase",
+       "density",
+       "mass_kg"
+      ],
+      "said": "engine_fem_per_step refuses to go on if the body's composition, elements, phase, density, mass_kg change between its calls"
+     }
+    ],
+    "read_by": [
+     "engine_fem_per_step"
+    ]
+   }
+  }
+ },
+ "app": {
+  "commit": "d8ec2000e271f80a4fe1d65dc8cf334b12d8d5f2",
+  "changed": null,
+  "said": "whether the app's files differ from that commit is not known: the desktop worker read the commit from the repository's files and ran no git status"
+ }
+}

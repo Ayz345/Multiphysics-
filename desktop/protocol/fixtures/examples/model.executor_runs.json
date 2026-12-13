@@ -1,0 +1,24 @@
+{
+ "request": {
+  "jsonrpc": "2.0",
+  "id": 60,
+  "method": "model.executor_runs"
+ },
+ "response": {
+  "jsonrpc": "2.0",
+  "id": 60,
+  "result": {
+   "core_run_count": 1,
+   "exact": true,
+   "trials": 1,
+   "at_most": null,
+   "extra_model_runs": 0,
+   "from": "g4studytypes._transient",
+   "runs": 1,
+   "runs_at_most": null,
+   "total": 1,
+   "total_is": "exact",
+   "differs_from_core": false
+  }
+ }
+}

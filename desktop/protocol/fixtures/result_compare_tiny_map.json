@@ -1,0 +1,211 @@
+{
+ "a": "C:\\Multiphysics\\desktop\\service\\.tmp\\capture\\runs\\20261130-232149-steel-block-how-hot\\study.json",
+ "b": "C:\\Multiphysics\\desktop\\service\\.tmp\\capture\\runs\\20261130-232152-steel-block-how-hot\\study.json",
+ "rows": [
+  {
+   "section": "other",
+   "path": "multiphysics_desktop.reached.station",
+   "where": "multiphysics_desktop.reached.station",
+   "a": "question",
+   "b": "model",
+   "a_absent": false,
+   "b_absent": false
+  },
+  {
+   "section": "other",
+   "path": "multiphysics_desktop.reached.card",
+   "where": "multiphysics_desktop.reached.card",
+   "a": "B5.heat_loss",
+   "b": "C2.vary",
+   "a_absent": false,
+   "b_absent": false
+  },
+  {
+   "section": "other",
+   "path": "multiphysics_desktop.reached.at",
+   "where": "multiphysics_desktop.reached.at",
+   "a": "2026-11-30T23:21:49+03:00",
+   "b": "2026-11-30T23:21:52+03:00",
+   "a_absent": false,
+   "b_absent": false
+  },
+  {
+   "section": "other",
+   "path": "multiphysics_desktop.confirmed",
+   "where": "multiphysics_desktop.confirmed",
+   "a": [
+    "A1.sentence",
+    "A3.matter:Body 1",
+    "A4.fixed",
+    "A4.start_temperature",
+    "B1.type",
+    "B2.at:g1",
+    "B2.form:g1",
+    "B2.more",
+    "B2.quantity:new",
+    "B2.reduce:g1",
+    "B3.limit:g1",
+    "B4.duration",
+    "B5.heat_loss",
+    "B5.loads",
+    "B6.have",
+    "B7.rigor"
+   ],
+   "b": [
+    "A1.sentence",
+    "A3.matter:Body 1",
+    "A4.fixed",
+    "A4.start_temperature",
+    "B1.type",
+    "B2.at:g1",
+    "B2.form:g1",
+    "B2.more",
+    "B2.quantity:new",
+    "B2.reduce:g1",
+    "B3.limit:g1",
+    "B4.duration",
+    "B5.heat_loss",
+    "B5.loads",
+    "B6.have",
+    "B7.rigor",
+    "C2.vary"
+   ],
+   "a_absent": false,
+   "b_absent": false
+  },
+  {
+   "section": "study",
+   "path": "study.type",
+   "where": "study.type",
+   "a": "transient",
+   "b": "map",
+   "a_absent": false,
+   "b_absent": false
+  },
+  {
+   "section": "vary",
+   "path": "vary",
+   "where": "vary",
+   "a": [],
+   "b": [
+    {
+     "target": "loads.heat_load",
+     "kind": "list",
+     "low": 0.0,
+     "high": 1.0,
+     "steps": 5,
+     "values": [
+      50.0,
+      100.0
+     ],
+     "mean": 0.0,
+     "sd": 0.0,
+     "source": "",
+     "correlated_with": "",
+     "correlation": 0.0
+    }
+   ],
+   "a_absent": false,
+   "b_absent": false
+  }
+ ],
+ "sections": [
+  {
+   "id": "study",
+   "label": {
+    "key": "compare.study",
+    "text": "study type, rigor, samples",
+    "source": "app"
+   },
+   "rows": 1
+  },
+  {
+   "id": "goals",
+   "label": {
+    "key": "compare.goals",
+    "text": "goals and limits",
+    "source": "app"
+   },
+   "rows": 0
+  },
+  {
+   "id": "loads",
+   "label": {
+    "key": "compare.loads",
+    "text": "loads",
+    "source": "app"
+   },
+   "rows": 0
+  },
+  {
+   "id": "model.regions",
+   "label": {
+    "key": "compare.model.regions",
+    "text": "materials and start state",
+    "source": "app"
+   },
+   "rows": 0
+  },
+  {
+   "id": "model.materials",
+   "label": {
+    "key": "compare.model.materials",
+    "text": "named materials",
+    "source": "app"
+   },
+   "rows": 0
+  },
+  {
+   "id": "vary",
+   "label": {
+    "key": "compare.vary",
+    "text": "what varies",
+    "source": "app"
+   },
+   "rows": 1
+  },
+  {
+   "id": "schedule",
+   "label": {
+    "key": "compare.schedule",
+    "text": "solver settings and clock",
+    "source": "app"
+   },
+   "rows": 0
+  },
+  {
+   "id": "domains",
+   "label": {
+    "key": "compare.domains",
+    "text": "methods",
+    "source": "app"
+   },
+   "rows": 0
+  },
+  {
+   "id": "engines",
+   "label": {
+    "key": "compare.engines",
+    "text": "engine uses",
+    "source": "app"
+   },
+   "rows": 0
+  },
+  {
+   "id": "model.geometry",
+   "label": {
+    "key": "compare.model.geometry",
+    "text": "geometry",
+    "source": "app"
+   },
+   "rows": 0
+  }
+ ],
+ "assignments": {
+  "a": null,
+  "b": {
+   "loads.heat_load": 100.0
+  }
+ },
+ "from": "g4runfile.study_differences"
+}

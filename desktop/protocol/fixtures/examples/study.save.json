@@ -1,0 +1,27 @@
+{
+ "request": {
+  "jsonrpc": "2.0",
+  "id": 71,
+  "method": "study.save",
+  "params": {
+   "path": "C:\\Multiphysics\\desktop\\protocol\\fixtures\\new_study_saved.study.json"
+  }
+ },
+ "response": {
+  "jsonrpc": "2.0",
+  "id": 71,
+  "result": {
+   "path": "C:\\Multiphysics\\desktop\\protocol\\fixtures\\new_study_saved.study.json",
+   "folder_made": false,
+   "file": {
+    "path": "C:\\Multiphysics\\desktop\\protocol\\fixtures\\new_study_saved.study.json",
+    "has_path": true,
+    "writable": true,
+    "not_writable_because": null,
+    "copy_of": null,
+    "opened_as_copy": false,
+    "copy_words": null
+   }
+  }
+ }
+}

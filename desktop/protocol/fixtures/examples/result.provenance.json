@@ -1,0 +1,208 @@
+{
+ "request": {
+  "jsonrpc": "2.0",
+  "id": 94,
+  "method": "result.provenance",
+  "params": {
+   "folder": "C:\\Multiphysics\\desktop\\service\\.tmp\\capture\\runs\\20261130-232149-steel-block-how-hot"
+  }
+ },
+ "response": {
+  "jsonrpc": "2.0",
+  "id": 94,
+  "result": {
+   "phase_by": {
+    "Body 1": {
+     "id": "label",
+     "words": {
+      "key": "record.phase_by.label",
+      "text": "from its name, 316 stainless steel",
+      "source": "app",
+      "args": {
+       "label": "316 stainless steel"
+      }
+     }
+    }
+   },
+   "folder": "C:\\Multiphysics\\desktop\\service\\.tmp\\capture\\runs\\20261130-232149-steel-block-how-hot\\saved",
+   "provenance": {},
+   "solver_settings": {
+    "integrator": "ros2",
+    "dt": 60.0,
+    "t_start": 0.0,
+    "t_end": 7200.0,
+    "rtol": 1e-06,
+    "atol": 1e-09,
+    "atol_by_state": {},
+    "max_step": null,
+    "min_step": null,
+    "substeps": 4,
+    "jacobian_age": 25,
+    "jacobian": "auto",
+    "max_substeps": 100000,
+    "loop_tol": 1e-09,
+    "loop_iters": 200,
+    "loop_damping": 1.0,
+    "coupling": "explicit",
+    "coupling_tol": 0.0001,
+    "coupling_iters": 20,
+    "coupling_relax": 1.0,
+    "coupling_time": "start"
+   },
+   "materials": {
+    "bodies": {
+     "Body 1": {
+      "mixture": {
+       "components": [
+        [
+         "Iron",
+         0.6490093431911672
+        ],
+        [
+         "Chromium",
+         0.1823059629139172
+        ],
+        [
+         "Nickel",
+         0.11400314314670701
+        ],
+        [
+         "Molybdenum",
+         0.014528370854415655
+        ],
+        [
+         "Manganese",
+         0.020299205409460588
+        ],
+        [
+         "Silicon",
+         0.019853974484332307
+        ]
+       ],
+       "density": 8.0,
+       "conductivity": null,
+       "specific_heat": null,
+       "label": "316 stainless steel",
+       "properties": {
+        "conductivity": {
+         "value": 16.2,
+         "source": "measured for this material"
+        },
+        "specific_heat": {
+         "value": 500,
+         "source": "measured for this material"
+        },
+        "melting_point": {
+         "value": 1673,
+         "source": "measured for this material"
+        },
+        "expansion": {
+         "value": 1.6e-05,
+         "source": "measured for this material"
+        },
+        "youngs_modulus": {
+         "value": 193000000000.0,
+         "source": "measured for this material"
+        },
+        "poisson_ratio": {
+         "value": 0.27,
+         "source": "measured for this material"
+        },
+        "yield_strength": {
+         "value": 290000000.0,
+         "source": "measured for this material"
+        },
+        "resistivity": {
+         "value": 7.4e-07,
+         "source": "measured for this material"
+        },
+        "emissivity": {
+         "value": 0.35,
+         "source": "measured for this material"
+        },
+        "displacement_energy": {
+         "value": 40.0,
+         "source": "measured for this material"
+        }
+       }
+      },
+      "density": 8.0,
+      "temperature": 293.15,
+      "phase": "solid",
+      "phase_by": "its label, 316 stainless steel",
+      "rows": [
+       {
+        "at": 293.15,
+        "value": 16.2,
+        "unit": "W/m/K",
+        "tier": "measured",
+        "word": "MEASURED",
+        "source": "handbook values for 316 austenitic stainless",
+        "note": "293 K is outside the range this curve covers.",
+        "curve": true,
+        "said": "conductivity 16.2 W/m/K at 293.15 K, MEASURED, handbook values for 316 austenitic stainless - read from a temperature curve at the body's starting temperature",
+        "property": "conductivity",
+        "how": "read by a method",
+        "uses": [
+         [
+          "heat.stack_1d",
+          "the body's own",
+          null
+         ]
+        ]
+       },
+       {
+        "at": 293.15,
+        "value": 500.0,
+        "unit": "J/kg/K",
+        "tier": "measured",
+        "word": "MEASURED",
+        "source": "handbook values for 316 austenitic stainless",
+        "note": "293 K is outside the range this curve covers.",
+        "curve": true,
+        "said": "specific_heat 500 J/kg/K at 293.15 K, MEASURED, handbook values for 316 austenitic stainless - read from a temperature curve at the body's starting temperature",
+        "property": "specific_heat",
+        "how": "read by a method",
+        "uses": [
+         [
+          "heat.stack_1d",
+          "the body's own",
+          null
+         ]
+        ]
+       },
+       {
+        "at": 293.15,
+        "value": 8.0,
+        "unit": "g/cm3",
+        "tier": "stated",
+        "word": "AS WRITTEN",
+        "source": "the mixture's density as the file writes it",
+        "note": "",
+        "curve": false,
+        "said": "density 8 g/cm3, AS WRITTEN, the mixture's density as the file writes it",
+        "property": "density",
+        "how": "read by a method",
+        "uses": [
+         [
+          "heat.stack_1d",
+          "the body's own",
+          null
+         ]
+        ]
+       }
+      ],
+      "read_by": [
+       "heat.stack_1d"
+      ]
+     }
+    }
+   },
+   "app": {
+    "commit": "eb0b4517885aef45814d4267856635f05f0daa78",
+    "changed": null,
+    "said": "whether the app's files differ from that commit is not known: the desktop worker read the commit from the repository's files and ran no git status"
+   }
+  }
+ }
+}

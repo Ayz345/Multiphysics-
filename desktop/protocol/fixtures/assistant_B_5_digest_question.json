@@ -1,0 +1,47 @@
+{
+ "state": "thought.digest of the question card at ?acik",
+ "request": {
+  "method": "thought.digest",
+  "params": {
+   "card": "question"
+  }
+ },
+ "result": {
+  "card": "question",
+  "complete": true,
+  "needs": null,
+  "rows": [
+   {
+    "id": "sentence",
+    "kind": "sentence",
+    "line": "Ortadaki hücre 150 °C'yi geçer mi?",
+    "status": "ok"
+   },
+   {
+    "id": "goal:g1",
+    "kind": "goal",
+    "line": "temperature in Hücre B · at most 150 °C",
+    "status": "ok"
+   },
+   {
+    "id": "add_goal",
+    "kind": "add",
+    "line": "Goal",
+    "status": "ok"
+   },
+   {
+    "id": "study",
+    "kind": "study",
+    "line": "Watch it over time · 30 min",
+    "status": "ok"
+   }
+  ],
+  "proposals": {
+   "to_confirm": 1,
+   "groups": [
+    "temperature"
+   ]
+  },
+  "waiting": 0
+ }
+}

@@ -1,0 +1,57 @@
+{
+ "request": {
+  "jsonrpc": "2.0",
+  "id": 131,
+  "method": "run.cancel",
+  "params": {
+   "folder": "C:\\Multiphysics\\desktop\\service\\.tmp\\capture\\runs\\20261130-232154-steel-block-how-hot"
+  }
+ },
+ "response": {
+  "jsonrpc": "2.0",
+  "id": 131,
+  "result": {
+   "schema": "mpservice.run_status",
+   "version": 1,
+   "state": "starting",
+   "pid": 34652,
+   "started": "2026-11-30T23:21:54.616+03:00",
+   "heartbeat": "2026-11-30T23:21:54.616+03:00",
+   "title": "Steel block, how hot",
+   "study_type": "transient",
+   "runs_done": 0,
+   "runs_total": 1,
+   "runs_expected": {
+    "core_run_count": 1,
+    "exact": true,
+    "trials": 1,
+    "at_most": null,
+    "extra_model_runs": 0,
+    "from": "g4studytypes._transient",
+    "runs": 1,
+    "runs_at_most": null,
+    "total": 1,
+    "total_is": "exact",
+    "differs_from_core": false
+   },
+   "fence": true,
+   "fence_mode": "all",
+   "folder": "C:\\Multiphysics\\desktop\\service\\.tmp\\capture\\runs\\20261130-232154-steel-block-how-hot",
+   "cancel_requested": true,
+   "disk": {
+    "path": "C:\\Multiphysics\\desktop\\service\\.tmp\\capture\\runs\\20261130-232154-steel-block-how-hot",
+    "free_bytes": 69500219392,
+    "total_bytes": 998977794048,
+    "drive": "C:"
+   },
+   "phase": {
+    "id": "starting",
+    "label": {
+     "key": "run.phase.starting",
+     "text": "Starting",
+     "source": "app"
+    }
+   }
+  }
+ }
+}

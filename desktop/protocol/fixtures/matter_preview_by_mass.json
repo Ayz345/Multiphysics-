@@ -1,0 +1,74 @@
+{
+ "ok": true,
+ "body": "Body 1",
+ "refusal": null,
+ "note": null,
+ "reading": {
+  "label": null,
+  "named_material": null,
+  "components": [
+   [
+    "Uranium",
+    0.7472238839783504
+   ],
+   [
+    "Molybdenum",
+    0.2527761160216496
+   ]
+  ],
+  "density_g_cm3": 17.31708177520638,
+  "density_stated": false,
+  "phase": "solid",
+  "describe": "Uranium 74.7%, Molybdenum 25.3%   17.317 g/cm3",
+  "stated": {},
+  "composition": [
+   {
+    "name": "Uranium",
+    "formula": "U",
+    "molar_mass_g_mol": 238.03,
+    "mole_percent": 74.72238839783503,
+    "mass_percent": 88.0
+   },
+   {
+    "name": "Molybdenum",
+    "formula": "Mo",
+    "molar_mass_g_mol": 95.95,
+    "mole_percent": 25.277611602164964,
+    "mass_percent": 12.0
+   }
+  ],
+  "composition_labels": {
+   "mole_percent": {
+    "key": "matter.basis.mole",
+    "text": "by amount of substance (mole %)",
+    "source": "app"
+   },
+   "mass_percent": {
+    "key": "matter.basis.mass",
+    "text": "by mass (mass %)",
+    "source": "app"
+   }
+  },
+  "describe_basis": "mole_percent",
+  "elements_mass_percent": {
+   "Mo": 12.0,
+   "U": 88.0
+  },
+  "density": {
+   "g_cm3": 17.31708177520638,
+   "stated": false,
+   "words": {
+    "key": "matter.density.worked_out",
+    "text": "density worked out from the parts",
+    "source": "app"
+   }
+  },
+  "describe_text": {
+   "key": null,
+   "text": "Uranium 74.7%, Molybdenum 25.3%   17.317 g/cm3",
+   "source": "core",
+   "from": "g4molecule.Mixture.describe (mole %)"
+  }
+ },
+ "empty": false
+}

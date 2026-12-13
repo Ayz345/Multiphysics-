@@ -1,0 +1,960 @@
+/*
+ * The assistant: one glass panel at the lower right that
+ * folds into one round button, the turn strip on the card, the rail's counters, one mark per closed
+ * row, the source beside a field. Every class starts with "ya-" (yardımcı). Sizes are the mockup's.
+ *
+ *   .ya-panel .ya-head .ya-body .ya-foot      the panel: head (icon, name, model pill, fold), body, foot
+ *   .ya-write .ya-where .ya-send               the invitation: the text area, where words go, Send
+ *   .ya-said .ya-q .ya-q-head                  the person's words, a numbered question
+ *   .ya-map-row (.is-refused, .is-proposed)    one line of "words -> card"
+ *   .ya-line .ya-line-go                       the one-line correction / last touch
+ *   .ya-find (.is-confirm .is-attention .is-view) .ya-split    a check-up finding, the model's view
+ *   .ya-opt (.is-on) .ya-opt-row .ya-opt-note  the settings view's three paths
+ *   .ya-fold .ya-fab (.is-grown) .ya-hint .ya-count   the folded button (or the Model card's pill)
+ *   .ya-strip .ya-mark (.is-waiting .is-proposed) .ya-source .ya-rail-count .ya-run-count
+ *
+ * Monochrome: no saturated colour here (pass / fail are the cards' own).
+ */
+
+:root {
+  /* the panel and the button stand on the bottom row's line (Back · Continue) */
+  --ya-right: 36px;
+  --ya-bottom: 28px;
+  --ya-w: clamp(372px, 23.5vw, 440px);
+}
+
+/* ---------------------------------------------------------------- the panel */
+
+.ya-panel.glass {
+  position: fixed;
+  right: var(--ya-right);
+  bottom: var(--ya-bottom);
+  z-index: 30;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: var(--ya-w);
+  /* fixed in size (owner, 2 Dec: no resizing, dragging or detaching): as tall as its content, never
+     more than 70 % of the window (nor above the sentence bar); beyond that the body scrolls inside,
+     head and foot stay */
+  max-height: min(70vh, calc(100vh - var(--ya-bottom) - 112px));
+  padding: 15px 17px 13px;
+  border-radius: 24px;
+  --lg-floor: rgba(8, 8, 11, 0.74);
+  background:
+    radial-gradient(120% 80% at 90% 0%, rgba(255, 255, 255, 0.085), transparent 58%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.025)),
+    var(--lg-floor);
+  color: var(--text-1);
+  pointer-events: auto;
+}
+.ya-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 11px;
+}
+.ya-icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+.ya-icon circle,
+.ya-icon path {
+  fill: none;
+  stroke: #f4f4f5;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+}
+.ya-name {
+  margin: 0;
+  font-size: 15.5px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+.ya-head-end {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.ya-fold-btn {
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  background: none;
+  color: var(--tc-dim);
+  font: inherit;
+  font-size: 14px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+  cursor: pointer;
+}
+.ya-fold-btn:hover {
+  color: var(--text-1);
+  background: rgba(255, 255, 255, 0.06);
+}
+.ya-fold-btn:focus-visible,
+.ya-send:focus-visible,
+.ya-line-go:focus-visible,
+.ya-link:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+/* what scrolls when the panel is taller than the room: its body, inside the still glass, with the
+   cards' fade at the bottom while there is more below */
+.ya-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  margin: -4px -6px;
+  padding: 4px 6px;
+  scrollbar-width: none;
+}
+.ya-body::-webkit-scrollbar {
+  display: none;
+}
+/* scrolling: the range ends with the last line whole above the fade (padding = the fade's 40 px) */
+.ya-body.can-scroll {
+  padding-bottom: 44px;
+}
+.ya-body.is-more {
+  -webkit-mask: linear-gradient(#000 calc(100% - 40px), transparent);
+  mask: linear-gradient(#000 calc(100% - 40px), transparent);
+}
+.ya-foot {
+  flex: none;
+}
+.ya-proposal {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 10px 12px;
+  border-radius: 13px;
+  background: rgba(5, 5, 7, 0.5);
+  outline: 1px dashed rgba(255, 255, 255, 0.32);
+  outline-offset: -1px;
+  font-size: 13.5px;
+}
+.ya-proposal li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 9px;
+}
+.ya-proposal li + li {
+  margin-top: 6px;
+}
+.ya-proposal li.is-more {
+  padding-left: 26px;
+  color: var(--text-2);
+}
+.ya-proposal svg {
+  flex: none;
+  width: 17px;
+  height: 17px;
+}
+.ya-proposal b {
+  font-weight: 500;
+}
+.ya-proposal .num {
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+.ya-proposal em {
+  margin-left: auto;
+  font-style: normal;
+  font-size: 11.5px;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.ya-proposal em::before {
+  content: "";
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin-right: 6px;
+  border-radius: 1px;
+  background: #c4c4cc;
+  vertical-align: middle;
+}
+.ya-panel p.ya-p {
+  margin: 0 0 9px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+.ya-panel p.ya-p b {
+  font-weight: 450;
+  color: var(--text-1);
+}
+
+/* ---------------------------------------------------------------- the invitation */
+
+.ya-write {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 92px;
+  margin: 0;
+  padding: 11px 13px;
+  border: 0;
+  border-radius: 14px;
+  background: rgba(5, 5, 7, 0.62);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.13);
+  font: inherit;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--text-1);
+  resize: none;
+  outline: none;
+}
+.ya-write::placeholder {
+  color: var(--tc-dim);
+}
+.ya-write:focus-visible {
+  box-shadow: var(--tc-ring);
+}
+.ya-where {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--tc-dim);
+}
+.ya-link {
+  display: inline;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 500;
+  color: var(--text-1);
+  text-decoration: underline;
+  text-decoration-color: rgba(255, 255, 255, 0.3);
+  text-underline-offset: 3px;
+  cursor: pointer;
+  border-radius: 3px;
+}
+.ya-link:hover {
+  text-decoration-color: rgba(255, 255, 255, 0.7);
+}
+/* the panel's main button: bright glass (white is the screen's one primary, Continue / Run) */
+.ya-send {
+  margin-left: auto;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  color: var(--text-1);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.ya-send:not(:disabled):hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+.ya-send kbd {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(5, 5, 7, 0.35);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: var(--text-2);
+}
+/* "Not now": words only */
+.ya-later {
+  margin: 0;
+  padding: 0 6px;
+  height: 34px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text-2);
+  cursor: pointer;
+}
+.ya-later:hover {
+  color: var(--text-1);
+}
+.ya-later:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+/* nothing can be sent (no model connected): the button says so by its ground, not by fading words */
+.ya-send:disabled {
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+  color: var(--text-2);
+  cursor: default;
+}
+.ya-send:disabled kbd {
+  background: none;
+  border-color: rgba(255, 255, 255, 0.14);
+  color: var(--tc-dim);
+}
+
+/* ---------------------------------------------------------------- the person's words, the questions */
+
+.ya-said {
+  margin: 0 0 9px;
+  padding: 8px 11px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--tc-soft);
+}
+.ya-said small {
+  display: block;
+  margin-bottom: 2px;
+  font-size: 11px;
+  color: var(--tc-dim);
+}
+.ya-qs {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ya-q {
+  margin-top: 8px;
+  padding: 10px 11px 11px;
+  border-radius: 14px;
+  background: rgba(5, 5, 7, 0.5);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+}
+.ya-q-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 7px;
+  font-size: 13px;
+  color: var(--text-1);
+}
+.ya-q-head em {
+  font-style: normal;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--tc-dim);
+  white-space: nowrap;
+}
+.ya-q .tc-line {
+  gap: 7px;
+  margin: 0;
+}
+.ya-q .tc-box {
+  height: 36px;
+  min-width: 54px;
+  padding: 0 10px;
+  font-size: 14px;
+}
+.ya-q .tc-times {
+  padding-bottom: 8px;
+}
+.ya-q small {
+  display: block;
+  margin-top: 6px;
+  font-size: 11.5px;
+  color: var(--tc-dim);
+  line-height: 1.4;
+}
+
+/* a starter recipe's note under the search: one dim line, whole on hover */
+.ya-q small.ya-starter-note {
+  margin-top: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---------------------------------------------------------------- words -> card */
+
+.ya-map {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ya-map-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 16px minmax(0, 1.05fr);
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  margin-top: 3px;
+  padding: 0 10px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  background: rgba(5, 5, 7, 0.4);
+}
+.ya-map-row .ya-words {
+  color: var(--tc-soft);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ya-map-row .ya-arrow {
+  color: var(--tc-dim);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  text-align: center;
+}
+.ya-map-row .ya-to {
+  color: var(--text-1);
+  text-align: right;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ya-map-row.is-refused {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22);
+}
+.ya-map-row.is-refused .ya-to {
+  color: var(--tc-soft);
+}
+.ya-map-row.is-proposed {
+  background: transparent;
+  outline: 1px dashed rgba(255, 255, 255, 0.22);
+  outline-offset: -1px;
+}
+
+/* ---------------------------------------------------------------- the one-line correction */
+
+.ya-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  height: 40px;
+  padding: 0 6px 0 13px;
+  border-radius: 12px;
+  background: rgba(5, 5, 7, 0.62);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.11);
+  font-size: 13px;
+}
+.ya-line:focus-within {
+  box-shadow: var(--tc-ring);
+}
+.ya-line input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  font: inherit;
+  color: var(--text-1);
+}
+.ya-line input::placeholder {
+  color: var(--tc-dim);
+}
+.ya-line-go {
+  margin-left: auto;
+  flex: none;
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  color: var(--text-1);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.ya-line-go:disabled {
+  color: var(--text-2);
+  cursor: default;
+}
+
+/* ---------------------------------------------------------------- the check-up */
+
+.ya-finds {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ya-find {
+  display: grid;
+  grid-template-columns: 14px 1fr auto;
+  gap: 4px 10px;
+  align-items: baseline;
+  padding: 9px 0;
+  border-top: 1px solid var(--hairline);
+}
+.ya-find > i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #f4f4f5;
+  transform: translateY(-1px);
+}
+.ya-find.is-confirm > i,
+.ya-find.is-attention > i {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px #d7d7dd;
+}
+.ya-find.is-view > i {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px #8b8b94;
+  border-radius: 1px;
+  transform: rotate(45deg) translateY(-1px);
+}
+.ya-find-text {
+  font-size: 13px;
+  color: var(--text-1);
+  line-height: 1.45;
+}
+.ya-find-text small {
+  display: block;
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: var(--tc-dim);
+}
+.ya-find-acts {
+  display: inline-flex;
+  gap: 6px;
+}
+.ya-find-acts .tc-pill {
+  height: 26px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+/* the split between the model-free findings and the model's view reads as the panel's own line */
+.ya-panel p.ya-split {
+  margin-top: 6px;
+}
+.ya-empty {
+  margin: 8px 0 0;
+  font-size: 12.5px;
+  color: var(--tc-dim);
+  line-height: 1.45;
+}
+
+/* ---------------------------------------------------------------- the settings view */
+
+.ya-opts {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* one path: its box (li), the radio that picks it (a button), then its rows (the key, the names) */
+.ya-opt {
+  margin-top: 6px;
+  padding: 11px 12px;
+  border-radius: 14px;
+  background: rgba(5, 5, 7, 0.45);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+.ya-opt:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+.ya-opt.is-on {
+  background: rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.28);
+}
+.ya-opt-pick {
+  display: grid;
+  grid-template-columns: 16px 1fr;
+  gap: 3px 10px;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  font: inherit;
+  text-align: left;
+  color: var(--text-1);
+  cursor: pointer;
+}
+.ya-opt-pick:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.ya-opt-pick > i {
+  width: 10px;
+  height: 10px;
+  margin-top: 5px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px #9a9aa3;
+}
+.ya-opt.is-on .ya-opt-pick > i {
+  background: #fff;
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.12);
+}
+.ya-opt-pick strong {
+  font-size: 14px;
+  font-weight: 460;
+}
+.ya-opt-pick small {
+  grid-column: 2;
+  font-size: 12.5px;
+  color: var(--text-2);
+  line-height: 1.4;
+}
+.ya-opt-row {
+  margin: 7px 0 0 26px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  height: 34px;
+  padding: 0 6px 0 11px;
+  border-radius: 10px;
+  background: rgba(5, 5, 7, 0.6);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+.ya-opt-field:focus-within {
+  box-shadow: var(--tc-ring);
+}
+.ya-opt-field input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  color: var(--text-1);
+  text-align: right;
+}
+.ya-opt-note {
+  display: block;
+  margin: 5px 0 0 26px;
+  font-size: 11.5px;
+  color: var(--tc-dim);
+  line-height: 1.4;
+}
+
+/* ---------------------------------------------------------------- a turn: running, a keyed line, the redirect */
+
+.ya-running {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: -4px 0 9px;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+.ya-running .ya-link {
+  margin-left: auto;
+}
+.ya-notice {
+  flex: none;
+  margin: -4px 0 9px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.05);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--text-1);
+}
+.ya-redirect blockquote {
+  margin: 4px 0 0;
+  padding: 6px 10px;
+  border-left: 2px solid rgba(255, 255, 255, 0.22);
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--tc-soft);
+}
+.ya-redirect blockquote p {
+  margin: 0 0 4px;
+}
+
+/* ---------------------------------------------------------------- folded: one button, always the same place */
+
+.ya-fold {
+  position: fixed;
+  right: var(--ya-right);
+  bottom: var(--ya-bottom);
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  pointer-events: none;
+}
+.ya-fab.glass {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 52px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  font: inherit;
+  color: var(--text-1);
+  cursor: pointer;
+}
+.ya-fab.glass.is-grown {
+  width: auto;
+  height: 46px;
+  padding: 0 18px 0 14px;
+  border-radius: 999px;
+  gap: 10px;
+  font-size: 14.5px;
+}
+.ya-count {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  color: #d7d7dd;
+}
+.ya-hint {
+  font-size: 12.5px;
+  color: var(--tc-dim);
+  white-space: nowrap;
+}
+.ya-hint kbd,
+.ya-fab kbd {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  padding: 2px 6px;
+  margin-left: 6px;
+  border-radius: 5px;
+  color: var(--text-2);
+  background: rgba(5, 5, 7, 0.7);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+}
+
+/* ---------------------------------------------------------------- on the card */
+
+.ya-strip {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: -4px 0 14px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.045);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.09);
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--text-2);
+}
+.ya-strip b {
+  font-weight: 500;
+  color: var(--text-1);
+}
+.ya-strip-end {
+  margin-left: auto;
+  display: inline-flex;
+  gap: 14px;
+  white-space: nowrap;
+}
+.ya-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  color: var(--tc-soft);
+  background: rgba(255, 255, 255, 0.05);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.09);
+  white-space: nowrap;
+}
+.ya-mark::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #d7d7dd;
+}
+.ya-mark.is-proposed {
+  background: transparent;
+  box-shadow: none;
+  outline: 1px dashed rgba(255, 255, 255, 0.3);
+  outline-offset: -1px;
+}
+.ya-mark.is-proposed::before {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.4px #d7d7dd;
+}
+.ya-mark.is-waiting {
+  color: var(--text-1);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.32);
+}
+.ya-mark.is-waiting::before {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.4px #f4f4f5;
+  border-radius: 1px;
+  transform: rotate(45deg);
+}
+/* a field's source in the open row (a box's words sit on its baseline) */
+.ya-source {
+  align-self: flex-end;
+  padding-bottom: 12px;
+  font-size: 11.5px;
+  color: var(--tc-dim);
+  white-space: nowrap;
+}
+.tc-line > .ya-mark {
+  align-self: flex-end;
+  margin-bottom: 10px;
+}
+/* the rail is narrow (104 px): the counter sits at its right edge, over the padding, so the station's
+   name keeps its whole width */
+.rail-station:has(.ya-rail-count) {
+  position: relative;
+}
+.rail-station:has(.ya-rail-count) .rail-label {
+  overflow: visible;
+}
+.ya-rail-count {
+  position: absolute;
+  right: -10px;
+  top: -1px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  box-sizing: border-box;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: #d7d7dd;
+  background: rgba(255, 255, 255, 0.1);
+}
+/* the stage's scale bar ("50 mm") yields to the dock: it stands left of the button or the panel
+   (--ya-clear: the dock's width from the window's right edge, measured by the dock) */
+:root[data-ya-dock] .scale-bar {
+  right: var(--ya-clear, 60px);
+}
+/* the Answer screen: while the panel is open the scale plaque stands left of it, on the same baseline */
+:root[data-ya-open="answer"] .stage-legend.glass {
+  right: calc(var(--ya-right) + var(--ya-w) + 16px);
+  bottom: var(--ya-bottom);
+}
+/* the title bar's settings: one line that opens the panel's settings view */
+.ya-settings-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 36px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.05);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.09);
+  font: inherit;
+  font-size: 13px;
+  color: var(--text-1);
+  text-align: left;
+  cursor: pointer;
+}
+.ya-settings-line:hover {
+  background: rgba(255, 255, 255, 0.09);
+}
+.ya-settings-line:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.ya-settings-line .ya-icon {
+  width: 16px;
+  height: 16px;
+}
+.ya-settings-line span:last-child {
+  margin-left: auto;
+  color: var(--text-2);
+  font-size: 12.5px;
+}
+.ya-run-count.tc-pill {
+  height: 36px;
+  pointer-events: auto;
+}
+
+/* ---------------------------------------------------------------- the small window (the mockup's rules) */
+
+@media (max-height: 900px), (max-width: 1400px) {
+  :root {
+    --ya-right: 22px;
+    --ya-w: 348px;
+  }
+  .ya-panel.glass {
+    padding: 12px 14px 11px;
+  }
+  .ya-panel p.ya-p {
+    font-size: 12.5px;
+    margin-bottom: 7px;
+  }
+  .ya-write {
+    min-height: 64px;
+    font-size: 12.5px;
+    padding: 9px 11px;
+  }
+  .ya-q {
+    padding: 8px 9px;
+    margin-top: 6px;
+  }
+  .ya-q .tc-box {
+    height: 30px;
+    font-size: 13px;
+  }
+  .ya-q-head {
+    margin-bottom: 5px;
+    font-size: 12.5px;
+  }
+  .ya-q small {
+    margin-top: 4px;
+  }
+  .ya-find {
+    padding: 6px 0;
+  }
+  .ya-find-text {
+    font-size: 12.5px;
+  }
+  .ya-map-row {
+    min-height: 27px;
+    font-size: 12px;
+  }
+  .ya-line {
+    height: 34px;
+    margin-top: 7px;
+  }
+  .ya-said {
+    font-size: 12px;
+    padding: 6px 9px;
+  }
+  .ya-opt {
+    padding: 8px 10px;
+  }
+  .ya-strip {
+    margin-bottom: 9px;
+    padding: 7px 10px;
+    font-size: 12px;
+  }
+}
