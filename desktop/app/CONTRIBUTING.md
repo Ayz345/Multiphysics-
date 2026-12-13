@@ -169,12 +169,10 @@ ScreenHost's LayoutGroup.
 - The type check is `npm run typecheck` (`tsc -p tsconfig.app.json --noEmit`). Never
   `tsc --noEmit -p .`: the root `tsconfig.json` lists no files, so it checks nothing
   and always passes.
-- Evidence, not claims: `npm run build`, then screenshots (`node scripts/shots-shell.mjs`
-  is the pattern to copy) at 1280x800, looked at before reporting.
-- Shots scripts never write into Documents: take `withDrafts(url)` and `DRAFTS`
-  from `scripts/drafts.mjs` (`$DRAFTS`, else a fresh temp folder). A shipped
-  study (the core's folder, an example) is opened through the open choice, so
-  it is never written.
+- Evidence, not claims: `npm run build`, then screenshots at 1280x800 (`--shot`,
+  `--shot-walk` below), looked at before reporting. A screenshot never writes into
+  Documents, and a shipped study (the core's folder, an example) is opened through
+  the open choice, so it is never written.
 
 ## Running
 
@@ -203,8 +201,8 @@ types the sentence on Home, adds a 10 cm steel box, answers every card (two
 answer forms on, a limit, a day at 10 W), builds the model, runs it with the
 built-in solvers (a few seconds), opens the Answer, All the data and Record,
 and goes Home, taking frames in the middle of the station changes too. The
-same walk runs in the dev page for `node scripts/shots-p8.mjs`
-(`window.__shotWalk`), which also measures every glass surface it passes.
+same walk runs in the dev page as `window.__shotWalk()`, for a browser screenshot
+script (the screenshot scripts are not in this repository).
 
 Python, the service script and its arguments come from
 `app/multiphysics.config.json` (`{"python", "service", "args", "drafts"}`; see

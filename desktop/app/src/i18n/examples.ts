@@ -54,7 +54,7 @@ const tr: Record<string, Words> = {
   "fuelrod_study.json": ["Yakıt çubuğu: pelet, boşluk ve zarf"],
   "godiva_study.json": ["Godiva kritiklik karşılaştırması (OpenMC)"],
   "gradient_study.json": ["Eksenel güç dağılımı ve yarattığı sıcak nokta"],
-  "krusty_free_run_study.json": ["KRUSTY'nin tek saatte 15 sentlik serbest koşusu: nokta kinetiği, OpenMC kinetiği ve biçimi, kesik yakıtta geçici ısı, CalculiX genleşmesi (aşama 8, M3-7)"],
+  "krusty_free_run_study.json": ["KRUSTY'nin tek saatte 15 sentlik serbest koşusu: nokta kinetiği, OpenMC kinetiği ve biçimi, kesik yakıtta geçici ısı, CalculiX genleşmesi"],
   "krusty_study.json": ["KRUSTY soğuk kritik, plaka kapalı (OpenMC, uygulamanın geometrisi)"],
   "meshfem_converge_study.json": ["Peletin en yüksek sıcaklığı, ağ inceltilerek", "peletteki en yüksek sıcaklık ve yeri"],
   "meshfem_fem_study.json": ["3B ağlanıp uygulamanın içinde çözülen pelet"],

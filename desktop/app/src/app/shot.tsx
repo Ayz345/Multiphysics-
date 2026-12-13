@@ -19,8 +19,8 @@
  * typed. Frames are also taken in the middle of the station changes (named
  * "..._mid_..."), to see the transitions themselves.
  *
- * The same walk runs in the dev page for the evidence script
- * (scripts/shots-p8.mjs): there `window.__shotWalk()` runs it and each frame
+ * The same walk runs in the dev page for a browser screenshot script (not in
+ * this repository): there `window.__shotWalk()` runs it and each frame
  * is taken by the script's `window.__shotCapture(name)`.
  *
  * A second plan walks the thought flow (./shotThought.ts): chosen when the flow switch is on, or in
