@@ -274,6 +274,30 @@ class TheWorkerLivesForARunOnly(unittest.TestCase):
         self.assertGreater(result.data["model.mass_flow@Loop"][-1], 0.0)
         self.assertEqual(workers(), before)
 
+    def test_a_worker_dropped_unclosed_is_let_go(self):
+        # A worker dropped without close(): its finalizer stops it, joins its pumps and closes its pipes, and nothing
+        # it does is an exception ignored. Its pumps once held the Worker through their targets, so its last
+        # reference could go on a pump thread; the finalizer then joined that thread itself and left the pipes open.
+        import gc
+        import g4fmu
+        ignored = []
+        hook = sys.unraisablehook
+        sys.unraisablehook = ignored.append
+        self.addCleanup(setattr, sys, "unraisablehook", hook)
+        backend = g4fmu.open_fmu(LOOP, "the test FMU", {"where": "worker"})
+        proc, pumps = backend.proc, backend.pumps
+        del backend
+        gc.collect()
+        if proc.poll() is None:
+            proc.kill()
+        for pump in pumps:
+            pump.join(timeout=15)
+        gc.collect()
+        self.assertEqual([f"{u.exc_type.__name__}: {u.exc_value}" for u in ignored], [])
+        self.assertEqual([pump.is_alive() for pump in pumps], [False, False])
+        self.assertEqual([stream.closed for stream in (proc.stdin, proc.stdout, proc.stderr)], [True, True, True])
+        self.assertIsNotNone(proc.poll())
+
 
 if __name__ == "__main__":
     loaded = unittest.defaultTestLoader.loadTestsFromModule(sys.modules[__name__])

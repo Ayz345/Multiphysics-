@@ -102,8 +102,10 @@ class Worker:
         self.lines = queue.Queue()
         self.proc = subprocess.Popen([str(python), "-I", "-B", str(WORKER), "serve"], stdin=subprocess.PIPE,
                                      stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-        self.pumps = [threading.Thread(target=self._pump_out, daemon=True),
-                      threading.Thread(target=self._pump_err, daemon=True)]
+        # The pumps are given the streams and the queue or deque, never the Worker: a thread holding the Worker kept it
+        # alive, so its last reference could go on a pump thread, and the finalizer then joined that thread itself.
+        self.pumps = [threading.Thread(target=Worker._pump_out, args=(self.proc.stdout, self.lines), daemon=True),
+                      threading.Thread(target=Worker._pump_err, args=(self.proc.stderr, self.said), daemon=True)]
         for pump in self.pumps:
             pump.start()
         weakref.finalize(self, Worker._stop, self.proc, self.pumps)
@@ -128,21 +130,24 @@ class Worker:
         except Exception:
             pass
         for pump in pumps:
-            pump.join(timeout=5)
+            if pump is not threading.current_thread():  # a guard: no thread joins itself
+                pump.join(timeout=5)
         for stream in (proc.stdin, proc.stdout, proc.stderr):
             try:
                 stream.close()
             except Exception:
                 pass
 
-    def _pump_out(self):
-        for raw in iter(self.proc.stdout.readline, b""):
-            self.lines.put(raw.decode("utf-8", "replace").strip())
-        self.lines.put(None)
+    @staticmethod
+    def _pump_out(stream, lines):
+        for raw in iter(stream.readline, b""):
+            lines.put(raw.decode("utf-8", "replace").strip())
+        lines.put(None)
 
-    def _pump_err(self):
-        for raw in iter(self.proc.stderr.readline, b""):
-            self.said.append(raw.decode("utf-8", "replace").rstrip())
+    @staticmethod
+    def _pump_err(stream, said):
+        for raw in iter(stream.readline, b""):
+            said.append(raw.decode("utf-8", "replace").rstrip())
 
     def _last_words(self, what):
         tail = "\n".join(list(self.said)[-8:])
