@@ -47,6 +47,7 @@ line: printed with the reports and judged after them. Red 2 alone may carry a no
 import json
 import math
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -123,7 +124,13 @@ RED = {
         "folder is kept: {folder}",
     5: "FAIL 5: the ANIM files: {what}; its folder is kept: {folder}",
     6: "FAIL 6: the load's sign: {what}; its folder is kept: {folder}",
+    41: "FAIL 41: the engine's thread count: {what}; its folder is kept: {folder}",
 }
+
+# The engine listing's own lines: its thread count and its ELAPSED TIME. The starter's listing (_0000) writes its
+# count with dotted leaders, so these match the engine's form only.
+ENGINE_THREADS = re.compile(r"^\s*NUMBER OF THREADS PER DOMAIN\s+(\d+)\s*$")
+ENGINE_ELAPSED = re.compile(r"^\s*ELAPSED TIME\s+=\s+(\d+(?:\.\d+)?)\s+s\s*$")
 
 
 class Red(Exception):
@@ -606,6 +613,26 @@ def read_frames(folder, model, grid):
     return got, read_seconds
 
 
+def engine_threads(folder, threads):
+    """(lines to say, what is wrong): each engine listing's thread count, read from the listing and not echoed
+    from the option, beside its ELAPSED TIME. A listing that states no count, more than one, or another count than
+    asked is wrong, and so is a folder with no engine listing."""
+    said, wrong = [], []
+    listings = [p for p in sorted(Path(folder).glob("*_[0-9][0-9][0-9][0-9].out")) if not p.stem.endswith("_0000")]
+    if not listings:
+        wrong.append("no engine listing in the folder")
+    for listing in listings:
+        lines = listing.read_text(encoding="utf-8", errors="replace").splitlines()
+        counts = [(k + 1, int(m.group(1))) for k, line in enumerate(lines) for m in [ENGINE_THREADS.match(line)] if m]
+        elapsed = [(k + 1, m.group(1)) for k, line in enumerate(lines) for m in [ENGINE_ELAPSED.match(line)] if m]
+        stated = ", ".join(f"{n} (l.{k})" for k, n in counts) or "none"
+        times = ", ".join(f"{s} s (l.{k})" for k, s in elapsed) or "none"
+        said.append(f"  {listing.name}: threads per domain {stated}, {threads} asked; ELAPSED TIME {times}")
+        if [n for _k, n in counts] != [threads]:
+            wrong.append(f"{listing.name} states {stated} threads per domain, {threads} asked")
+    return said, wrong
+
+
 def run(size, build, isolid=24, le_max=None, threads=1):
     import g4native
     import check_opencourant_smoke as smoke
@@ -656,6 +683,11 @@ def run(size, build, isolid=24, le_max=None, threads=1):
         say("    " + line)
     if len(warned) > 50:
         say(f"    ... and {len(warned) - 50} more")
+    counted, wrong = engine_threads(folder, threads)
+    for line in counted:
+        say(line)
+    if wrong:
+        raise Red(RED[41].format(what="; ".join(wrong), folder=folder))
     history = result["history"]
     values = history[str(model["node_sets"]["centre"][0])]
     moved = next((v for v in values if v != 0.0), None)

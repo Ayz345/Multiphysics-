@@ -5,15 +5,19 @@ The engine check's self-test as a run_all group: the quarter at 1.5, 0.75 and 0.
 counts, the cross cut by doubled nodes (one fragment by shared nodes, no brick face shared across an arm's inside, the
 faces past its ends shared: the review's NOTE C), a planted cut not made and a planted detaching cut each
 caught, the load table on Eq. (1)'s closed form, and the 1.5 mm deck's cards with /ANIM/MASS; and the engine's thread
-count, the connection's threads and the check's --threads, with no solver started. The runs are the
+count, the connection's threads and the check's --threads, with no solver started, and the count each engine
+listing states read beside its ELAPSED TIME. The runs are the
 engine check's, check_opencourant_slit_plate.py, one size a record script, not a run_engines row.
 
     python tests/test_opencourant_slit_plate.py
 """
+import contextlib
+import io
 import json
 import os
 import sys
 import tempfile
+import types
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -154,6 +158,95 @@ class EngineThreads(unittest.TestCase):
             self.assertEqual(plate.main(["0.75", build, "--threads=8"]), 1)
         self.assertEqual(seen, [("0.75", os.path.abspath(build), 1, None, 8),
                                 ("0.75", os.path.abspath(build), 24, None, 1)])
+
+
+def listing(threads=None, elapsed="724.14", extra=""):
+    """An engine listing's lines in the build's own form (SLIT0P75_0001.out l.23-24 and l.526-553)."""
+    text = " NUMBER OF SPMD DOMAINS           1\n"
+    if threads is not None:
+        text += f" NUMBER OF THREADS PER DOMAIN     {threads}\n"
+    text += extra + "                           ** ELAPSED TIME **\n"
+    if elapsed is not None:
+        text += f" ELAPSED TIME     =        {elapsed} s\n"
+    return text
+
+
+STARTER = " NUMBER OF SPMD DOMAINS. . . . . . . . . . . . . . . .         1\n" \
+          " NUMBER OF THREADS PER DOMAIN. . . . . . . . . . . . .         1\n"
+
+
+class EngineListingThreads(unittest.TestCase):
+    """The thread count each engine listing states, read from the listing, not echoed from the option, beside its
+    ELAPSED TIME; another count than asked is a red."""
+
+    def read(self, files, threads):
+        with tempfile.TemporaryDirectory() as folder:
+            for name, text in files.items():
+                Path(folder, name).write_text(text, encoding="utf-8")
+            return plate.engine_threads(folder, threads)
+
+    def test_the_count_and_the_time_are_read_from_the_engine_listing(self):
+        said, wrong = self.read({"P_0000.out": STARTER, "P_0001.out": listing(8)}, 8)
+        self.assertEqual(wrong, [])
+        self.assertEqual(said, ["  P_0001.out: threads per domain 8 (l.2), 8 asked; ELAPSED TIME 724.14 s (l.4)"])
+
+    def test_another_count_than_asked_is_wrong(self):
+        _said, wrong = self.read({"P_0000.out": STARTER, "P_0001.out": listing(1)}, 8)
+        self.assertEqual(wrong, ["P_0001.out states 1 (l.2) threads per domain, 8 asked"])
+
+    def test_the_starters_count_is_not_read(self):
+        _said, wrong = self.read({"P_0000.out": STARTER.replace("1\n", "8\n"), "P_0001.out": listing()}, 8)
+        self.assertEqual(wrong, ["P_0001.out states none threads per domain, 8 asked"])
+
+    def test_two_counts_in_one_listing_are_wrong(self):
+        twice = listing(8, extra=" NUMBER OF THREADS PER DOMAIN     8\n")
+        _said, wrong = self.read({"P_0001.out": twice}, 8)
+        self.assertEqual(wrong, ["P_0001.out states 8 (l.2), 8 (l.3) threads per domain, 8 asked"])
+
+    def test_a_folder_with_no_engine_listing_is_wrong(self):
+        _said, wrong = self.read({"P_0000.out": STARTER}, 1)
+        self.assertEqual(wrong, ["no engine listing in the folder"])
+
+    def test_every_engine_file_is_read(self):
+        said, wrong = self.read({"P_0001.out": listing(1, "10.5"), "P_0002.out": listing(1, None)}, 1)
+        self.assertEqual(wrong, [])
+        self.assertEqual(said, ["  P_0001.out: threads per domain 1 (l.2), 1 asked; ELAPSED TIME 10.5 s (l.4)",
+                                "  P_0002.out: threads per domain 1 (l.2), 1 asked; ELAPSED TIME none"])
+
+    def test_the_run_stops_on_another_count(self):
+        # run() itself, its solver and build checks stubbed: the listing says 1 where 8 was asked
+        class Peak:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+            def line(self):
+                return "  the engine's peak working set: stubbed"
+
+        def solve(_request, options, folder):
+            Path(folder, "PLATE_0000.out").write_text(STARTER, encoding="utf-8")
+            Path(folder, "PLATE_0001.out").write_text(listing(1), encoding="utf-8")
+            return {"history": {}}
+
+        said = io.StringIO()
+        with tempfile.TemporaryDirectory() as kept:
+            folder = os.path.join(kept, "run")
+            os.mkdir(folder)
+            with mock.patch.object(plate, "self_test", lambda: None), \
+                    mock.patch("check_opencourant_smoke.check_build", lambda build: None), \
+                    mock.patch.object(plate, "EnginePeak", Peak), \
+                    mock.patch.object(plate.shutil, "disk_usage", lambda path: types.SimpleNamespace(free=1e12)), \
+                    mock.patch.object(plate.tempfile, "mkdtemp", lambda prefix: folder), \
+                    mock.patch.dict(g4native.NATIVE, {"opencourant": types.SimpleNamespace(SOLVE=solve)}), \
+                    contextlib.redirect_stdout(said):
+                with self.assertRaises(plate.Red) as red:
+                    plate.run("1.5", kept, threads=8)
+        self.assertIn("FAIL 41: the engine's thread count: PLATE_0001.out states 1 (l.2) threads per domain, "
+                      "8 asked", str(red.exception))
+        self.assertIn("PLATE_0001.out: threads per domain 1 (l.2), 8 asked; ELAPSED TIME 724.14 s (l.4)",
+                      said.getvalue())
 
 
 if __name__ == "__main__":
