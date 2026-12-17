@@ -1,0 +1,575 @@
+/*
+ * Card 4, Model: the pieces the model mockup adds to the thought card, on
+ * the same tokens as src/styles/thought.css. Every class starts with "tc-m-".
+ *
+ *   .tc-m-chain .tc-m-chain-row .tc-m-chain-line .tc-m-node .tc-m-gap .tc-m-pass .tc-m-carry
+ *   .tc-m-return .tc-m-chain-far      the chain strip (a map of the solvers and what passes)
+ *   .tc-m-levels .tc-m-level ...      the level list of an open phenomenon
+ *   .tc-m-links .tc-m-link ...        what passes between them, opened
+ *   .tc-m-verdict                     "Cannot run on this machine." with its open ring
+ *   .tc-m-addlist .tc-m-pick          the add line's short list, in place
+ *   .tc-item.tc-m-marked              the row of the solver lit on the strip
+ *
+ * Monochrome: a solver that cannot be started here is told by a dashed outline, not by colour.
+ */
+
+/* ---------------------------------------------------------------- the chain strip */
+
+.tc-m-chain {
+  /* the arrows' room follows the card's own width (560-740 px), not the window's */
+  container-type: inline-size;
+  margin: 2px 0 12px;
+  --tc-m-gapw: clamp(80px, 19cqi, 112px);
+}
+.tc-m-chain[data-count="4"] {
+  --tc-m-gapw: clamp(60px, 13cqi, 96px);
+}
+.tc-m-chain-lines {
+  display: flex;
+  flex-direction: column;
+}
+.tc-m-chain-line {
+  display: grid;
+  align-items: stretch;
+}
+/* half a node: where the way back to the next line starts and ends */
+.tc-m-chain-row {
+  --tc-m-half: calc((100% - (var(--tc-m-per) - 1) * var(--tc-m-gapw)) / var(--tc-m-per) / 2);
+}
+
+.tc-m-node {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  padding: 11px 13px 10px;
+  border-radius: 15px;
+  text-align: left;
+  color: var(--text-1);
+  background: rgba(5, 5, 7, 0.5);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.13);
+  transition:
+    background-color var(--dur-react) var(--ease-out),
+    box-shadow var(--dur-react) var(--ease-out);
+}
+.tc-m-node strong {
+  font-size: 15px;
+  font-weight: 480;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+  color: var(--text-1);
+  /* a long name wraps instead of being cut: the strip stays legible at 560 px */
+  overflow-wrap: anywhere;
+}
+.tc-m-node span {
+  font-size: 12.5px;
+  line-height: 1.3;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+.tc-m-node small {
+  margin-top: 3px;
+  font-size: 11.5px;
+  line-height: 1.3;
+  color: var(--tc-dim);
+  overflow-wrap: anywhere;
+}
+/* cannot be started on this machine: a dashed outline, no ground */
+.tc-m-node.is-not-here {
+  background: transparent;
+  box-shadow: none;
+  outline: 1px dashed rgba(255, 255, 255, 0.3);
+  outline-offset: -1px;
+}
+.tc-m-node.is-not-here strong {
+  color: var(--tc-soft);
+}
+.tc-m-node:hover,
+.tc-m-node.is-lit {
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.3);
+}
+.tc-m-node.is-not-here:hover,
+.tc-m-node.is-not-here.is-lit {
+  background: rgba(255, 255, 255, 0.04);
+  box-shadow: none;
+  outline-color: rgba(255, 255, 255, 0.55);
+}
+.tc-m-node:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.3), var(--focus-ring);
+}
+.tc-m-node.is-not-here:focus-visible {
+  outline: 1px dashed rgba(255, 255, 255, 0.55);
+  box-shadow: var(--focus-ring);
+}
+
+/* between two neighbours: one labelled arrow per thing that passes, stacked */
+.tc-m-gap {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 0 7px;
+}
+.tc-m-pass {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.2;
+  text-align: center;
+  color: var(--tc-soft);
+  overflow-wrap: anywhere;
+}
+.tc-m-pass svg {
+  display: block;
+  width: 100%;
+  height: 8px;
+}
+.tc-m-pass svg.is-back {
+  transform: scaleX(-1);
+}
+.tc-m-pass em {
+  font-style: normal;
+  font-size: 10.5px;
+  color: var(--tc-dim);
+}
+
+/* a wrapped strip: from under the last node of a line back to the first node of the next */
+.tc-m-carry {
+  margin: 4px var(--tc-m-half);
+}
+.tc-m-carry .tc-m-pass {
+  position: relative;
+  display: block;
+  height: 32px;
+}
+.tc-m-carry .tc-m-pass + .tc-m-pass {
+  margin-top: 4px;
+}
+.tc-m-carry .tc-m-pass > span[aria-hidden],
+.tc-m-carry .tc-m-pass > em {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  line-height: 15px;
+}
+.tc-m-carry .tc-m-pass > span[aria-hidden] {
+  top: 0;
+}
+.tc-m-carry .tc-m-pass > em {
+  bottom: 0;
+}
+.tc-m-return {
+  position: absolute;
+  inset: 0;
+}
+.tc-m-return::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 50%;
+  border-right: 1px solid rgba(255, 255, 255, 0.5);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.5);
+}
+.tc-m-return::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  bottom: 0;
+  left: 0;
+  border-left: 1px solid rgba(255, 255, 255, 0.5);
+}
+/* the head: down into the next line, or (backward) up out of it */
+.tc-m-return i {
+  position: absolute;
+  left: -3px;
+  bottom: 1px;
+  width: 6px;
+  height: 6px;
+  border-right: 1px solid rgba(255, 255, 255, 0.7);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.7);
+  transform: rotate(45deg);
+}
+.tc-m-return.is-back i {
+  left: auto;
+  right: -3px;
+  top: 1px;
+  bottom: auto;
+  transform: rotate(-135deg);
+}
+.tc-m-chain-far {
+  margin: 8px 2px 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-2);
+}
+
+/* four nodes on a 560 px card: a step tighter, never under 10.5 px */
+.tc-m-chain[data-count="4"] .tc-m-node {
+  padding: 9px 10px 8px;
+}
+.tc-m-chain[data-count="4"] .tc-m-node strong {
+  font-size: 14px;
+}
+.tc-m-chain[data-count="4"] .tc-m-node span {
+  font-size: 12px;
+}
+.tc-m-chain[data-count="4"] .tc-m-node small {
+  font-size: 11px;
+}
+.tc-m-chain[data-count="4"] .tc-m-gap {
+  padding: 0 5px;
+}
+.tc-m-chain[data-count="4"] .tc-m-pass {
+  font-size: 11px;
+}
+
+/* the row of the solver lit on the strip */
+.tc-item.tc-m-marked > .tc-row {
+  background: rgba(255, 255, 255, 0.045);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+}
+
+/* ---------------------------------------------------------------- the level list */
+
+.tc-m-levels {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.tc-m-level {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 14px;
+  border-radius: 13px;
+  background: rgba(5, 5, 7, 0.46);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  transition: background-color var(--dur-react) var(--ease-out);
+}
+.tc-m-level:not(.is-off):not(.is-on):hover {
+  background: rgba(255, 255, 255, 0.07);
+}
+.tc-m-level.is-on {
+  background: rgba(255, 255, 255, 0.12);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.28);
+}
+.tc-m-level.is-off {
+  background: transparent;
+}
+/* the whole level is the choice; the words lie over it, only "Turn on" takes the pointer */
+.tc-m-level-hit {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  cursor: pointer;
+}
+.tc-m-level.is-off .tc-m-level-hit {
+  cursor: default;
+}
+.tc-m-level-hit:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.tc-m-level-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  pointer-events: none;
+}
+.tc-m-level-text strong {
+  font-size: 14.5px;
+  font-weight: 460;
+  color: var(--text-1);
+}
+.tc-m-level-text small {
+  font-size: 12.5px;
+  line-height: 1.35;
+  color: var(--text-2);
+}
+.tc-m-level-text small.tc-m-level-state {
+  color: var(--tc-soft);
+}
+.tc-m-level-state .tc-link {
+  position: relative;
+  z-index: 1;
+  pointer-events: auto;
+}
+.tc-m-level-meta {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  text-align: right;
+  color: var(--tc-dim);
+  pointer-events: none;
+}
+.tc-m-level.is-off .tc-m-level-text strong,
+.tc-m-level.is-off .tc-m-level-text small {
+  color: var(--tc-dim);
+}
+.tc-m-levels + .tc-divider {
+  margin: 12px 0;
+}
+
+/* ---------------------------------------------------------------- what passes between them */
+
+.tc-m-links {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tc-m-link {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  min-height: 38px;
+  padding: 0 12px;
+  border-radius: 11px;
+  font-size: 13.5px;
+  color: var(--text-1);
+  background: rgba(5, 5, 7, 0.4);
+}
+.tc-m-link-way {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--tc-dim);
+  white-space: nowrap;
+}
+.tc-m-link-how {
+  font-size: 12.5px;
+  text-align: right;
+  color: var(--text-2);
+}
+/* what proves the link: the whole width under its line */
+.tc-m-link-proof {
+  grid-column: 1 / -1;
+  margin: -8px 0 8px;
+  font-size: 12px;
+  color: var(--tc-dim);
+}
+.tc-m-unproven {
+  margin-left: 6px;
+  color: var(--tc-dim);
+}
+.tc-m-links-note {
+  margin: 6px 2px 0;
+  font-size: 12px;
+  color: var(--tc-dim);
+}
+
+/* ---------------------------------------------------------------- the verdict */
+
+.tc-m-verdict {
+  position: relative;
+  margin: 12px 4px 0;
+  padding-left: 17px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text-1);
+}
+.tc-m-verdict::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0.5em;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px #d7d7dd;
+}
+.tc-m-verdict:focus {
+  outline: none;
+}
+.tc-m-verdict:focus-visible {
+  border-radius: 6px;
+  box-shadow: var(--focus-ring);
+}
+.tc-m-verdict-why {
+  color: var(--text-2);
+}
+
+/* ---------------------------------------------------------------- the add line's short list */
+
+.tc-m-addlist {
+  margin: 8px 4px 0;
+  padding: 6px;
+  border-radius: 14px;
+  background: rgba(5, 5, 7, 0.4);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+.tc-m-picks {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tc-m-pick {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: 10px;
+  font-size: 13.5px;
+  text-align: left;
+  color: var(--text-1);
+}
+.tc-m-pick strong {
+  font-weight: 460;
+}
+.tc-m-pick small {
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--text-2);
+}
+.tc-m-pick:not(:disabled):hover {
+  background: rgba(255, 255, 255, 0.07);
+}
+.tc-m-pick:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.tc-m-addlist:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08), var(--focus-ring);
+}
+.tc-m-pick.is-static {
+  cursor: default;
+}
+.tc-m-pick.is-off,
+.tc-m-pick.is-off small {
+  color: var(--tc-dim);
+  cursor: default;
+}
+.tc-m-add-head {
+  margin: 4px 6px 8px;
+  font-size: 14px;
+  color: var(--text-1);
+}
+.tc-m-addlist .tc-line {
+  padding: 0 6px;
+}
+.tc-m-add-foot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 10px 6px 4px;
+  font-size: 13px;
+}
+
+/* a lead input shown, not changed here (a material's property: the System card's) */
+.tc-m-readonly-set {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.tc-m-readonly-one {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.tc-box.tc-m-readonly {
+  cursor: default;
+  background: rgba(5, 5, 7, 0.4);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07);
+}
+.tc-m-readonly-parts {
+  font-size: 12px;
+  color: var(--tc-dim);
+}
+
+/* the other settings shown in place under the lead inputs */
+.tc-m-others {
+  margin-top: 12px;
+}
+
+/* ---------------------------------------------------------------- a small window (model.html's dense rules) */
+
+@media (max-height: 900px), (max-width: 1400px) {
+  .tc-card--dense .tc-m-chain {
+    margin-bottom: 8px;
+  }
+  .tc-card--dense .tc-m-node {
+    padding: 8px 11px 7px;
+  }
+  .tc-card--dense .tc-m-node strong {
+    font-size: 14px;
+  }
+  .tc-card--dense .tc-m-node span {
+    font-size: 12px;
+  }
+  .tc-card--dense .tc-m-node small {
+    margin-top: 1px;
+    font-size: 11px;
+  }
+  .tc-card--dense .tc-m-chain:not([data-count="4"]) {
+    --tc-m-gapw: clamp(80px, 19cqi, 96px);
+  }
+  .tc-card--dense .tc-m-gap {
+    gap: 4px;
+  }
+  .tc-card--dense .tc-m-chain[data-count="4"] .tc-m-node {
+    padding: 7px 9px 6px;
+  }
+  .tc-card--dense .tc-m-chain[data-count="4"] .tc-m-node strong {
+    font-size: 13px;
+  }
+  .tc-card--dense .tc-m-chain[data-count="4"] .tc-m-node span {
+    font-size: 11.5px;
+  }
+  .tc-card--dense .tc-m-levels {
+    gap: 4px;
+  }
+  .tc-card--dense .tc-m-level {
+    padding: 6px 12px;
+    border-radius: 11px;
+  }
+  .tc-card--dense .tc-m-level-text strong {
+    font-size: 13.5px;
+  }
+  .tc-card--dense .tc-m-level-text small {
+    font-size: 12px;
+    line-height: 1.28;
+  }
+  .tc-card--dense .tc-m-levels + .tc-divider {
+    margin: 8px 0;
+  }
+  .tc-card--dense .tc-m-link {
+    min-height: 32px;
+    font-size: 13px;
+  }
+  .tc-card--dense .tc-m-verdict {
+    margin-top: 8px;
+    font-size: 13px;
+  }
+  .tc-card--dense .tc-m-others {
+    margin-top: 8px;
+  }
+}
+
+/* the folder chip's dialog under the rows: the path in mono, Change at its right */
+.tc-m-folder-path {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 12.5px;
+  color: var(--text-1);
+  word-break: break-all;
+  align-self: flex-start;
+  text-align: left;
+  padding-top: 6px;
+}

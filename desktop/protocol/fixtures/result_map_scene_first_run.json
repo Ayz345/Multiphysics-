@@ -1,0 +1,284 @@
+{
+ "folder": "C:\\Multiphysics\\desktop\\service\\.tmp\\capture\\runs\\20261130-232152-steel-block-how-hot\\saved_runs\\000",
+ "quantity": "temperature",
+ "t": 7200.0,
+ "range": {
+  "min": 293.15,
+  "max": 383.1500000000007
+ },
+ "scene": {
+  "bodies": [
+   {
+    "name": "Body 1",
+    "described_as": null,
+    "shape": "box",
+    "unit": "cm",
+    "params": {
+     "half_x": 5.0,
+     "half_y": 5.0,
+     "half_z": 5.0
+    },
+    "size": {
+     "x": 10.0,
+     "y": 10.0,
+     "z": 10.0
+    },
+    "size_m": {
+     "x": 0.1,
+     "y": 0.1,
+     "z": 0.1
+    },
+    "extent_m": [
+     0.05,
+     0.05,
+     0.05
+    ],
+    "position": {
+     "x": 0.0,
+     "y": 0.0,
+     "z": 1.0,
+     "unit": "cm"
+    },
+    "centre_m": [
+     0.0,
+     0.0,
+     0.01
+    ],
+    "mother": "World",
+    "rotation": null,
+    "repeat": null,
+    "filled": true,
+    "emptied": false,
+    "matter": {
+     "label": "316 stainless steel",
+     "named_material": null,
+     "components": [
+      [
+       "Iron",
+       0.6490093431911672
+      ],
+      [
+       "Chromium",
+       0.1823059629139172
+      ],
+      [
+       "Nickel",
+       0.11400314314670701
+      ],
+      [
+       "Molybdenum",
+       0.014528370854415655
+      ],
+      [
+       "Manganese",
+       0.020299205409460588
+      ],
+      [
+       "Silicon",
+       0.019853974484332307
+      ]
+     ],
+     "density_g_cm3": 8.0,
+     "density_stated": true,
+     "phase": "solid",
+     "describe": "Iron 64.9%, Chromium 18.2%, Nickel 11.4%, Molybdenum 1.45%, Manganese 2.03%, Silicon 1.99%   8.000 g/cm3",
+     "stated": {},
+     "composition": [
+      {
+       "name": "Iron",
+       "formula": "Fe",
+       "molar_mass_g_mol": 55.845,
+       "mole_percent": 64.90093431911671,
+       "mass_percent": 65.32663316582914
+      },
+      {
+       "name": "Chromium",
+       "formula": "Cr",
+       "molar_mass_g_mol": 51.996,
+       "mole_percent": 18.23059629139172,
+       "mass_percent": 17.085427135678394
+      },
+      {
+       "name": "Nickel",
+       "formula": "Ni",
+       "molar_mass_g_mol": 58.693,
+       "mole_percent": 11.400314314670702,
+       "mass_percent": 12.060301507537687
+      },
+      {
+       "name": "Molybdenum",
+       "formula": "Mo",
+       "molar_mass_g_mol": 95.95,
+       "mole_percent": 1.4528370854415655,
+       "mass_percent": 2.512562814070352
+      },
+      {
+       "name": "Manganese",
+       "formula": "Mn",
+       "molar_mass_g_mol": 54.938,
+       "mole_percent": 2.029920540946059,
+       "mass_percent": 2.0100502512562817
+      },
+      {
+       "name": "Silicon",
+       "formula": "Si",
+       "molar_mass_g_mol": 28.085,
+       "mole_percent": 1.9853974484332306,
+       "mass_percent": 1.0050251256281406
+      }
+     ],
+     "composition_labels": {
+      "mole_percent": {
+       "key": "matter.basis.mole",
+       "text": "by amount of substance (mole %)",
+       "source": "app"
+      },
+      "mass_percent": {
+       "key": "matter.basis.mass",
+       "text": "by mass (mass %)",
+       "source": "app"
+      }
+     },
+     "describe_basis": "mole_percent",
+     "elements_mass_percent": {
+      "Cr": 17.085427135678394,
+      "Fe": 65.32663316582914,
+      "Mn": 2.0100502512562817,
+      "Mo": 2.512562814070352,
+      "Ni": 12.060301507537687,
+      "Si": 1.0050251256281406
+     },
+     "density": {
+      "g_cm3": 8.0,
+      "stated": true,
+      "words": {
+       "key": "matter.density.stated",
+       "text": "density as stated",
+       "source": "app"
+      }
+     },
+     "describe_text": {
+      "key": null,
+      "text": "Iron 64.9%, Chromium 18.2%, Nickel 11.4%, Molybdenum 1.45%, Manganese 2.03%, Silicon 1.99%   8.000 g/cm3",
+      "source": "core",
+      "from": "g4molecule.Mixture.describe (mole %)"
+     }
+    },
+    "colour": "#bab0ac",
+    "temperature_K": 293.15,
+    "fixed_temperature": false,
+    "editable": true,
+    "repeat_of": null,
+    "repeat_index": null,
+    "edit_name": "Body 1",
+    "own_rotation": null,
+    "instance_turn": null,
+    "volume_m3": 0.0010000000000000002,
+    "said": [],
+    "tint": {
+     "signal": "model.temperature@Body 1",
+     "value": 383.1500000000001,
+     "t": 7200.0,
+     "extreme": null,
+     "profile": {
+      "signal": "model.temperature.profile@Body 1",
+      "values": [
+       383.1499999999997,
+       383.1499999999996,
+       383.1499999999994,
+       383.1499999999995,
+       383.14999999999975,
+       383.15,
+       383.1500000000001,
+       383.1500000000006,
+       383.1500000000007,
+       383.1500000000006,
+       383.15000000000055,
+       383.15000000000026,
+       383.1500000000001,
+       383.15000000000015,
+       383.15,
+       383.1500000000001,
+       383.15000000000003,
+       383.1500000000002,
+       383.1500000000001,
+       383.14999999999986
+      ],
+      "widths": [
+       0.05,
+       0.05,
+       0.04999999999999999,
+       0.05000000000000002,
+       0.04999999999999999,
+       0.04999999999999999,
+       0.04999999999999999,
+       0.050000000000000044,
+       0.04999999999999999,
+       0.04999999999999999,
+       0.050000000000000044,
+       0.04999999999999993,
+       0.050000000000000044,
+       0.04999999999999993,
+       0.050000000000000044,
+       0.050000000000000044,
+       0.04999999999999993,
+       0.050000000000000044,
+       0.04999999999999993,
+       0.050000000000000044
+      ],
+      "unit": "K",
+      "kind": "local",
+      "along": null,
+      "axis_said": "depth",
+      "from": "near_face",
+      "from_end": null,
+      "resampled": false,
+      "cells": 20,
+      "t": 7200.0,
+      "run_min": 293.15,
+      "run_max": 383.1500000000007
+     }
+    }
+   }
+  ],
+  "contacts": [],
+  "world": {
+   "half_x": 1.0,
+   "half_y": 1.0,
+   "half_z": 1.0,
+   "unit": "m",
+   "material": "G4_AIR"
+  },
+  "stated_interfaces": [],
+  "repeated_parts": [],
+  "said": []
+ },
+ "run": {
+  "index": 0,
+  "label": "heat_load=50",
+  "folder": "C:\\Multiphysics\\desktop\\service\\.tmp\\capture\\runs\\20261130-232152-steel-block-how-hot\\saved_runs\\000",
+  "headline": false,
+  "rule": "highest",
+  "choices": [
+   {
+    "index": 0,
+    "label": "heat_load=50",
+    "folder": "C:\\Multiphysics\\desktop\\service\\.tmp\\capture\\runs\\20261130-232152-steel-block-how-hot\\saved_runs\\000",
+    "headline": false
+   },
+   {
+    "index": 1,
+    "label": "heat_load=100",
+    "folder": "C:\\Multiphysics\\desktop\\service\\.tmp\\capture\\runs\\20261130-232152-steel-block-how-hot\\saved_runs\\001",
+    "headline": true
+   }
+  ]
+ },
+ "range_all": {
+  "min": 293.15,
+  "max": 473.1500000000009,
+  "unit": "K",
+  "runs": 2,
+  "from": "every kept run"
+ }
+}

@@ -1,0 +1,1824 @@
+{
+ "request": {
+  "jsonrpc": "2.0",
+  "id": 9,
+  "method": "geometry.add_layered",
+  "params": {
+   "name": "Shell",
+   "shape": "tube",
+   "thicknesses": [
+    1.0,
+    0.5
+   ],
+   "length": 4.0,
+   "unit": "cm",
+   "centre": {
+    "x": 20,
+    "y": 0,
+    "z": 0
+   }
+  }
+ },
+ "response": {
+  "jsonrpc": "2.0",
+  "id": 9,
+  "result": {
+   "names": [
+    "Shell_L1",
+    "Shell_L2"
+   ],
+   "said": [],
+   "said_here": [],
+   "flow": {
+    "stations": [
+     {
+      "id": "system",
+      "letter": "A",
+      "label": {
+       "key": "station.system",
+       "text": "The system",
+       "source": "app"
+      },
+      "cards": [
+       "A1.sentence",
+       "A2.parts",
+       "A3.matter:Body 1",
+       "A3.matter:Shell_L1",
+       "A3.matter:Shell_L2",
+       "A4.start_temperature",
+       "A4.fixed"
+      ]
+     },
+     {
+      "id": "question",
+      "letter": "B",
+      "label": {
+       "key": "station.question",
+       "text": "The question",
+       "source": "app"
+      },
+      "cards": [
+       "B1.type",
+       "B2.quantity:new",
+       "B4.duration",
+       "B5.loads",
+       "B6.have",
+       "B7.rigor"
+      ]
+     },
+     {
+      "id": "model",
+      "letter": "C",
+      "label": {
+       "key": "station.model",
+       "text": "The model",
+       "source": "app"
+      },
+      "cards": []
+     }
+    ],
+    "cards": [
+     {
+      "id": "A1.sentence",
+      "station": "system",
+      "kind": "text",
+      "prompt": {
+       "key": "A1.prompt",
+       "text": "What do you want to find out?",
+       "source": "app"
+      },
+      "why": {
+       "key": "A1.why",
+       "text": "This sentence stays at the top to the end; the answer is given to it.",
+       "source": "app"
+      },
+      "options": null,
+      "default": "",
+      "writes": "goals[0].ask; title",
+      "required": false,
+      "refusal": null,
+      "answered": true,
+      "value": "How hot does it get?",
+      "title": "How hot does it get?",
+      "examples": [
+       {
+        "key": "A1.example.1",
+        "text": "Does the fuel go over 800 °C?",
+        "source": "app"
+       },
+       {
+        "key": "A1.example.2",
+        "text": "Will this vessel last 40 years?",
+        "source": "app"
+       }
+      ]
+     },
+     {
+      "id": "A2.parts",
+      "station": "system",
+      "kind": "bodies",
+      "prompt": {
+       "key": "A2.prompt",
+       "text": "What parts is it made of?",
+       "source": "app"
+      },
+      "why": {
+       "key": "A2.why",
+       "text": "Everything else is asked about these parts.",
+       "source": "app"
+      },
+      "options": [
+       {
+        "id": "box",
+        "label": {
+         "key": "A2.shape.box",
+         "text": "Box",
+         "source": "app"
+        },
+        "available": true,
+        "note": null
+       },
+       {
+        "id": "tube",
+        "label": {
+         "key": "A2.shape.tube",
+         "text": "Cylinder / tube",
+         "source": "app"
+        },
+        "available": true,
+        "note": null
+       },
+       {
+        "id": "sphere",
+        "label": {
+         "key": "A2.shape.sphere",
+         "text": "Sphere",
+         "source": "app"
+        },
+        "available": true,
+        "note": null
+       },
+       {
+        "id": "layered",
+        "label": {
+         "key": "A2.shape.layered",
+         "text": "Layered",
+         "source": "app"
+        },
+        "available": true,
+        "note": null
+       },
+       {
+        "id": "file",
+        "label": {
+         "key": "A2.shape.file",
+         "text": "From a file",
+         "source": "app"
+        },
+        "available": false,
+        "note": {
+         "key": "A2.shape.file.not_here",
+         "text": "Importing a CAD or mesh file is not offered here yet.",
+         "source": "app"
+        }
+       }
+      ],
+      "default": null,
+      "writes": "model.geometry.volumes",
+      "required": false,
+      "refusal": null,
+      "answered": true,
+      "value": [
+       "Body 1",
+       "Shell_L1",
+       "Shell_L2"
+      ],
+      "scene": {
+       "bodies": [
+        {
+         "name": "Body 1",
+         "described_as": null,
+         "shape": "box",
+         "unit": "cm",
+         "params": {
+          "half_x": 5.0,
+          "half_y": 5.0,
+          "half_z": 5.0
+         },
+         "size": {
+          "x": 10.0,
+          "y": 10.0,
+          "z": 10.0
+         },
+         "size_m": {
+          "x": 0.1,
+          "y": 0.1,
+          "z": 0.1
+         },
+         "extent_m": [
+          0.05,
+          0.05,
+          0.05
+         ],
+         "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 1.0,
+          "unit": "cm"
+         },
+         "centre_m": [
+          0.0,
+          0.0,
+          0.01
+         ],
+         "mother": "World",
+         "rotation": null,
+         "repeat": null,
+         "filled": false,
+         "emptied": false,
+         "matter": null,
+         "colour": null,
+         "temperature_K": 293.15,
+         "fixed_temperature": false,
+         "editable": true,
+         "repeat_of": null,
+         "repeat_index": null,
+         "edit_name": "Body 1",
+         "own_rotation": null,
+         "instance_turn": null,
+         "volume_m3": 0.0010000000000000002,
+         "said": []
+        },
+        {
+         "name": "Shell_L1",
+         "described_as": null,
+         "shape": "tube",
+         "unit": "cm",
+         "params": {
+          "rmin": 0.0,
+          "rmax": 1.0,
+          "half_z": 2.0
+         },
+         "size": {
+          "outer_diameter": 2.0,
+          "inner_diameter": 0.0,
+          "length": 4.0
+         },
+         "size_m": {
+          "outer_diameter": 0.02,
+          "inner_diameter": 0.0,
+          "length": 0.04
+         },
+         "extent_m": [
+          0.01,
+          0.01,
+          0.02
+         ],
+         "position": {
+          "x": 20.0,
+          "y": 0.0,
+          "z": 0.0,
+          "unit": "cm"
+         },
+         "centre_m": [
+          0.2,
+          0.0,
+          0.0
+         ],
+         "mother": "World",
+         "rotation": null,
+         "repeat": null,
+         "filled": false,
+         "emptied": false,
+         "matter": null,
+         "colour": null,
+         "temperature_K": 293.15,
+         "fixed_temperature": false,
+         "editable": true,
+         "repeat_of": null,
+         "repeat_index": null,
+         "edit_name": "Shell_L1",
+         "own_rotation": null,
+         "instance_turn": null,
+         "volume_m3": 1.2566370614359173e-05,
+         "said": []
+        },
+        {
+         "name": "Shell_L2",
+         "described_as": null,
+         "shape": "tube",
+         "unit": "cm",
+         "params": {
+          "rmin": 1.0,
+          "rmax": 1.5,
+          "half_z": 2.0
+         },
+         "size": {
+          "outer_diameter": 3.0,
+          "inner_diameter": 2.0,
+          "length": 4.0
+         },
+         "size_m": {
+          "outer_diameter": 0.03,
+          "inner_diameter": 0.02,
+          "length": 0.04
+         },
+         "extent_m": [
+          0.015,
+          0.015,
+          0.02
+         ],
+         "position": {
+          "x": 20.0,
+          "y": 0.0,
+          "z": 0.0,
+          "unit": "cm"
+         },
+         "centre_m": [
+          0.2,
+          0.0,
+          0.0
+         ],
+         "mother": "World",
+         "rotation": null,
+         "repeat": null,
+         "filled": false,
+         "emptied": false,
+         "matter": null,
+         "colour": null,
+         "temperature_K": 293.15,
+         "fixed_temperature": false,
+         "editable": true,
+         "repeat_of": null,
+         "repeat_index": null,
+         "edit_name": "Shell_L2",
+         "own_rotation": null,
+         "instance_turn": null,
+         "volume_m3": 1.5707963267948967e-05,
+         "said": []
+        }
+       ],
+       "contacts": [],
+       "world": {
+        "half_x": 1.0,
+        "half_y": 1.0,
+        "half_z": 1.0,
+        "unit": "m",
+        "material": "G4_AIR"
+       },
+       "stated_interfaces": [],
+       "repeated_parts": [],
+       "said": []
+      },
+      "contacts": {
+       "key": "A2.contacts.other",
+       "text": "0 contacts found",
+       "source": "app",
+       "args": {
+        "count": 0
+       },
+       "plural": {
+        "of": "A2.contacts",
+        "count": 0
+       }
+      },
+      "said": []
+     },
+     {
+      "id": "A3.matter:Body 1",
+      "station": "system",
+      "kind": "material",
+      "prompt": {
+       "key": "A3.prompt",
+       "text": "What is Body 1 made of?",
+       "source": "app",
+       "args": {
+        "body": "Body 1"
+       }
+      },
+      "why": {
+       "key": "A3.why",
+       "text": "What fills a part decides its properties: density, heat capacity, conductivity.",
+       "source": "app"
+      },
+      "options": [
+       {
+        "id": "library",
+        "label": {
+         "key": "A3.option.library",
+         "text": "From the library",
+         "source": "app"
+        }
+       },
+       {
+        "id": "mine",
+        "label": {
+         "key": "A3.option.mine",
+         "text": "From my materials",
+         "source": "app"
+        }
+       },
+       {
+        "id": "custom",
+        "label": {
+         "key": "A3.option.custom",
+         "text": "Define it myself",
+         "source": "app"
+        }
+       },
+       {
+        "id": "empty",
+        "label": {
+         "key": "A3.option.empty",
+         "text": "Empty",
+         "source": "app"
+        }
+       }
+      ],
+      "default": null,
+      "writes": "model.regions[Body 1].mixture",
+      "required": true,
+      "refusal": {
+       "key": "A3.required",
+       "text": "Give at least one part something to be made of.",
+       "source": "app"
+      },
+      "answered": false,
+      "value": null,
+      "default_source": "library",
+      "body": "Body 1",
+      "no_default": {
+       "key": "A3.no_default",
+       "text": "There is no material to accept by default: a part is filled with what you pick, or left empty because you say so.",
+       "source": "app"
+      }
+     },
+     {
+      "id": "A3.matter:Shell_L1",
+      "station": "system",
+      "kind": "material",
+      "prompt": {
+       "key": "A3.prompt",
+       "text": "What is Shell_L1 made of?",
+       "source": "app",
+       "args": {
+        "body": "Shell_L1"
+       }
+      },
+      "why": {
+       "key": "A3.why",
+       "text": "What fills a part decides its properties: density, heat capacity, conductivity.",
+       "source": "app"
+      },
+      "options": [
+       {
+        "id": "library",
+        "label": {
+         "key": "A3.option.library",
+         "text": "From the library",
+         "source": "app"
+        }
+       },
+       {
+        "id": "mine",
+        "label": {
+         "key": "A3.option.mine",
+         "text": "From my materials",
+         "source": "app"
+        }
+       },
+       {
+        "id": "custom",
+        "label": {
+         "key": "A3.option.custom",
+         "text": "Define it myself",
+         "source": "app"
+        }
+       },
+       {
+        "id": "empty",
+        "label": {
+         "key": "A3.option.empty",
+         "text": "Empty",
+         "source": "app"
+        }
+       }
+      ],
+      "default": null,
+      "writes": "model.regions[Shell_L1].mixture",
+      "required": true,
+      "refusal": {
+       "key": "A3.required",
+       "text": "Give at least one part something to be made of.",
+       "source": "app"
+      },
+      "answered": false,
+      "value": null,
+      "default_source": "library",
+      "body": "Shell_L1",
+      "no_default": {
+       "key": "A3.no_default",
+       "text": "There is no material to accept by default: a part is filled with what you pick, or left empty because you say so.",
+       "source": "app"
+      }
+     },
+     {
+      "id": "A3.matter:Shell_L2",
+      "station": "system",
+      "kind": "material",
+      "prompt": {
+       "key": "A3.prompt",
+       "text": "What is Shell_L2 made of?",
+       "source": "app",
+       "args": {
+        "body": "Shell_L2"
+       }
+      },
+      "why": {
+       "key": "A3.why",
+       "text": "What fills a part decides its properties: density, heat capacity, conductivity.",
+       "source": "app"
+      },
+      "options": [
+       {
+        "id": "library",
+        "label": {
+         "key": "A3.option.library",
+         "text": "From the library",
+         "source": "app"
+        }
+       },
+       {
+        "id": "mine",
+        "label": {
+         "key": "A3.option.mine",
+         "text": "From my materials",
+         "source": "app"
+        }
+       },
+       {
+        "id": "custom",
+        "label": {
+         "key": "A3.option.custom",
+         "text": "Define it myself",
+         "source": "app"
+        }
+       },
+       {
+        "id": "empty",
+        "label": {
+         "key": "A3.option.empty",
+         "text": "Empty",
+         "source": "app"
+        }
+       }
+      ],
+      "default": null,
+      "writes": "model.regions[Shell_L2].mixture",
+      "required": true,
+      "refusal": {
+       "key": "A3.required",
+       "text": "Give at least one part something to be made of.",
+       "source": "app"
+      },
+      "answered": false,
+      "value": null,
+      "default_source": "library",
+      "body": "Shell_L2",
+      "no_default": {
+       "key": "A3.no_default",
+       "text": "There is no material to accept by default: a part is filled with what you pick, or left empty because you say so.",
+       "source": "app"
+      }
+     },
+     {
+      "id": "A4.start_temperature",
+      "station": "system",
+      "kind": "number_unit",
+      "prompt": {
+       "key": "A4.prompt",
+       "text": "What temperature does it start at?",
+       "source": "app"
+      },
+      "why": {
+       "key": "A4.why",
+       "text": "Every part starts here; the model works out what happens next.",
+       "source": "app"
+      },
+      "options": {
+       "units": [
+        "C",
+        "K"
+       ],
+       "per_body": {
+        "key": "A4.per_body",
+        "text": "Different for each part",
+        "source": "app"
+       },
+       "bodies": [
+        "Body 1",
+        "Shell_L1",
+        "Shell_L2"
+       ]
+      },
+      "default": {
+       "value": 20.0,
+       "unit": "C"
+      },
+      "writes": "model.regions[*].temperature (K)",
+      "required": false,
+      "refusal": null,
+      "answered": false,
+      "value": {
+       "value": 293.15,
+       "unit": "K",
+       "celsius": 20.0
+      }
+     },
+     {
+      "id": "A4.fixed",
+      "station": "system",
+      "kind": "checklist",
+      "prompt": {
+       "key": "A4.fixed.prompt",
+       "text": "Is any part held at a fixed temperature from outside?",
+       "source": "app"
+      },
+      "why": {
+       "key": "A4.fixed.why",
+       "text": "A held part is not solved for: it stays where it starts, like a coolant or the surroundings.",
+       "source": "app"
+      },
+      "options": [
+       {
+        "id": "Body 1",
+        "label": {
+         "key": null,
+         "text": "Body 1",
+         "source": "study"
+        }
+       },
+       {
+        "id": "Shell_L1",
+        "label": {
+         "key": null,
+         "text": "Shell_L1",
+         "source": "study"
+        }
+       },
+       {
+        "id": "Shell_L2",
+        "label": {
+         "key": null,
+         "text": "Shell_L2",
+         "source": "study"
+        }
+       }
+      ],
+      "default": [],
+      "writes": "model.regions[<body>].fixed_temperature",
+      "required": false,
+      "refusal": null,
+      "answered": false,
+      "value": []
+     },
+     {
+      "id": "B1.type",
+      "station": "question",
+      "kind": "choice",
+      "prompt": {
+       "key": "B1.prompt",
+       "text": "What kind of question is this?",
+       "source": "app"
+      },
+      "why": {
+       "key": "B1.why",
+       "text": "Not what physics - what you are trying to find out. It changes what follows.",
+       "source": "app"
+      },
+      "options": [
+       {
+        "id": "see",
+        "label": {
+         "key": "B1.family.see",
+         "text": "I want to see what will happen",
+         "source": "app"
+        },
+        "default": "transient",
+        "types": [
+         {
+          "id": "transient",
+          "label": {
+           "key": null,
+           "text": "Watch it happen",
+           "source": "core",
+           "from": "g4catalog.StudyType.label"
+          },
+          "says": {
+           "key": null,
+           "text": "What happens over the next stretch of time",
+           "source": "core",
+           "from": "g4catalog.StudyType.says"
+          },
+          "produces": {
+           "key": null,
+           "text": "Histories of everything you asked for",
+           "source": "core",
+           "from": "g4catalog.StudyType.produces"
+          },
+          "note": null,
+          "needs": [],
+          "clock": true,
+          "runs": "one",
+          "implemented": true
+         },
+         {
+          "id": "steady_state",
+          "label": {
+           "key": null,
+           "text": "Find where it settles",
+           "source": "core",
+           "from": "g4catalog.StudyType.label"
+          },
+          "says": {
+           "key": null,
+           "text": "Where does it end up if nothing changes",
+           "source": "core",
+           "from": "g4catalog.StudyType.says"
+          },
+          "produces": {
+           "key": null,
+           "text": "One operating point",
+           "source": "core",
+           "from": "g4catalog.StudyType.produces"
+          },
+          "note": null,
+          "needs": [],
+          "clock": false,
+          "runs": "one",
+          "implemented": true
+         }
+        ]
+       },
+       {
+        "id": "limit",
+        "label": {
+         "key": "B1.family.limit",
+         "text": "Does it cross a limit, and when?",
+         "source": "app"
+        },
+        "default": "event",
+        "types": [
+         {
+          "id": "event",
+          "label": {
+           "key": null,
+           "text": "Find when it crosses a line",
+           "source": "core",
+           "from": "g4catalog.StudyType.label"
+          },
+          "says": {
+           "key": null,
+           "text": "When does it cross a limit, and does it ever",
+           "source": "core",
+           "from": "g4catalog.StudyType.says"
+          },
+          "produces": {
+           "key": null,
+           "text": "A time, or 'never'",
+           "source": "core",
+           "from": "g4catalog.StudyType.produces"
+          },
+          "note": null,
+          "needs": [
+           "criteria"
+          ],
+          "clock": true,
+          "runs": "one",
+          "implemented": true
+         },
+         {
+          "id": "lifetime",
+          "label": {
+           "key": null,
+           "text": "Find how long it lasts",
+           "source": "core",
+           "from": "g4catalog.StudyType.label"
+          },
+          "says": {
+           "key": null,
+           "text": "How long until this fails",
+           "source": "core",
+           "from": "g4catalog.StudyType.says"
+          },
+          "produces": {
+           "key": null,
+           "text": "Time to failure, and margin",
+           "source": "core",
+           "from": "g4catalog.StudyType.produces"
+          },
+          "note": null,
+          "needs": [
+           "criteria"
+          ],
+          "clock": true,
+          "runs": "one",
+          "implemented": true
+         }
+        ]
+       },
+       {
+        "id": "value",
+        "label": {
+         "key": "B1.family.value",
+         "text": "I am looking for the right value",
+         "source": "app"
+        },
+        "default": "design_point",
+        "types": [
+         {
+          "id": "design_point",
+          "label": {
+           "key": null,
+           "text": "Find the value that works",
+           "source": "core",
+           "from": "g4catalog.StudyType.label"
+          },
+          "says": {
+           "key": null,
+           "text": "What value of something gets me the answer I need",
+           "source": "core",
+           "from": "g4catalog.StudyType.says"
+          },
+          "produces": {
+           "key": null,
+           "text": "The value, and its sensitivity",
+           "source": "core",
+           "from": "g4catalog.StudyType.produces"
+          },
+          "note": null,
+          "needs": [
+           "vary",
+           "criteria"
+          ],
+          "clock": true,
+          "runs": "iterative",
+          "implemented": true
+         },
+         {
+          "id": "optimise",
+          "label": {
+           "key": null,
+           "text": "Find the best one",
+           "source": "core",
+           "from": "g4catalog.StudyType.label"
+          },
+          "says": {
+           "key": null,
+           "text": "The best design subject to constraints",
+           "source": "core",
+           "from": "g4catalog.StudyType.says"
+          },
+          "produces": {
+           "key": null,
+           "text": "A design, and which constraint binds it",
+           "source": "core",
+           "from": "g4catalog.StudyType.produces"
+          },
+          "note": null,
+          "needs": [
+           "vary",
+           "criteria",
+           "objective"
+          ],
+          "clock": true,
+          "runs": "iterative",
+          "implemented": true
+         },
+         {
+          "id": "calibrate",
+          "label": {
+           "key": null,
+           "text": "Match measurements",
+           "source": "core",
+           "from": "g4catalog.StudyType.label"
+          },
+          "says": {
+           "key": null,
+           "text": "Fit the model to data I already have",
+           "source": "core",
+           "from": "g4catalog.StudyType.says"
+          },
+          "produces": {
+           "key": null,
+           "text": "Fitted values and residuals",
+           "source": "core",
+           "from": "g4catalog.StudyType.produces"
+          },
+          "note": null,
+          "needs": [
+           "vary",
+           "data"
+          ],
+          "clock": true,
+          "runs": "iterative",
+          "implemented": true
+         }
+        ]
+       },
+       {
+        "id": "change",
+        "label": {
+         "key": "B1.family.change",
+         "text": "What happens if something changes?",
+         "source": "app"
+        },
+        "default": "map",
+        "types": [
+         {
+          "id": "map",
+          "label": {
+           "key": null,
+           "text": "Map a range",
+           "source": "core",
+           "from": "g4catalog.StudyType.label"
+          },
+          "says": {
+           "key": null,
+           "text": "How does behaviour change across this range",
+           "source": "core",
+           "from": "g4catalog.StudyType.says"
+          },
+          "produces": {
+           "key": null,
+           "text": "A surface or a family of curves",
+           "source": "core",
+           "from": "g4catalog.StudyType.produces"
+          },
+          "note": null,
+          "needs": [
+           "vary"
+          ],
+          "clock": true,
+          "runs": "many",
+          "implemented": true
+         },
+         {
+          "id": "sensitivity",
+          "label": {
+           "key": null,
+           "text": "Find what matters",
+           "source": "core",
+           "from": "g4catalog.StudyType.label"
+          },
+          "says": {
+           "key": null,
+           "text": "Which inputs actually move the answer",
+           "source": "core",
+           "from": "g4catalog.StudyType.says"
+          },
+          "produces": {
+           "key": null,
+           "text": "A ranking",
+           "source": "core",
+           "from": "g4catalog.StudyType.produces"
+          },
+          "note": null,
+          "needs": [
+           "vary"
+          ],
+          "clock": true,
+          "runs": "many",
+          "implemented": true
+         },
+         {
+          "id": "uncertainty",
+          "label": {
+           "key": null,
+           "text": "Find how sure we are",
+           "source": "core",
+           "from": "g4catalog.StudyType.label"
+          },
+          "says": {
+           "key": null,
+           "text": "How uncertain is that number, given uncertain inputs",
+           "source": "core",
+           "from": "g4catalog.StudyType.says"
+          },
+          "produces": {
+           "key": null,
+           "text": "A distribution and an interval",
+           "source": "core",
+           "from": "g4catalog.StudyType.produces"
+          },
+          "note": null,
+          "needs": [
+           "vary"
+          ],
+          "clock": true,
+          "runs": "many",
+          "implemented": true
+         },
+         {
+          "id": "bound",
+          "label": {
+           "key": null,
+           "text": "Find the worst case",
+           "source": "core",
+           "from": "g4catalog.StudyType.label"
+          },
+          "says": {
+           "key": null,
+           "text": "The worst it could plausibly be",
+           "source": "core",
+           "from": "g4catalog.StudyType.says"
+          },
+          "produces": {
+           "key": null,
+           "text": "A bounding value",
+           "source": "core",
+           "from": "g4catalog.StudyType.produces"
+          },
+          "note": null,
+          "needs": [
+           "vary"
+          ],
+          "clock": true,
+          "runs": "many",
+          "implemented": true
+         },
+         {
+          "id": "compare",
+          "label": {
+           "key": null,
+           "text": "Compare two",
+           "source": "core",
+           "from": "g4catalog.StudyType.label"
+          },
+          "says": {
+           "key": null,
+           "text": "A against B, and whether the difference is real",
+           "source": "core",
+           "from": "g4catalog.StudyType.says"
+          },
+          "produces": {
+           "key": null,
+           "text": "A difference, with significance",
+           "source": "core",
+           "from": "g4catalog.StudyType.produces"
+          },
+          "note": null,
+          "needs": [
+           "variants"
+          ],
+          "clock": true,
+          "runs": "many",
+          "implemented": true
+         }
+        ]
+       },
+       {
+        "id": "trust",
+        "label": {
+         "key": "B1.family.trust",
+         "text": "Can I trust the answer?",
+         "source": "app"
+        },
+        "default": "converge",
+        "types": [
+         {
+          "id": "converge",
+          "label": {
+           "key": null,
+           "text": "Check the answer is resolved",
+           "source": "core",
+           "from": "g4catalog.StudyType.label"
+          },
+          "says": {
+           "key": null,
+           "text": "Is this a physics answer or a mesh answer",
+           "source": "core",
+           "from": "g4catalog.StudyType.says"
+          },
+          "produces": {
+           "key": null,
+           "text": "An extrapolated value, an error band, and which setting is still costing accuracy",
+           "source": "core",
+           "from": "g4catalog.StudyType.produces"
+          },
+          "note": {
+           "key": null,
+           "text": "List levels for a discretisation setting - `schedule.dt`, a method's `nodes` - coarse to fine, as a 'try these values' entry, and include the level the study itself runs at. Each is refined on its own, and the observed order, the Richardson extrapolation and the band come out of the answers. A *distribution* on a physical input is the other kind of entry: it is sampled rather than refined, and reported as its own term, because no amount of mesh buys back an input nobody measured. Set `check_restart` in the schedule to have it stop halfway and continue through a restart record, which costs two more runs and is the only way reproducibility is a measurement rather than a hope.",
+           "source": "core",
+           "from": "g4catalog.StudyType.note"
+          },
+          "needs": [
+           "vary"
+          ],
+          "clock": true,
+          "runs": "many",
+          "implemented": true
+         },
+         {
+          "id": "screen",
+          "label": {
+           "key": null,
+           "text": "Find what to include",
+           "source": "core",
+           "from": "g4catalog.StudyType.label"
+          },
+          "says": {
+           "key": null,
+           "text": "Which physics do I even need for this question",
+           "source": "core",
+           "from": "g4catalog.StudyType.says"
+          },
+          "produces": {
+           "key": null,
+           "text": "A ranked shortlist, with a reason against each omission",
+           "source": "core",
+           "from": "g4catalog.StudyType.produces"
+          },
+          "note": {
+           "key": null,
+           "text": "Runs the cheapest applicable method for everything the question rule reaches, perturbs each in turn, and ranks them by how much they move your goal.",
+           "source": "core",
+           "from": "g4catalog.StudyType.note"
+          },
+          "needs": [],
+          "clock": true,
+          "runs": "many",
+          "implemented": true
+         },
+         {
+          "id": "regression",
+          "label": {
+           "key": null,
+           "text": "Check nothing moved",
+           "source": "core",
+           "from": "g4catalog.StudyType.label"
+          },
+          "says": {
+           "key": null,
+           "text": "Did my change alter the answer",
+           "source": "core",
+           "from": "g4catalog.StudyType.says"
+          },
+          "produces": {
+           "key": null,
+           "text": "A diff, and where it came from",
+           "source": "core",
+           "from": "g4catalog.StudyType.produces"
+          },
+          "note": null,
+          "needs": [
+           "baseline"
+          ],
+          "clock": true,
+          "runs": "many",
+          "implemented": true
+         }
+        ]
+       }
+      ],
+      "default": "transient",
+      "writes": "study.type",
+      "required": false,
+      "refusal": null,
+      "answered": false,
+      "value": "transient"
+     },
+     {
+      "id": "B2.quantity:new",
+      "station": "question",
+      "kind": "quantity",
+      "prompt": {
+       "key": "B2.quantity.prompt",
+       "text": "What is your question about?",
+       "source": "app"
+      },
+      "why": {
+       "key": "B2.quantity.why",
+       "text": "Pick the quantity your sentence is about, such as the temperature. What you want to see of it - one number, a curve, a map or all the data - is asked next.",
+       "source": "app"
+      },
+      "options": {
+       "from": "catalog.goal_quantities",
+       "suggested": [
+        "temperature",
+        "moles",
+        "stress_vm"
+       ],
+       "suggestion_rule": {
+        "key": "B2.quantity.rule",
+        "source": "app",
+        "text": "Suggested first: quantities a built method answers in the most filled parts; then states before derived values and sources; then the catalogue's own order."
+       },
+       "count": 49
+      },
+      "default": "temperature",
+      "writes": "goals[+].quantity",
+      "required": true,
+      "refusal": null,
+      "answered": false,
+      "value": null,
+      "goal": null
+     },
+     {
+      "id": "B4.duration",
+      "station": "question",
+      "kind": "duration",
+      "prompt": {
+       "key": "B4.prompt",
+       "text": "How long shall we watch it?",
+       "source": "app"
+      },
+      "why": {
+       "key": "B4.why",
+       "text": "The time the system lives through in the run.",
+       "source": "app"
+      },
+      "options": {
+       "units": [
+        "s",
+        "min",
+        "h",
+        "day",
+        "year"
+       ]
+      },
+      "default": {
+       "value": 1,
+       "unit": "h"
+      },
+      "writes": "schedule.t_end (s)",
+      "required": false,
+      "refusal": null,
+      "answered": false,
+      "value": {
+       "seconds": 3600.0,
+       "value": 1.0,
+       "unit": "h",
+       "shown_unit": null
+      },
+      "detail": {
+       "dt": {
+        "value": 60.0,
+        "default": 60.0,
+        "unit": "s",
+        "display_units": [
+         {
+          "unit": "s",
+          "scale": 1.0,
+          "offset": 0.0,
+          "catalogue_unit": "s"
+         },
+         {
+          "unit": "min",
+          "scale": 60.0,
+          "offset": 0.0,
+          "catalogue_unit": "s"
+         },
+         {
+          "unit": "h",
+          "scale": 3600.0,
+          "offset": 0.0,
+          "catalogue_unit": "s"
+         },
+         {
+          "unit": "d",
+          "scale": 86400.0,
+          "offset": 0.0,
+          "catalogue_unit": "s"
+         },
+         {
+          "unit": "y",
+          "scale": 31557600.0,
+          "offset": 0.0,
+          "catalogue_unit": "s"
+         }
+        ],
+        "read_by": "g4compile._solver_from (the macro step: how often an engine is asked again and a sample recorded)"
+       },
+       "output_every": {
+        "value": 60.0,
+        "default": 60.0,
+        "unit": "s",
+        "display_units": [
+         {
+          "unit": "s",
+          "scale": 1.0,
+          "offset": 0.0,
+          "catalogue_unit": "s"
+         },
+         {
+          "unit": "min",
+          "scale": 60.0,
+          "offset": 0.0,
+          "catalogue_unit": "s"
+         },
+         {
+          "unit": "h",
+          "scale": 3600.0,
+          "offset": 0.0,
+          "catalogue_unit": "s"
+         },
+         {
+          "unit": "d",
+          "scale": 86400.0,
+          "offset": 0.0,
+          "catalogue_unit": "s"
+         },
+         {
+          "unit": "y",
+          "scale": 31557600.0,
+          "offset": 0.0,
+          "catalogue_unit": "s"
+         }
+        ],
+        "read_by": null,
+        "note": {
+         "key": "B4.output_every_not_read",
+         "text": "Kept in the study but not read by the core: a run records a sample at every macro step (dt), so the record interval is the step (g4compile._solver_from passes no output_every).",
+         "source": "app"
+        }
+       },
+       "integrator": {
+        "value": "ros2",
+        "default": "ros2",
+        "choices": [
+         "ros2",
+         "rk45",
+         "rk4"
+        ],
+        "read_by": "g4compile._solver_from"
+       },
+       "rtol": {
+        "value": null,
+        "default": 1e-06,
+        "unit": "",
+        "read_by": "g4compile._solver_from (passed only where the study sets it)"
+       },
+       "atol": {
+        "value": null,
+        "default": 1e-09,
+        "unit": "",
+        "read_by": "g4compile._solver_from (passed only where the study sets it)"
+       }
+      }
+     },
+     {
+      "id": "B5.loads",
+      "station": "question",
+      "kind": "loads",
+      "prompt": {
+       "key": "B5.prompt",
+       "text": "Is anything acting on it from outside?",
+       "source": "app"
+      },
+      "why": {
+       "key": "B5.why",
+       "text": "A condition set here settles it: the app stops asking where it comes from.",
+       "source": "app"
+      },
+      "options": [],
+      "default": [],
+      "writes": "loads[]",
+      "required": false,
+      "refusal": null,
+      "answered": false,
+      "value": [],
+      "where_all": {
+       "key": "B5.where.all",
+       "text": "Every part",
+       "source": "app"
+      }
+     },
+     {
+      "id": "B6.have",
+      "station": "question",
+      "kind": "list",
+      "prompt": {
+       "key": "B6.prompt",
+       "text": "Do you already have any data?",
+       "source": "app"
+      },
+      "why": {
+       "key": "B6.why",
+       "text": "Measurements make a fit possible; a baseline makes a comparison possible.",
+       "source": "app"
+      },
+      "options": {
+       "kinds": [
+        {
+         "id": "measurement",
+         "label": {
+          "key": null,
+          "text": "Measurements of something the model predicts",
+          "source": "core",
+          "from": "g4study.Have.KINDS"
+         },
+         "read_by_model": true,
+         "read_by_study_types": [
+          "calibrate"
+         ],
+         "status": {
+          "key": "have.read_by.one",
+          "text": "Read by the calibrate study type.",
+          "source": "app",
+          "args": {
+           "types": "calibrate",
+           "count": 1
+          },
+          "plural": {
+           "of": "have.read_by",
+           "count": 1
+          }
+         }
+        },
+        {
+         "id": "property",
+         "label": {
+          "key": null,
+          "text": "A material property from a datasheet",
+          "source": "core",
+          "from": "g4study.Have.KINDS"
+         },
+         "read_by_model": false,
+         "read_by_study_types": [],
+         "status": {
+          "key": "have.not_read",
+          "text": "Stored, not yet read by the model.",
+          "source": "app"
+         }
+        },
+        {
+         "id": "history",
+         "label": {
+          "key": null,
+          "text": "An operating log to drive the model with",
+          "source": "core",
+          "from": "g4study.Have.KINDS"
+         },
+         "read_by_model": false,
+         "read_by_study_types": [],
+         "status": {
+          "key": "have.not_read",
+          "text": "Stored, not yet read by the model.",
+          "source": "app"
+         }
+        },
+        {
+         "id": "baseline",
+         "label": {
+          "key": null,
+          "text": "A previous run to compare against",
+          "source": "core",
+          "from": "g4study.Have.KINDS"
+         },
+         "read_by_model": true,
+         "read_by_study_types": [
+          "regression"
+         ],
+         "status": {
+          "key": "have.read_by.one",
+          "text": "Read by the regression study type.",
+          "source": "app",
+          "args": {
+           "types": "regression",
+           "count": 1
+          },
+          "plural": {
+           "of": "have.read_by",
+           "count": 1
+          }
+         }
+        },
+        {
+         "id": "benchmark",
+         "label": {
+          "key": null,
+          "text": "A published case this should reproduce",
+          "source": "core",
+          "from": "g4study.Have.KINDS"
+         },
+         "read_by_model": false,
+         "read_by_study_types": [],
+         "status": {
+          "key": "have.not_read",
+          "text": "Stored, not yet read by the model.",
+          "source": "app"
+         }
+        }
+       ],
+       "none": {
+        "key": "B6.option.none",
+        "text": "No",
+        "source": "app"
+       },
+       "quantities": [
+        "activation",
+        "activity",
+        "air_concentration",
+        "ambient_dose",
+        "applied_stress",
+        "availability",
+        "bed",
+        "beta_eff",
+        "block_fraction",
+        "capacity_fade",
+        "capacity_remaining",
+        "carrier_lifetime",
+        "chf_ratio",
+        "composition_spread",
+        "concentration",
+        "concentration_profile",
+        "conduction_velocity",
+        "conductivity",
+        "contact_pressure",
+        "control_signal",
+        "coolant_outlet",
+        "coolant_temperature",
+        "corrosion_rate",
+        "cost_rate",
+        "crack_length",
+        "creep_life_fraction",
+        "creep_rate",
+        "creep_strain",
+        "current",
+        "current_crowding",
+        "current_density",
+        "cycles_to_failure",
+        "dbtt_shift",
+        "decay_heat",
+        "defect_conc",
+        "density",
+        "displacement",
+        "displacement_vector",
+        "dose",
+        "dose_rate",
+        "dpa",
+        "emissivity",
+        "energy_balance",
+        "energy_in",
+        "equivalent_cycles",
+        "face_power",
+        "failure_rate",
+        "fatigue_usage",
+        "force",
+        "gap_closed",
+        "gap_conductance",
+        "gap_width",
+        "gas_pressure",
+        "gas_produced",
+        "generation_time",
+        "grain_size",
+        "growth_rate",
+        "heat_capacity",
+        "heat_flux",
+        "heat_source",
+        "htc",
+        "interface_balance",
+        "interface_power",
+        "joule_heat",
+        "k_eff",
+        "k_live",
+        "k_live_sigma",
+        "mass_flow",
+        "melt_fraction",
+        "melted_mass",
+        "membrane_potential",
+        "mesh_deficit",
+        "metabolic_heat",
+        "moles",
+        "neutron_flux",
+        "neutron_power",
+        "niel_rate",
+        "ntcp",
+        "oxide_thickness",
+        "permeation_flux",
+        "phase",
+        "phase_fraction",
+        "position",
+        "position_demand",
+        "power_density",
+        "power_output",
+        "pressure",
+        "quality",
+        "rate_ratio",
+        "reaction_heat",
+        "reaction_rate",
+        "reactivity",
+        "recession_rate",
+        "release_fraction",
+        "release_rate",
+        "remaining_thickness",
+        "resistance",
+        "resistivity",
+        "shield_transmission",
+        "species_balance",
+        "species_flux",
+        "state_of_charge",
+        "strain",
+        "strain_rate",
+        "stress",
+        "stress_axial",
+        "stress_hoop",
+        "stress_intensity",
+        "stress_radial",
+        "stress_relaxation",
+        "stress_signed",
+        "stress_vm",
+        "survival",
+        "survival_fraction",
+        "swelling",
+        "tcp",
+        "temperature",
+        "temperature_back",
+        "temperature_max",
+        "thermal_strain",
+        "time_to_rupture",
+        "total_cost",
+        "toughness",
+        "toughness_margin",
+        "transfer_balance",
+        "transformation_rate",
+        "trip_state",
+        "turbulence",
+        "velocity",
+        "void_fraction",
+        "voltage",
+        "wake_deficit",
+        "wall_inventory",
+        "wall_loss",
+        "wall_surface",
+        "waste_mass",
+        "yield_margin",
+        "yield_strength"
+       ],
+       "bodies": [
+        "Body 1",
+        "Shell_L1",
+        "Shell_L2"
+       ]
+      },
+      "default": [],
+      "writes": "have[]",
+      "required": false,
+      "refusal": null,
+      "answered": false,
+      "value": []
+     },
+     {
+      "id": "B7.rigor",
+      "station": "question",
+      "kind": "choice",
+      "prompt": {
+       "key": "B7.prompt",
+       "text": "What will you use this result for?",
+       "source": "app"
+      },
+      "why": {
+       "key": "B7.why",
+       "text": "It moves which method is recommended underneath, and how loudly the last page speaks.",
+       "source": "app"
+      },
+      "options": [
+       {
+        "id": "sizing",
+        "label": {
+         "key": null,
+         "text": "Rough sizing",
+         "source": "core",
+         "from": "g4catalog.RIGOR_LEVELS"
+        },
+        "hint": {
+         "key": null,
+         "text": "I want to know if this is even close",
+         "source": "core",
+         "from": "g4catalog.RIGOR_LEVELS"
+        },
+        "tier": "screening",
+        "tier_label": {
+         "key": null,
+         "text": "Screening - simplified model; check its assumptions",
+         "source": "core",
+         "from": "g4catalog.TIERS"
+        }
+       },
+       {
+        "id": "design",
+        "label": {
+         "key": null,
+         "text": "Design work",
+         "source": "core",
+         "from": "g4catalog.RIGOR_LEVELS"
+        },
+        "hint": {
+         "key": null,
+         "text": "numbers I will act on",
+         "source": "core",
+         "from": "g4catalog.RIGOR_LEVELS"
+        },
+        "tier": "working",
+        "tier_label": {
+         "key": null,
+         "text": "Working - more detail; validate for your application",
+         "source": "core",
+         "from": "g4catalog.TIERS"
+        }
+       },
+       {
+        "id": "publication",
+        "label": {
+         "key": null,
+         "text": "Publishable",
+         "source": "core",
+         "from": "g4catalog.RIGOR_LEVELS"
+        },
+        "hint": {
+         "key": null,
+         "text": "I will have to defend these",
+         "source": "core",
+         "from": "g4catalog.RIGOR_LEVELS"
+        },
+        "tier": "reference",
+        "tier_label": {
+         "key": null,
+         "text": "Reference - specialist method; validation still required",
+         "source": "core",
+         "from": "g4catalog.TIERS"
+        }
+       },
+       {
+        "id": "safety",
+        "label": {
+         "key": null,
+         "text": "Safety or licensing case",
+         "source": "core",
+         "from": "g4catalog.RIGOR_LEVELS"
+        },
+        "hint": {
+         "key": null,
+         "text": "somebody audits this",
+         "source": "core",
+         "from": "g4catalog.RIGOR_LEVELS"
+        },
+        "tier": "reference",
+        "tier_label": {
+         "key": null,
+         "text": "Reference - specialist method; validation still required",
+         "source": "core",
+         "from": "g4catalog.TIERS"
+        }
+       }
+      ],
+      "default": "design",
+      "writes": "study.rigor",
+      "required": false,
+      "refusal": null,
+      "answered": false,
+      "value": "design"
+     }
+    ],
+    "current": "A3.matter:Body 1",
+    "current_rule": {
+     "key": "flow.current.live",
+     "text": "The first required card not answered, else the first card not answered.",
+     "source": "app"
+    },
+    "sentence": [
+     {
+      "card": "A1.sentence",
+      "label": {
+       "key": null,
+       "text": "How hot does it get?",
+       "source": "study"
+      }
+     },
+     {
+      "card": "A2.parts",
+      "label": {
+       "key": null,
+       "text": "Body 1, Shell_L1, Shell_L2",
+       "source": "study"
+      }
+     }
+    ],
+    "resolved": false,
+    "title": "How hot does it get?",
+    "study_type": "transient",
+    "said_on_load": [],
+    "file": {
+     "path": null,
+     "has_path": false,
+     "writable": false,
+     "not_writable_because": null,
+     "copy_of": null,
+     "opened_as_copy": false,
+     "copy_words": null
+    }
+   }
+  }
+ }
+}

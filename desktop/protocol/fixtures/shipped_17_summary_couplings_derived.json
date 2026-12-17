@@ -1,0 +1,984 @@
+{
+ "bodies": [
+  {
+   "body": "Vessel",
+   "phenomena": [
+    "domain:heat",
+    "domain:thermal_stress",
+    "domain:crack_growth",
+    "domain:lattice_damage",
+    "domain:defect_kinetics",
+    "domain:embrittlement"
+   ],
+   "engines": [],
+   "couplings": []
+  },
+  {
+   "body": "Coolant",
+   "phenomena": [
+    "domain:heat"
+   ],
+   "engines": [],
+   "couplings": []
+  }
+ ],
+ "domains": [
+  {
+   "id": "domain:heat",
+   "capability": "heat",
+   "method": "lumped",
+   "label": {
+    "key": null,
+    "text": "Temperature - One temperature per body, conduction across contacts",
+    "source": "core",
+    "from": "g4study.Domain.label"
+   },
+   "phenomenon": {
+    "key": null,
+    "text": "Temperature",
+    "source": "core",
+    "from": "g4catalog.Capability.label"
+   },
+   "field": "heat",
+   "method_label": {
+    "key": null,
+    "text": "One temperature per body, conduction across contacts",
+    "source": "core",
+    "from": "g4catalog.Method.label"
+   },
+   "tier": "screening",
+   "cost": "free",
+   "ready": true,
+   "where": [],
+   "everywhere": true,
+   "why": {
+    "key": null,
+    "text": "everything is at the operating temperature",
+    "source": "core",
+    "from": "g4study.Domain.why"
+   },
+   "why_absent": null,
+   "reason": null,
+   "reason_id": null,
+   "pinned": false,
+   "kept": true,
+   "limits": {
+    "key": null,
+    "text": "No gradient inside a body. Split it into layers to resolve one.",
+    "source": "core",
+    "from": "g4catalog.Method.limits"
+   },
+   "constants": {
+    "total": 0,
+    "from_library": 0,
+    "stated": 0,
+    "stated_names": [],
+    "declared": 0
+   }
+  },
+  {
+   "id": "domain:thermal_stress",
+   "capability": "thermal_stress",
+   "method": "constrained_1d",
+   "label": {
+    "key": null,
+    "text": "Stress and strain - Constrained expansion between neighbours",
+    "source": "core",
+    "from": "g4study.Domain.label"
+   },
+   "phenomenon": {
+    "key": null,
+    "text": "Stress and strain",
+    "source": "core",
+    "from": "g4catalog.Capability.label"
+   },
+   "field": "mechanics",
+   "method_label": {
+    "key": null,
+    "text": "Constrained expansion between neighbours",
+    "source": "core",
+    "from": "g4catalog.Method.label"
+   },
+   "tier": "working",
+   "cost": "free",
+   "ready": true,
+   "where": [
+    "Vessel"
+   ],
+   "everywhere": false,
+   "why": {
+    "key": null,
+    "text": "a weld is a body that cooled while its neighbour did not",
+    "source": "core",
+    "from": "g4study.Domain.why"
+   },
+   "why_absent": null,
+   "reason": null,
+   "reason_id": null,
+   "pinned": false,
+   "kept": true,
+   "limits": {
+    "key": null,
+    "text": "Uniaxial. No bending, no stress concentration.",
+    "source": "core",
+    "from": "g4catalog.Method.limits"
+   },
+   "constants": {
+    "total": 3,
+    "from_library": 1,
+    "stated": 2,
+    "stated_names": [
+     "stress_free_temperature",
+     "constraint"
+    ],
+    "declared": 6
+   }
+  },
+  {
+   "id": "domain:crack_growth",
+   "capability": "crack_growth",
+   "method": "paris",
+   "label": {
+    "key": null,
+    "text": "Crack growth - Paris law from a starting flaw size",
+    "source": "core",
+    "from": "g4study.Domain.label"
+   },
+   "phenomenon": {
+    "key": null,
+    "text": "Crack growth",
+    "source": "core",
+    "from": "g4catalog.Capability.label"
+   },
+   "field": "mechanics",
+   "method_label": {
+    "key": null,
+    "text": "Paris law from a starting flaw size",
+    "source": "core",
+    "from": "g4catalog.Method.label"
+   },
+   "tier": "working",
+   "cost": "free",
+   "ready": true,
+   "where": [
+    "Vessel"
+   ],
+   "everywhere": false,
+   "why": {
+    "key": null,
+    "text": "a damage tolerance case is a crack growth calculation",
+    "source": "core",
+    "from": "g4study.Domain.why"
+   },
+   "why_absent": null,
+   "reason": null,
+   "reason_id": null,
+   "pinned": false,
+   "kept": true,
+   "limits": {
+    "key": null,
+    "text": "Linear elastic fracture mechanics: small scale yielding only.",
+    "source": "core",
+    "from": "g4catalog.Method.limits"
+   },
+   "constants": {
+    "total": 11,
+    "from_library": 3,
+    "stated": 8,
+    "stated_names": [
+     "a0",
+     "C",
+     "cycles_per_second",
+     "stress_range",
+     "fracture_toughness",
+     "toughness_per_dpa",
+     "toughness_floor",
+     "max_length"
+    ],
+    "declared": 11
+   }
+  },
+  {
+   "id": "domain:lattice_damage",
+   "capability": "lattice_damage",
+   "method": "niel_dpa",
+   "label": {
+    "key": null,
+    "text": "Displacement damage - NRT displacements from the non-ionising dose",
+    "source": "core",
+    "from": "g4study.Domain.label"
+   },
+   "phenomenon": {
+    "key": null,
+    "text": "Displacement damage",
+    "source": "core",
+    "from": "g4catalog.Capability.label"
+   },
+   "field": "materials",
+   "method_label": {
+    "key": null,
+    "text": "NRT displacements from the non-ionising dose",
+    "source": "core",
+    "from": "g4catalog.Method.label"
+   },
+   "tier": "working",
+   "cost": "free",
+   "ready": true,
+   "where": [
+    "Vessel"
+   ],
+   "everywhere": false,
+   "why": {
+    "key": null,
+    "text": "the belt line gets a fluence, and steel remembers it",
+    "source": "core",
+    "from": "g4study.Domain.why"
+   },
+   "why_absent": null,
+   "reason": null,
+   "reason_id": null,
+   "pinned": false,
+   "kept": true,
+   "limits": {
+    "key": null,
+    "text": "Needs niel_rate. Feeding it total dose overstates damage by orders of magnitude.",
+    "source": "core",
+    "from": "g4catalog.Method.limits"
+   },
+   "constants": {
+    "total": 1,
+    "from_library": 1,
+    "stated": 0,
+    "stated_names": [],
+    "declared": 2
+   }
+  },
+  {
+   "id": "domain:defect_kinetics",
+   "capability": "defect_kinetics",
+   "method": "rate_theory",
+   "label": {
+    "key": null,
+    "text": "Defect evolution - Vacancy and interstitial rate theory",
+    "source": "core",
+    "from": "g4study.Domain.label"
+   },
+   "phenomenon": {
+    "key": null,
+    "text": "Defect evolution",
+    "source": "core",
+    "from": "g4catalog.Capability.label"
+   },
+   "field": "materials",
+   "method_label": {
+    "key": null,
+    "text": "Vacancy and interstitial rate theory",
+    "source": "core",
+    "from": "g4catalog.Method.label"
+   },
+   "tier": "working",
+   "cost": "free",
+   "ready": true,
+   "where": [
+    "Vessel"
+   ],
+   "everywhere": false,
+   "why": {
+    "key": null,
+    "text": "the defects are what harden it",
+    "source": "core",
+    "from": "g4study.Domain.why"
+   },
+   "why_absent": null,
+   "reason": null,
+   "reason_id": null,
+   "pinned": false,
+   "kept": true,
+   "limits": {
+    "key": null,
+    "text": "Mean field: no spatial correlation, no cascade structure.",
+    "source": "core",
+    "from": "g4catalog.Method.limits"
+   },
+   "constants": {
+    "total": 0,
+    "from_library": 0,
+    "stated": 0,
+    "stated_names": [],
+    "declared": 2
+   }
+  },
+  {
+   "id": "domain:embrittlement",
+   "capability": "embrittlement",
+   "method": "hardening",
+   "label": {
+    "key": null,
+    "text": "Embrittlement - Hardening and transition shift from dose",
+    "source": "core",
+    "from": "g4study.Domain.label"
+   },
+   "phenomenon": {
+    "key": null,
+    "text": "Embrittlement",
+    "source": "core",
+    "from": "g4catalog.Capability.label"
+   },
+   "field": "mechanics",
+   "method_label": {
+    "key": null,
+    "text": "Hardening and transition shift from dose",
+    "source": "core",
+    "from": "g4catalog.Method.label"
+   },
+   "tier": "working",
+   "cost": "free",
+   "ready": true,
+   "where": [
+    "Vessel"
+   ],
+   "everywhere": false,
+   "why": {
+    "key": null,
+    "text": "hardening is the mechanism behind the transition shift",
+    "source": "core",
+    "from": "g4study.Domain.why"
+   },
+   "why_absent": null,
+   "reason": null,
+   "reason_id": null,
+   "pinned": false,
+   "kept": true,
+   "limits": {
+    "key": null,
+    "text": "Fitted to steels in a limited dose and temperature window; extrapolation is not supported by the fit.",
+    "source": "core",
+    "from": "g4catalog.Method.limits"
+   },
+   "constants": {
+    "total": 3,
+    "from_library": 0,
+    "stated": 3,
+    "stated_names": [
+     "rate",
+     "incubation",
+     "yield0"
+    ],
+    "declared": 8
+   }
+  }
+ ],
+ "couplings": [],
+ "engines": [],
+ "couplings_stated": 0,
+ "couplings_derived": {
+  "note": {
+   "key": "model.couplings_derived",
+   "text": "The file states no couplings; these are the ones the resolver would derive, worked out on a copy - the study is unchanged until it is resolved.",
+   "source": "app"
+  },
+  "couplings": [
+   {
+    "quantity": "conductivity",
+    "where": "Vessel",
+    "from": "system",
+    "to": "domain:heat",
+    "from_name": {
+     "key": "C3.source.material",
+     "text": "the material",
+     "source": "app",
+     "args": {
+      "source_id": "system"
+     }
+    },
+    "to_name": {
+     "key": "C3.source.method",
+     "text": "Temperature",
+     "source": "app",
+     "args": {
+      "method": "Temperature",
+      "capability_id": "heat",
+      "method_id": "lumped",
+      "method_label": "One temperature per body, conduction across contacts"
+     }
+    },
+    "from_words": {
+     "key": null,
+     "text": "the material",
+     "source": "core",
+     "from": "g4study._short"
+    },
+    "to_words": {
+     "key": null,
+     "text": "Temperature",
+     "source": "core",
+     "from": "g4study._short"
+    },
+    "cadence": "material",
+    "cadence_words": {
+     "key": null,
+     "text": "from the material",
+     "source": "core",
+     "from": "g4study.Coupling.CADENCE"
+    },
+    "line": {
+     "key": "C3.takes.material",
+     "text": "takes Thermal conductivity from the material",
+     "source": "app",
+     "args": {
+      "quantity": "Thermal conductivity",
+      "quantity_id": "conductivity",
+      "source": "the material",
+      "source_id": "system",
+      "cadence": "from the material",
+      "cadence_id": "material",
+      "body": "Vessel"
+     }
+    }
+   },
+   {
+    "quantity": "conductivity",
+    "where": "Coolant",
+    "from": "system",
+    "to": "domain:heat",
+    "from_name": {
+     "key": "C3.source.material",
+     "text": "the material",
+     "source": "app",
+     "args": {
+      "source_id": "system"
+     }
+    },
+    "to_name": {
+     "key": "C3.source.method",
+     "text": "Temperature",
+     "source": "app",
+     "args": {
+      "method": "Temperature",
+      "capability_id": "heat",
+      "method_id": "lumped",
+      "method_label": "One temperature per body, conduction across contacts"
+     }
+    },
+    "from_words": {
+     "key": null,
+     "text": "the material",
+     "source": "core",
+     "from": "g4study._short"
+    },
+    "to_words": {
+     "key": null,
+     "text": "Temperature",
+     "source": "core",
+     "from": "g4study._short"
+    },
+    "cadence": "material",
+    "cadence_words": {
+     "key": null,
+     "text": "from the material",
+     "source": "core",
+     "from": "g4study.Coupling.CADENCE"
+    },
+    "line": {
+     "key": "C3.takes.material",
+     "text": "takes Thermal conductivity from the material",
+     "source": "app",
+     "args": {
+      "quantity": "Thermal conductivity",
+      "quantity_id": "conductivity",
+      "source": "the material",
+      "source_id": "system",
+      "cadence": "from the material",
+      "cadence_id": "material",
+      "body": "Coolant"
+     }
+    }
+   },
+   {
+    "quantity": "heat_capacity",
+    "where": "Vessel",
+    "from": "system",
+    "to": "domain:heat",
+    "from_name": {
+     "key": "C3.source.material",
+     "text": "the material",
+     "source": "app",
+     "args": {
+      "source_id": "system"
+     }
+    },
+    "to_name": {
+     "key": "C3.source.method",
+     "text": "Temperature",
+     "source": "app",
+     "args": {
+      "method": "Temperature",
+      "capability_id": "heat",
+      "method_id": "lumped",
+      "method_label": "One temperature per body, conduction across contacts"
+     }
+    },
+    "from_words": {
+     "key": null,
+     "text": "the material",
+     "source": "core",
+     "from": "g4study._short"
+    },
+    "to_words": {
+     "key": null,
+     "text": "Temperature",
+     "source": "core",
+     "from": "g4study._short"
+    },
+    "cadence": "material",
+    "cadence_words": {
+     "key": null,
+     "text": "from the material",
+     "source": "core",
+     "from": "g4study.Coupling.CADENCE"
+    },
+    "line": {
+     "key": "C3.takes.material",
+     "text": "takes Specific heat from the material",
+     "source": "app",
+     "args": {
+      "quantity": "Specific heat",
+      "quantity_id": "heat_capacity",
+      "source": "the material",
+      "source_id": "system",
+      "cadence": "from the material",
+      "cadence_id": "material",
+      "body": "Vessel"
+     }
+    }
+   },
+   {
+    "quantity": "heat_capacity",
+    "where": "Coolant",
+    "from": "system",
+    "to": "domain:heat",
+    "from_name": {
+     "key": "C3.source.material",
+     "text": "the material",
+     "source": "app",
+     "args": {
+      "source_id": "system"
+     }
+    },
+    "to_name": {
+     "key": "C3.source.method",
+     "text": "Temperature",
+     "source": "app",
+     "args": {
+      "method": "Temperature",
+      "capability_id": "heat",
+      "method_id": "lumped",
+      "method_label": "One temperature per body, conduction across contacts"
+     }
+    },
+    "from_words": {
+     "key": null,
+     "text": "the material",
+     "source": "core",
+     "from": "g4study._short"
+    },
+    "to_words": {
+     "key": null,
+     "text": "Temperature",
+     "source": "core",
+     "from": "g4study._short"
+    },
+    "cadence": "material",
+    "cadence_words": {
+     "key": null,
+     "text": "from the material",
+     "source": "core",
+     "from": "g4study.Coupling.CADENCE"
+    },
+    "line": {
+     "key": "C3.takes.material",
+     "text": "takes Specific heat from the material",
+     "source": "app",
+     "args": {
+      "quantity": "Specific heat",
+      "quantity_id": "heat_capacity",
+      "source": "the material",
+      "source_id": "system",
+      "cadence": "from the material",
+      "cadence_id": "material",
+      "body": "Coolant"
+     }
+    }
+   },
+   {
+    "quantity": "temperature",
+    "where": "Vessel",
+    "from": "domain:heat",
+    "to": "domain:thermal_stress",
+    "from_name": {
+     "key": "C3.source.method",
+     "text": "Temperature",
+     "source": "app",
+     "args": {
+      "method": "Temperature",
+      "capability_id": "heat",
+      "method_id": "lumped",
+      "method_label": "One temperature per body, conduction across contacts"
+     }
+    },
+    "to_name": {
+     "key": "C3.source.method",
+     "text": "Stress and strain",
+     "source": "app",
+     "args": {
+      "method": "Stress and strain",
+      "capability_id": "thermal_stress",
+      "method_id": "constrained_1d",
+      "method_label": "Constrained expansion between neighbours"
+     }
+    },
+    "from_words": {
+     "key": null,
+     "text": "Temperature",
+     "source": "core",
+     "from": "g4study._short"
+    },
+    "to_words": {
+     "key": null,
+     "text": "Stress and strain",
+     "source": "core",
+     "from": "g4study._short"
+    },
+    "cadence": "substep",
+    "cadence_words": {
+     "key": null,
+     "text": "every substep",
+     "source": "core",
+     "from": "g4study.Coupling.CADENCE"
+    },
+    "line": {
+     "key": "C3.takes",
+     "text": "takes temperature from Temperature, every substep",
+     "source": "app",
+     "args": {
+      "quantity": "temperature",
+      "quantity_id": "temperature",
+      "source": "Temperature",
+      "source_id": "domain:heat",
+      "cadence": "every substep",
+      "cadence_id": "substep",
+      "body": "Vessel"
+     }
+    }
+   },
+   {
+    "quantity": "stress_vm",
+    "where": "Vessel",
+    "from": "domain:thermal_stress",
+    "to": "domain:crack_growth",
+    "from_name": {
+     "key": "C3.source.method",
+     "text": "Stress and strain",
+     "source": "app",
+     "args": {
+      "method": "Stress and strain",
+      "capability_id": "thermal_stress",
+      "method_id": "constrained_1d",
+      "method_label": "Constrained expansion between neighbours"
+     }
+    },
+    "to_name": {
+     "key": "C3.source.method",
+     "text": "Crack growth",
+     "source": "app",
+     "args": {
+      "method": "Crack growth",
+      "capability_id": "crack_growth",
+      "method_id": "paris",
+      "method_label": "Paris law from a starting flaw size"
+     }
+    },
+    "from_words": {
+     "key": null,
+     "text": "Stress and strain",
+     "source": "core",
+     "from": "g4study._short"
+    },
+    "to_words": {
+     "key": null,
+     "text": "Crack growth",
+     "source": "core",
+     "from": "g4study._short"
+    },
+    "cadence": "substep",
+    "cadence_words": {
+     "key": null,
+     "text": "every substep",
+     "source": "core",
+     "from": "g4study.Coupling.CADENCE"
+    },
+    "line": {
+     "key": "C3.takes",
+     "text": "takes Von Mises equivalent stress from Stress and strain, every substep",
+     "source": "app",
+     "args": {
+      "quantity": "Von Mises equivalent stress",
+      "quantity_id": "stress_vm",
+      "source": "Stress and strain",
+      "source_id": "domain:thermal_stress",
+      "cadence": "every substep",
+      "cadence_id": "substep",
+      "body": "Vessel"
+     }
+    }
+   },
+   {
+    "quantity": "niel_rate",
+    "where": "Vessel",
+    "from": "load:niel_rate",
+    "to": "domain:lattice_damage",
+    "from_name": {
+     "key": "C3.source.other",
+     "text": "Displacement dose rate",
+     "source": "app",
+     "args": {
+      "source": "Displacement dose rate",
+      "source_id": "load:niel_rate"
+     }
+    },
+    "to_name": {
+     "key": "C3.source.method",
+     "text": "Displacement damage",
+     "source": "app",
+     "args": {
+      "method": "Displacement damage",
+      "capability_id": "lattice_damage",
+      "method_id": "niel_dpa",
+      "method_label": "NRT displacements from the non-ionising dose"
+     }
+    },
+    "from_words": {
+     "key": null,
+     "text": "Displacement dose rate",
+     "source": "core",
+     "from": "g4study._short"
+    },
+    "to_words": {
+     "key": null,
+     "text": "Displacement damage",
+     "source": "core",
+     "from": "g4study._short"
+    },
+    "cadence": "constant",
+    "cadence_words": {
+     "key": null,
+     "text": "fixed before the clock starts",
+     "source": "core",
+     "from": "g4study.Coupling.CADENCE"
+    },
+    "line": {
+     "key": "C3.takes",
+     "text": "takes Displacement dose rate from Displacement dose rate, fixed before the clock starts",
+     "source": "app",
+     "args": {
+      "quantity": "Displacement dose rate",
+      "quantity_id": "niel_rate",
+      "source": "Displacement dose rate",
+      "source_id": "load:niel_rate",
+      "cadence": "fixed before the clock starts",
+      "cadence_id": "constant",
+      "body": "Vessel"
+     }
+    }
+   },
+   {
+    "quantity": "dpa",
+    "where": "Vessel",
+    "from": "domain:lattice_damage",
+    "to": "domain:defect_kinetics",
+    "from_name": {
+     "key": "C3.source.method",
+     "text": "Displacement damage",
+     "source": "app",
+     "args": {
+      "method": "Displacement damage",
+      "capability_id": "lattice_damage",
+      "method_id": "niel_dpa",
+      "method_label": "NRT displacements from the non-ionising dose"
+     }
+    },
+    "to_name": {
+     "key": "C3.source.method",
+     "text": "Defect evolution",
+     "source": "app",
+     "args": {
+      "method": "Defect evolution",
+      "capability_id": "defect_kinetics",
+      "method_id": "rate_theory",
+      "method_label": "Vacancy and interstitial rate theory"
+     }
+    },
+    "from_words": {
+     "key": null,
+     "text": "Displacement damage",
+     "source": "core",
+     "from": "g4study._short"
+    },
+    "to_words": {
+     "key": null,
+     "text": "Defect evolution",
+     "source": "core",
+     "from": "g4study._short"
+    },
+    "cadence": "substep",
+    "cadence_words": {
+     "key": null,
+     "text": "every substep",
+     "source": "core",
+     "from": "g4study.Coupling.CADENCE"
+    },
+    "line": {
+     "key": "C3.takes",
+     "text": "takes dpa from Displacement damage, every substep",
+     "source": "app",
+     "args": {
+      "quantity": "dpa",
+      "quantity_id": "dpa",
+      "source": "Displacement damage",
+      "source_id": "domain:lattice_damage",
+      "cadence": "every substep",
+      "cadence_id": "substep",
+      "body": "Vessel"
+     }
+    }
+   },
+   {
+    "quantity": "temperature",
+    "where": "Vessel",
+    "from": "domain:heat",
+    "to": "domain:defect_kinetics",
+    "from_name": {
+     "key": "C3.source.method",
+     "text": "Temperature",
+     "source": "app",
+     "args": {
+      "method": "Temperature",
+      "capability_id": "heat",
+      "method_id": "lumped",
+      "method_label": "One temperature per body, conduction across contacts"
+     }
+    },
+    "to_name": {
+     "key": "C3.source.method",
+     "text": "Defect evolution",
+     "source": "app",
+     "args": {
+      "method": "Defect evolution",
+      "capability_id": "defect_kinetics",
+      "method_id": "rate_theory",
+      "method_label": "Vacancy and interstitial rate theory"
+     }
+    },
+    "from_words": {
+     "key": null,
+     "text": "Temperature",
+     "source": "core",
+     "from": "g4study._short"
+    },
+    "to_words": {
+     "key": null,
+     "text": "Defect evolution",
+     "source": "core",
+     "from": "g4study._short"
+    },
+    "cadence": "substep",
+    "cadence_words": {
+     "key": null,
+     "text": "every substep",
+     "source": "core",
+     "from": "g4study.Coupling.CADENCE"
+    },
+    "line": {
+     "key": "C3.takes",
+     "text": "takes temperature from Temperature, every substep",
+     "source": "app",
+     "args": {
+      "quantity": "temperature",
+      "quantity_id": "temperature",
+      "source": "Temperature",
+      "source_id": "domain:heat",
+      "cadence": "every substep",
+      "cadence_id": "substep",
+      "body": "Vessel"
+     }
+    }
+   },
+   {
+    "quantity": "dpa",
+    "where": "Vessel",
+    "from": "domain:lattice_damage",
+    "to": "domain:embrittlement",
+    "from_name": {
+     "key": "C3.source.method",
+     "text": "Displacement damage",
+     "source": "app",
+     "args": {
+      "method": "Displacement damage",
+      "capability_id": "lattice_damage",
+      "method_id": "niel_dpa",
+      "method_label": "NRT displacements from the non-ionising dose"
+     }
+    },
+    "to_name": {
+     "key": "C3.source.method",
+     "text": "Embrittlement",
+     "source": "app",
+     "args": {
+      "method": "Embrittlement",
+      "capability_id": "embrittlement",
+      "method_id": "hardening",
+      "method_label": "Hardening and transition shift from dose"
+     }
+    },
+    "from_words": {
+     "key": null,
+     "text": "Displacement damage",
+     "source": "core",
+     "from": "g4study._short"
+    },
+    "to_words": {
+     "key": null,
+     "text": "Embrittlement",
+     "source": "core",
+     "from": "g4study._short"
+    },
+    "cadence": "substep",
+    "cadence_words": {
+     "key": null,
+     "text": "every substep",
+     "source": "core",
+     "from": "g4study.Coupling.CADENCE"
+    },
+    "line": {
+     "key": "C3.takes",
+     "text": "takes dpa from Displacement damage, every substep",
+     "source": "app",
+     "args": {
+      "quantity": "dpa",
+      "quantity_id": "dpa",
+      "source": "Displacement damage",
+      "source_id": "domain:lattice_damage",
+      "cadence": "every substep",
+      "cadence_id": "substep",
+      "body": "Vessel"
+     }
+    }
+   }
+  ]
+ },
+ "constants": {
+  "constants": 18,
+  "from_library": 5,
+  "stated": 13
+ }
+}

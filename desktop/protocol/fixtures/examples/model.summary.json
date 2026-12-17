@@ -1,0 +1,269 @@
+{
+ "request": {
+  "jsonrpc": "2.0",
+  "id": 57,
+  "method": "model.summary"
+ },
+ "response": {
+  "jsonrpc": "2.0",
+  "id": 57,
+  "result": {
+   "bodies": [
+    {
+     "body": "Body 1",
+     "phenomena": [
+      "domain:heat"
+     ],
+     "engines": [],
+     "couplings": [
+      0,
+      1,
+      2
+     ]
+    }
+   ],
+   "domains": [
+    {
+     "id": "domain:heat",
+     "capability": "heat",
+     "method": "stack_1d",
+     "label": {
+      "key": null,
+      "text": "Temperature - Finite elements through a body's thickness",
+      "source": "core",
+      "from": "g4study.Domain.label"
+     },
+     "phenomenon": {
+      "key": null,
+      "text": "Temperature",
+      "source": "core",
+      "from": "g4catalog.Capability.label"
+     },
+     "field": "heat",
+     "method_label": {
+      "key": null,
+      "text": "Finite elements through a body's thickness",
+      "source": "core",
+      "from": "g4catalog.Method.label"
+     },
+     "tier": "working",
+     "cost": "seconds",
+     "ready": true,
+     "where": [
+      "Body 1"
+     ],
+     "everywhere": false,
+     "why": {
+      "key": null,
+      "text": "goal g1",
+      "source": "core",
+      "from": "g4study.Domain.why"
+     },
+     "why_absent": null,
+     "reason": null,
+     "reason_id": null,
+     "pinned": false,
+     "kept": false,
+     "limits": {
+      "key": null,
+      "text": "One direction: through the thickness, or from the centre outward. A tube is solved as cylindrical shells and a sphere as spherical ones, so a pellet is not flattened into a slab; anything else is an equivalent slab, and there is no lateral spreading and no second direction. Conductivity and specific heat may each vary with each cell's own temperature. Heat crosses a contact into a named face - read from the geometry where bodies nest and share a radius, otherwise set `contact_face`, since a body with a gradient has a near side and a far side and nothing else in the model says which is which. Zero face temperature means insulated. Solved by the finite-element backend, g4fem, which also carries transport_1d and joule_heating.spatial_1d on the same cells.",
+      "source": "core",
+      "from": "g4catalog.Method.limits"
+     },
+     "constants": {
+      "total": 16,
+      "from_library": 16,
+      "stated": 0,
+      "stated_names": [],
+      "declared": 16
+     }
+    }
+   ],
+   "couplings": [
+    {
+     "quantity": "heat_source",
+     "where": "Body 1",
+     "from": "load:heat_load",
+     "to": "domain:heat",
+     "from_name": {
+      "key": "C3.source.other",
+      "text": "Heating power",
+      "source": "app",
+      "args": {
+       "source": "Heating power",
+       "source_id": "load:heat_load"
+      }
+     },
+     "to_name": {
+      "key": "C3.source.method",
+      "text": "Temperature",
+      "source": "app",
+      "args": {
+       "method": "Temperature",
+       "capability_id": "heat",
+       "method_id": "stack_1d",
+       "method_label": "Finite elements through a body's thickness"
+      }
+     },
+     "from_words": {
+      "key": null,
+      "text": "Heating power",
+      "source": "core",
+      "from": "g4study._short"
+     },
+     "to_words": {
+      "key": null,
+      "text": "Temperature",
+      "source": "core",
+      "from": "g4study._short"
+     },
+     "cadence": "constant",
+     "cadence_words": {
+      "key": null,
+      "text": "fixed before the clock starts",
+      "source": "core",
+      "from": "g4study.Coupling.CADENCE"
+     },
+     "line": {
+      "key": "C3.takes",
+      "text": "takes heat source from Heating power, fixed before the clock starts",
+      "source": "app",
+      "args": {
+       "quantity": "heat source",
+       "quantity_id": "heat_source",
+       "source": "Heating power",
+       "source_id": "load:heat_load",
+       "cadence": "fixed before the clock starts",
+       "cadence_id": "constant",
+       "body": "Body 1"
+      }
+     }
+    },
+    {
+     "quantity": "conductivity",
+     "where": "Body 1",
+     "from": "system",
+     "to": "domain:heat",
+     "from_name": {
+      "key": "C3.source.material",
+      "text": "the material",
+      "source": "app",
+      "args": {
+       "source_id": "system"
+      }
+     },
+     "to_name": {
+      "key": "C3.source.method",
+      "text": "Temperature",
+      "source": "app",
+      "args": {
+       "method": "Temperature",
+       "capability_id": "heat",
+       "method_id": "stack_1d",
+       "method_label": "Finite elements through a body's thickness"
+      }
+     },
+     "from_words": {
+      "key": null,
+      "text": "the material",
+      "source": "core",
+      "from": "g4study._short"
+     },
+     "to_words": {
+      "key": null,
+      "text": "Temperature",
+      "source": "core",
+      "from": "g4study._short"
+     },
+     "cadence": "material",
+     "cadence_words": {
+      "key": null,
+      "text": "from the material",
+      "source": "core",
+      "from": "g4study.Coupling.CADENCE"
+     },
+     "line": {
+      "key": "C3.takes.material",
+      "text": "takes Thermal conductivity from the material",
+      "source": "app",
+      "args": {
+       "quantity": "Thermal conductivity",
+       "quantity_id": "conductivity",
+       "source": "the material",
+       "source_id": "system",
+       "cadence": "from the material",
+       "cadence_id": "material",
+       "body": "Body 1"
+      }
+     }
+    },
+    {
+     "quantity": "heat_capacity",
+     "where": "Body 1",
+     "from": "system",
+     "to": "domain:heat",
+     "from_name": {
+      "key": "C3.source.material",
+      "text": "the material",
+      "source": "app",
+      "args": {
+       "source_id": "system"
+      }
+     },
+     "to_name": {
+      "key": "C3.source.method",
+      "text": "Temperature",
+      "source": "app",
+      "args": {
+       "method": "Temperature",
+       "capability_id": "heat",
+       "method_id": "stack_1d",
+       "method_label": "Finite elements through a body's thickness"
+      }
+     },
+     "from_words": {
+      "key": null,
+      "text": "the material",
+      "source": "core",
+      "from": "g4study._short"
+     },
+     "to_words": {
+      "key": null,
+      "text": "Temperature",
+      "source": "core",
+      "from": "g4study._short"
+     },
+     "cadence": "material",
+     "cadence_words": {
+      "key": null,
+      "text": "from the material",
+      "source": "core",
+      "from": "g4study.Coupling.CADENCE"
+     },
+     "line": {
+      "key": "C3.takes.material",
+      "text": "takes Specific heat from the material",
+      "source": "app",
+      "args": {
+       "quantity": "Specific heat",
+       "quantity_id": "heat_capacity",
+       "source": "the material",
+       "source_id": "system",
+       "cadence": "from the material",
+       "cadence_id": "material",
+       "body": "Body 1"
+      }
+     }
+    }
+   ],
+   "engines": [],
+   "couplings_stated": 3,
+   "couplings_derived": null,
+   "constants": {
+    "constants": 16,
+    "from_library": 16,
+    "stated": 0
+   }
+  }
+ }
+}

@@ -1,0 +1,677 @@
+{
+ "_from": "service/tools/capture_thought.py (the running service, in process; pinned by tests/test_thought.py)",
+ "_story": "B",
+ "_state": "Effects, a fluid cooling asked on Hücre C beside the heat loss on its free faces: refused, the heat would leave twice; the add offer already leaves Hücre C out of applies_to",
+ "request": {
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "effect.add",
+  "params": {
+   "kind": "fluid_cooling",
+   "parts": [
+    "Hücre C"
+   ]
+  }
+ },
+ "result": {
+  "card": {
+   "id": "effects",
+   "title": {
+    "key": "thought.effects.title",
+    "text": "What happens to it?",
+    "source": "app"
+   },
+   "note": {
+    "key": "thought.effects.note",
+    "text": "Whatever acts on it from outside goes here: how much, where, and how in time.",
+    "source": "app"
+   },
+   "assumptions": [
+    {
+     "id": "insulated_neighbours",
+     "text": {
+      "key": "effects.assume.insulated_neighbours.other",
+      "text": "Bariyer AB, Bariyer BC are taken as losing no heat to the surroundings; heat leaves them only into the parts they touch.",
+      "source": "app",
+      "args": {
+       "parts": [
+        "Bariyer AB",
+        "Bariyer BC"
+       ],
+       "count": 2
+      },
+      "plural": {
+       "of": "effects.assume.insulated_neighbours",
+       "count": 2
+      }
+     },
+     "about": {
+      "kind": "heat_loss",
+      "parts": [
+       "Bariyer AB",
+       "Bariyer BC"
+      ]
+     }
+    }
+   ],
+   "rows": [
+    {
+     "id": "effect:e1",
+     "kind": "effect",
+     "name": {
+      "key": "effect.kind.heating",
+      "text": "Heating",
+      "source": "app"
+     },
+     "line": {
+      "key": "effect.line.heating",
+      "text": "500 W",
+      "source": "app",
+      "args": {
+       "amount": 500,
+       "amount_unit": "W"
+      },
+      "shown": {
+       "amount": "500"
+      }
+     },
+     "pills": [
+      {
+       "id": "where",
+       "text": {
+        "key": "effect.where.whole",
+        "text": "The whole of Hücre B",
+        "source": "app",
+        "args": {
+         "part": "Hücre B"
+        }
+       },
+       "opens": "where",
+       "tone": "plain"
+      },
+      {
+       "id": "time",
+       "text": {
+        "key": "time.pulse.line",
+        "text": "Pulse, 60 to 180 s",
+        "source": "app",
+        "args": {
+         "from": 60,
+         "from_unit": "s",
+         "to": 180,
+         "to_unit": "s"
+        },
+        "shown": {
+         "from": "60",
+         "to": "180"
+        }
+       },
+       "opens": "time",
+       "tone": "chosen"
+      }
+     ],
+     "status": "ok",
+     "refusal": null,
+     "highlight": {
+      "parts": [
+       "Hücre B"
+      ],
+      "face": null
+     },
+     "can_remove": true,
+     "form": null,
+     "effect": {
+      "id": "e1",
+      "kind": "heating",
+      "amounts": {
+       "power": {
+        "value": 500,
+        "unit": "W"
+       }
+      },
+      "where": {
+       "parts": [
+        "Hücre B"
+       ]
+      },
+      "time": {
+       "shape": "pulse",
+       "start": {
+        "value": 60,
+        "unit": "s"
+       },
+       "lasts": {
+        "value": 120,
+        "unit": "s"
+       },
+       "outside": {
+        "value": 0,
+        "unit": "W"
+       }
+      }
+     },
+     "editable": true,
+     "marks": {
+      "action": null,
+      "waiting": 0,
+      "proposed": 0,
+      "defaults": 0,
+      "estimates": 0,
+      "text": null
+     }
+    },
+    {
+     "id": "effect:e3",
+     "kind": "effect",
+     "name": {
+      "key": "effect.kind.heat_loss",
+      "text": "Heat loss to surroundings",
+      "source": "app"
+     },
+     "line": {
+      "key": "effect.line.heat_loss",
+      "text": "To surroundings at 25 °C, 12 W/m²K",
+      "source": "app",
+      "args": {
+       "t": 25,
+       "t_unit": "C",
+       "h": 12,
+       "h_unit": "W/m2/K"
+      },
+      "shown": {
+       "t": "25",
+       "h": "12"
+      }
+     },
+     "pills": [
+      {
+       "id": "where",
+       "text": {
+        "key": "effect.where.parts",
+        "text": "Hücre A, Hücre B, Hücre C",
+        "source": "app",
+        "args": {
+         "parts": [
+          "Hücre A",
+          "Hücre B",
+          "Hücre C"
+         ]
+        }
+       },
+       "opens": "where",
+       "tone": "plain"
+      },
+      {
+       "id": "time",
+       "text": {
+        "key": "time.constant",
+        "text": "Constant",
+        "source": "app"
+       },
+       "opens": null,
+       "tone": "muted"
+      }
+     ],
+     "status": "ok",
+     "refusal": null,
+     "highlight": {
+      "parts": [
+       "Hücre A",
+       "Hücre B",
+       "Hücre C"
+      ],
+      "face": null
+     },
+     "can_remove": true,
+     "form": null,
+     "effect": {
+      "id": "e3",
+      "kind": "heat_loss",
+      "amounts": {
+       "surroundings": {
+        "value": 25,
+        "unit": "C"
+       },
+       "h": {
+        "value": 12,
+        "unit": "W/m2/K"
+       }
+      },
+      "where": {
+       "parts": [
+        "Hücre A",
+        "Hücre B",
+        "Hücre C"
+       ]
+      },
+      "time": {
+       "shape": "constant"
+      }
+     },
+     "editable": true,
+     "marks": {
+      "action": null,
+      "waiting": 0,
+      "proposed": 0,
+      "defaults": 1,
+      "estimates": 0,
+      "text": null
+     }
+    }
+   ],
+   "add": [
+    {
+     "id": "effect:heating",
+     "kind": "heating",
+     "label": {
+      "key": "effect.kind.heating",
+      "text": "Heating",
+      "source": "app"
+     },
+     "group": "main",
+     "applies_to": [
+      "Hücre A",
+      "Bariyer AB",
+      "Hücre B",
+      "Bariyer BC",
+      "Hücre C"
+     ],
+     "available": true,
+     "why_not": null,
+     "time_shapes": true,
+     "faces": false
+    },
+    {
+     "id": "effect:heat_loss",
+     "kind": "heat_loss",
+     "label": {
+      "key": "effect.kind.heat_loss",
+      "text": "Heat loss to surroundings",
+      "source": "app"
+     },
+     "group": "main",
+     "applies_to": [
+      "Bariyer AB",
+      "Bariyer BC"
+     ],
+     "available": true,
+     "why_not": null,
+     "time_shapes": false,
+     "faces": true
+    },
+    {
+     "id": "effect:fluid_cooling",
+     "kind": "fluid_cooling",
+     "label": {
+      "key": "effect.kind.fluid_cooling",
+      "text": "Cooling by a fluid",
+      "source": "app"
+     },
+     "group": "main",
+     "applies_to": [
+      "Bariyer AB",
+      "Bariyer BC"
+     ],
+     "available": true,
+     "why_not": null,
+     "time_shapes": true,
+     "faces": true
+    },
+    {
+     "id": "effect:held",
+     "kind": "held",
+     "label": {
+      "key": "effect.kind.held",
+      "text": "Held at a fixed temperature",
+      "source": "app"
+     },
+     "group": "main",
+     "applies_to": [
+      "Hücre A",
+      "Bariyer AB",
+      "Hücre B",
+      "Bariyer BC",
+      "Hücre C"
+     ],
+     "available": true,
+     "why_not": null,
+     "time_shapes": false,
+     "faces": true
+    },
+    {
+     "id": "effect:mechanical",
+     "kind": "mechanical",
+     "label": {
+      "key": "effect.kind.mechanical",
+      "text": "Mechanical load",
+      "source": "app"
+     },
+     "group": "main",
+     "applies_to": [
+      "Hücre A",
+      "Bariyer AB",
+      "Hücre B",
+      "Bariyer BC",
+      "Hücre C"
+     ],
+     "available": true,
+     "why_not": null,
+     "time_shapes": false,
+     "faces": false
+    },
+    {
+     "id": "effect:pressure",
+     "kind": "pressure",
+     "label": {
+      "key": "effect.kind.pressure",
+      "text": "Ambient pressure",
+      "source": "app"
+     },
+     "group": "other",
+     "applies_to": [],
+     "available": false,
+     "why_not": {
+      "key": "effects.refusal.one_per_part",
+      "text": "One Ambient pressure per part: Bariyer AB, Bariyer BC, Hücre A, Hücre B, Hücre C already has one.",
+      "source": "app",
+      "args": {
+       "kind": "Ambient pressure",
+       "parts": "Bariyer AB, Bariyer BC, Hücre A, Hücre B, Hücre C",
+       "bodies": [
+        "Bariyer AB",
+        "Bariyer BC",
+        "Hücre A",
+        "Hücre B",
+        "Hücre C"
+       ]
+      }
+     },
+     "time_shapes": false,
+     "faces": false
+    },
+    {
+     "id": "effect:dose",
+     "kind": "dose",
+     "label": {
+      "key": "effect.kind.dose",
+      "text": "Radiation dose",
+      "source": "app"
+     },
+     "group": "other",
+     "applies_to": [
+      "Hücre A",
+      "Bariyer AB",
+      "Hücre B",
+      "Bariyer BC",
+      "Hücre C"
+     ],
+     "available": true,
+     "why_not": null,
+     "time_shapes": true,
+     "faces": false
+    },
+    {
+     "id": "effect:neutron_flux",
+     "kind": "neutron_flux",
+     "label": {
+      "key": "effect.kind.neutron_flux",
+      "text": "Neutron flux",
+      "source": "app"
+     },
+     "group": "other",
+     "applies_to": [
+      "Hücre A",
+      "Bariyer AB",
+      "Hücre B",
+      "Bariyer BC",
+      "Hücre C"
+     ],
+     "available": true,
+     "why_not": null,
+     "time_shapes": true,
+     "faces": false
+    },
+    {
+     "id": "effect:lattice_damage",
+     "kind": "lattice_damage",
+     "label": {
+      "key": "effect.kind.lattice_damage",
+      "text": "Lattice damage rate",
+      "source": "app"
+     },
+     "group": "other",
+     "applies_to": [
+      "Hücre A",
+      "Bariyer AB",
+      "Hücre B",
+      "Bariyer BC",
+      "Hücre C"
+     ],
+     "available": true,
+     "why_not": null,
+     "time_shapes": false,
+     "faces": false
+    },
+    {
+     "id": "effect:current",
+     "kind": "current",
+     "label": {
+      "key": "effect.kind.current",
+      "text": "Electric current",
+      "source": "app"
+     },
+     "group": "other",
+     "applies_to": [
+      "Hücre A",
+      "Bariyer AB",
+      "Hücre B",
+      "Bariyer BC",
+      "Hücre C"
+     ],
+     "available": true,
+     "why_not": null,
+     "time_shapes": true,
+     "faces": false
+    },
+    {
+     "id": "other",
+     "kind": null,
+     "label": {
+      "key": "effect.kind.other",
+      "text": "Other effects",
+      "source": "app"
+     },
+     "group": "toggle",
+     "available": true
+    }
+   ],
+   "complete": true,
+   "needs": null,
+   "open": null,
+   "combined": []
+  },
+  "flow": {
+   "version": "thought/1",
+   "rail": [
+    {
+     "id": "system",
+     "label": {
+      "key": "rail.system",
+      "text": "System",
+      "source": "app"
+     },
+     "state": "done"
+    },
+    {
+     "id": "effects",
+     "label": {
+      "key": "rail.effects",
+      "text": "Effects",
+      "source": "app"
+     },
+     "state": "done"
+    },
+    {
+     "id": "question",
+     "label": {
+      "key": "rail.question",
+      "text": "Question",
+      "source": "app"
+     },
+     "state": "done"
+    },
+    {
+     "id": "model",
+     "label": {
+      "key": "rail.model",
+      "text": "Model",
+      "source": "app"
+     },
+     "state": "here"
+    },
+    {
+     "id": "answer",
+     "label": {
+      "key": "rail.answer",
+      "text": "Answer",
+      "source": "app"
+     },
+     "state": "later"
+    }
+   ],
+   "cards": [
+    {
+     "id": "system",
+     "title": {
+      "key": "thought.system.title",
+      "text": "What is it made of?",
+      "source": "app"
+     },
+     "label": {
+      "key": "rail.system",
+      "text": "System",
+      "source": "app"
+     },
+     "reached": true,
+     "complete": true,
+     "needs": null,
+     "pending": {
+      "proposed": 0,
+      "waiting": 0
+     }
+    },
+    {
+     "id": "effects",
+     "title": {
+      "key": "thought.effects.title",
+      "text": "What happens to it?",
+      "source": "app"
+     },
+     "label": {
+      "key": "rail.effects",
+      "text": "Effects",
+      "source": "app"
+     },
+     "reached": true,
+     "complete": true,
+     "needs": null,
+     "pending": {
+      "proposed": 0,
+      "waiting": 0
+     }
+    },
+    {
+     "id": "question",
+     "title": {
+      "key": "thought.question.title",
+      "text": "What do you want to find out?",
+      "source": "app"
+     },
+     "label": {
+      "key": "rail.question",
+      "text": "Question",
+      "source": "app"
+     },
+     "reached": true,
+     "complete": true,
+     "needs": null,
+     "pending": {
+      "proposed": 0,
+      "waiting": 0
+     }
+    },
+    {
+     "id": "model",
+     "title": {
+      "key": "thought.model.title",
+      "text": "This is how it will be computed",
+      "source": "app"
+     },
+     "label": {
+      "key": "rail.model",
+      "text": "Model",
+      "source": "app"
+     },
+     "reached": false,
+     "complete": false,
+     "needs": {
+      "key": "model.needs.resolve",
+      "text": "The model is worked out when you come here.",
+      "source": "app"
+     },
+     "pending": {
+      "proposed": 0,
+      "waiting": 0
+     }
+    }
+   ],
+   "current": "model",
+   "current_rule": {
+    "key": "thought.current.live",
+    "text": "The first card that still needs something.",
+    "source": "app"
+   },
+   "title": {
+    "key": null,
+    "text": "Does cell B run away, and does it drag its neighbours with…",
+    "source": "you"
+   },
+   "resolved": false,
+   "opened_as": "new",
+   "pending": {
+    "confirm": 0,
+    "confirm_fields": 0,
+    "waiting": 0
+   },
+   "file": {
+    "path": null,
+    "has_path": false,
+    "writable": false,
+    "not_writable_because": null,
+    "copy_of": null,
+    "opened_as_copy": false,
+    "copy_words": null
+   },
+   "said_on_load": []
+  },
+  "refused": {
+   "row": "add_effect",
+   "code": "refused",
+   "text": {
+    "key": "effects.refusal.loss_and_fluid",
+    "text": "Hücre C: a heat loss and a fluid cooling over the whole part would both act on the same free faces (528.5 cm²), and the heat would leave twice. Put the heat loss on chosen faces (the fluid then takes the rest), or keep one of the two.",
+    "source": "app",
+    "args": {
+     "parts": [
+      "Hücre C"
+     ],
+     "area": 528.5,
+     "area_unit": "cm2"
+    },
+    "shown": {
+     "area": "528.5"
+    }
+   }
+  }
+ }
+}

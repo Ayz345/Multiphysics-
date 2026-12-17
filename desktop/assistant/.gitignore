@@ -1,0 +1,4 @@
+__pycache__/
+eval_out/**/results.json
+eval_out/**/helper_log.jsonl
+eval_out/**/*.old

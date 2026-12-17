@@ -1,0 +1,64 @@
+{
+ "request": {
+  "jsonrpc": "2.0",
+  "id": 72,
+  "method": "service.settings"
+ },
+ "response": {
+  "jsonrpc": "2.0",
+  "id": 72,
+  "result": {
+   "documents": {
+    "path": "C:\\Users\\person\\OneDrive\\Documentos",
+    "from": "SHGetKnownFolderPath(FOLDERID_Documents)",
+    "syncs": true,
+    "home_documents": "C:\\Users\\person\\Documents",
+    "same_as_home": false
+   },
+   "runs_root_note": {
+    "key": "settings.runs_root_note.local",
+    "text": "Runs are kept on this computer in C:\\Users\\person\\AppData\\Local\\Multiphysics\\runs, not in a folder that syncs.",
+    "source": "app",
+    "args": {
+     "runs_root": "C:\\Users\\person\\AppData\\Local\\Multiphysics\\runs"
+    },
+    "runs_root": "C:\\Users\\person\\AppData\\Local\\Multiphysics\\runs",
+    "runs_root_from": "default",
+    "syncs": false,
+    "exists": false
+   },
+   "runs_root_proposal": {
+    "path": "C:\\Users\\person\\AppData\\Local\\Multiphysics\\runs",
+    "syncs": false,
+    "applied": true
+   },
+   "settings": {
+    "fence": true,
+    "fence_mode": "all",
+    "runs_root": "C:\\Users\\person\\AppData\\Local\\Multiphysics\\runs",
+    "runs_root_from": "default",
+    "trial_workers": 1,
+    "probes": "python"
+   },
+   "config_file": "C:\\Multiphysics\\desktop\\service\\mpservice.config.json",
+   "materials_catalog": {
+    "path": "C:\\Multiphysics\\desktop\\service\\.tmp\\capture\\catalog\\catalog.json",
+    "exists": false,
+    "chosen_by": "GEANT4APP_CATALOG",
+    "said": {
+     "key": null,
+     "text": "the materials catalog GEANT4APP_CATALOG names, C:\\Multiphysics\\desktop\\service\\.tmp\\capture\\catalog\\catalog.json",
+     "source": "core",
+     "from": "g4materials.catalog_said"
+    },
+    "shared_with_old_app": true,
+    "shared_words": {
+     "key": "catalog.shared",
+     "text": "This is the same catalog the old app's \"My materials\" reads and writes: keeping a material here shows it in the old app on this computer, and a study naming that material is told on opening that your catalog holds it otherwise. A study runs on its own copy; nothing in the catalog changes a study.",
+     "source": "app"
+    },
+    "entries": []
+   }
+  }
+ }
+}

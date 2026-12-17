@@ -1,0 +1,175 @@
+{
+ "state": "story B's direction through the stated reader and the material check (the text is the call's own and is not kept)",
+ "request": {
+  "text": "Yan yana üç lityum hücre, aralarında ince PTFE bariyer. Ortadaki bir dakika sonra iki dakika boyunca 500 W ısınıyor; hücreler 25 °C havaya ısı kaybediyor. Ortadaki yarım saatte 150 °C'yi geçer mi?"
+ },
+ "result": [
+  {
+   "params": {
+    "quote": "bir dakika sonra",
+    "kind": "time.start",
+    "value": 1,
+    "unit": "min"
+   },
+   "result": {
+    "quoted": true,
+    "read": {
+     "value": 60,
+     "unit": "s",
+     "role": "start"
+    },
+    "reads": [
+     {
+      "value": 60,
+      "unit": "s",
+      "role": "start"
+     }
+    ],
+    "matches": true,
+    "why": null,
+    "by": "service time reader (after g4autofill.quoted_in)"
+   }
+  },
+  {
+   "params": {
+    "quote": "iki dakika boyunca",
+    "kind": "time.lasts",
+    "value": 2,
+    "unit": "min"
+   },
+   "result": {
+    "quoted": true,
+    "read": {
+     "value": 120,
+     "unit": "s",
+     "role": "lasts"
+    },
+    "reads": [
+     {
+      "value": 120,
+      "unit": "s",
+      "role": "lasts"
+     }
+    ],
+    "matches": true,
+    "why": null,
+    "by": "service time reader (after g4autofill.quoted_in)"
+   }
+  },
+  {
+   "params": {
+    "quote": "yarım saatte",
+    "kind": "time",
+    "value": 30,
+    "unit": "min"
+   },
+   "result": {
+    "quoted": true,
+    "read": {
+     "value": 1800.0,
+     "unit": "s",
+     "role": "time"
+    },
+    "reads": [
+     {
+      "value": 1800.0,
+      "unit": "s",
+      "role": "time"
+     }
+    ],
+    "matches": true,
+    "why": null,
+    "by": "service time reader (after g4autofill.quoted_in)"
+   }
+  },
+  {
+   "params": {
+    "quote": "500 W",
+    "kind": "load:heat_load",
+    "value": 500,
+    "unit": "W"
+   },
+   "result": {
+    "quoted": true,
+    "read": {
+     "value": 500.0,
+     "unit": "W"
+    },
+    "reads": [],
+    "matches": true,
+    "why": null,
+    "by": "g4autofill.stated_load_value"
+   }
+  },
+  {
+   "params": {
+    "quote": "25 °C",
+    "kind": "temperature",
+    "value": 25,
+    "unit": "C"
+   },
+   "result": {
+    "quoted": true,
+    "read": {
+     "value": 298.15,
+     "unit": "K"
+    },
+    "reads": [],
+    "matches": true,
+    "why": null,
+    "by": "g4autofill.stated_param_value"
+   }
+  },
+  {
+   "params": {
+    "quote": "150 °C",
+    "kind": "temperature",
+    "value": 150,
+    "unit": "C"
+   },
+   "result": {
+    "quoted": true,
+    "read": {
+     "value": 423.15,
+     "unit": "K"
+    },
+    "reads": [],
+    "matches": true,
+    "why": null,
+    "by": "g4autofill.stated_param_value"
+   }
+  },
+  {
+   "params": {
+    "quote": "lityum hücre"
+   },
+   "result": {
+    "quoted": true,
+    "status": "ask",
+    "candidates": [
+     "starter:li_ion_cell_06"
+    ],
+    "why": "starter_offered",
+    "material_id": null,
+    "starters": [
+     "starter:li_ion_cell_06"
+    ]
+   }
+  },
+  {
+   "params": {
+    "quote": "PTFE bariyer"
+   },
+   "result": {
+    "quoted": true,
+    "status": "ask",
+    "candidates": [
+     "PTFE (Teflon)"
+    ],
+    "why": "modifier",
+    "material_id": null,
+    "starters": []
+   }
+  }
+ ]
+}

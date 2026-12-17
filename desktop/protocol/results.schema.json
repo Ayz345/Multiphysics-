@@ -1,0 +1,279 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "mpservice/1/results.schema.json",
+  "title": "Run status and result shapes",
+  "description": "The shapes run.status / run.list and result.open / result.trust / result.series return. Text objects are cards.schema.json's #/$defs/text. Captured examples: fixtures/run_*_status.json, fixtures/result_*.json.",
+  "$defs": {
+    "text": {"$ref": "cards.schema.json#/$defs/text"},
+    "run_status": {
+      "type": "object",
+      "required": ["schema", "version", "state", "started", "heartbeat", "folder", "disk"],
+      "properties": {
+        "schema": {"const": "mpservice.run_status"},
+        "version": {"const": 1},
+        "state": {"enum": ["starting", "compiling", "running", "saving", "done", "failed", "cancelled", "interrupted"]},
+        "state_written": {"type": "string", "description": "Only with state 'interrupted': what the worker last wrote."},
+        "interrupted": {"$ref": "#/$defs/text"},
+        "pid": {"type": ["integer", "null"]},
+        "started": {"type": "string", "format": "date-time"},
+        "heartbeat": {"type": "string", "format": "date-time"},
+        "finished": {"type": "string", "format": "date-time"},
+        "title": {"type": "string"},
+        "study_type": {"type": "string"},
+        "runs_done": {"type": "integer"},
+        "runs_total": {"type": "integer", "description": "Every model run the worker counts (model.executor_runs total): exact, or the executor's bound where runs_total_is is 'at_most'."},
+        "runs_total_is": {"enum": ["exact", "at_most"]},
+        "phase": {"type": "object", "required": ["id", "label"], "description": "The state, named by key (run.phase.<state>)."},
+        "error_plain": {"$ref": "#/$defs/text", "description": "A failed run's keyed plain sentence; the core's words stay in error."},
+        "saved_runs": {"type": "array", "items": {"type": "object", "required": ["index", "label", "folder", "headline"]}},
+        "headline_rule": {"enum": ["highest", "lowest", null]},
+        "ask": {"type": ["string", "null"], "description": "The study's sentence (its first goal's ask)."},
+        "headline": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/headline"}]},
+        "spark": {"type": ["object", "null"], "required": ["t", "v", "unit", "limit"], "properties": {"t": {"type": "array", "maxItems": 24}, "v": {"type": "array", "maxItems": 24}, "limit": {"type": ["number", "null"]}}},
+        "last_run": {"type": "string"},
+        "last_run_ok": {"type": "boolean"},
+        "error": {"$ref": "#/$defs/text"},
+        "reasons": {"type": "array", "items": {"$ref": "#/$defs/text"}, "description": "The core's own lines (compile problems and unavailable, or the StudyResult's describe)."},
+        "fenced": {"type": "boolean", "description": "True: the failure is the process fence's doing, not the study's."},
+        "fenced_says": {"$ref": "#/$defs/text"},
+        "refused_starts": {"type": "array", "items": {"type": "object", "properties": {"argv": {"type": "array"}, "allowed": {"type": "boolean"}, "why": {"type": "string"}}}},
+        "saved": {"type": "string", "description": "The saved run's folder (<run>/saved)."},
+        "saved_label": {"type": ["string", "null"], "description": "Of several runs, which one was saved (the best)."},
+        "summary": {"type": "array", "items": {"type": "string"}},
+        "fence": {"type": "boolean"},
+        "cancel_requested": {"type": "boolean"},
+        "folder": {"type": "string"},
+        "disk": {"type": ["object", "null"], "properties": {"free_bytes": {"type": "integer"}, "total_bytes": {"type": "integer"}, "drive": {"type": "string"}}}
+      }
+    },
+    "goal_answer": {
+      "type": "object",
+      "required": ["goal", "quantity", "unit", "value", "limit", "bodies"],
+      "properties": {
+        "goal": {"type": "string"},
+        "forms": {"$ref": "#/$defs/goal_forms/properties/forms"},
+        "assumptions": {"type": ["array", "null"], "items": {"$ref": "#/$defs/text"}, "description": "The zeros the answer stands on, keyed (assumption.zero.<quantity>); null for a run saved before they were written."},
+        "flat": {"type": "boolean"},
+        "flat_words": {"oneOf": [{"$ref": "#/$defs/text"}, {"type": "null"}]},
+        "views": {"$ref": "#/$defs/goal_forms/properties/views"},
+        "ask": {"type": "string"},
+        "value": {"type": ["number", "null"], "description": "g4studytypes.goal_value: the worst body's final value."},
+        "value_body": {"type": ["string", "null"]},
+        "value_max": {"type": ["number", "null"]},
+        "limit": {"type": "object", "properties": {
+          "shown_unit": {"type": ["string", "null"], "description": "The unit the limit was typed in (the run's own study's interview state)."},
+          "shown_value": {"type": ["number", "null"]},
+          "source": {"enum": ["yours", "material", "catalogue", "not recorded", null]},
+          "judged": {"type": ["object", "null"]},
+          "shown": {"type": "array"},
+          "said": {"oneOf": [{"$ref": "#/$defs/text"}, {"type": "null"}]}}},
+        "crossing": {"oneOf": [
+          {"type": "object", "required": ["never", "at_s", "body"], "properties": {"never": {"const": false}}},
+          {"type": "object", "required": ["never", "through_s"], "properties": {"never": {"const": true}}},
+          {"type": "object", "required": ["refused"]}]},
+        "passed": {"type": ["boolean", "null"]},
+        "bodies": {"type": "array", "items": {"type": "object", "required": ["body", "signal"],
+          "properties": {
+            "final": {"type": "number"}, "max": {"type": "number"}, "min": {"type": "number"},
+            "max_at_s": {"type": "number"}, "min_at_s": {"type": "number"},
+            "waiting_samples": {"type": "integer"}, "held_from_s": {"type": ["number", "null"]},
+            "verdict": {"type": "object", "required": ["passed", "worst", "limit", "margin", "words"]},
+            "time_beyond_s": {"type": ["number", "null"]},
+            "account": {"type": "array", "items": {"type": "object", "required": ["what", "said"]}},
+            "extreme": {"$ref": "#/$defs/extreme"},
+            "missing": {"$ref": "#/$defs/text"}}}}
+      }
+    },
+    "trust": {
+      "type": "object",
+      "required": ["state", "items"],
+      "properties": {
+        "state": {"enum": ["fine", "look", "bad"]},
+        "items": {"type": "array", "items": {"type": "object", "required": ["id", "label", "value", "state"],
+          "properties": {
+            "id": {"enum": ["balances", "coupling", "windows", "steps", "stiff", "cancelled", "noise", "invalid", "withheld", "message", "sweep_balances"]},
+            "state": {"enum": ["fine", "look", "bad", null], "description": "null: the core flags nothing here; read the number."},
+            "flagged_by": {"type": ["string", "null"]}}}}
+      }
+    },
+    "series": {
+      "type": "object",
+      "required": ["name", "t", "v", "points", "of", "waiting"],
+      "properties": {
+        "t": {"type": "array", "items": {"type": "number"}},
+        "v": {"type": "array", "items": {"type": ["number", "null"]}, "description": "null: a non-finite sample - draw a break, never a line across it."},
+        "waiting": {"type": "integer", "description": "Samples before the signal's first answer, left out of t and v."},
+        "held_from_s": {"type": ["number", "null"], "description": "The last answer's time: samples after it repeat it."},
+        "min_at_s": {"type": ["number", "null"], "description": "The first time of the smallest finite sample."},
+        "max_at_s": {"type": ["number", "null"], "description": "The first time of the largest finite sample."},
+        "noise": {"$ref": "#/$defs/noise"}
+      }
+    },
+    "study_result": {
+      "type": "object",
+      "required": ["study_type", "summary", "describe", "runs", "figure"],
+      "properties": {
+        "figure": {"type": "object", "required": ["kind"], "properties": {
+          "kind": {"enum": ["grid", "corners", "tornado", "histogram", "pairs", "ranking", "ladders", "search", "differences", "single"]}}},
+        "sampling": {"$ref": "#/$defs/sampling"}
+      }
+    },
+    "extreme": {
+      "type": ["object", "null"],
+      "description": "Where a goal's largest/smallest value was inside the body: from a max/min reduction's own at_x/at_y/at_z/ties signals (g4reduce.BESIDE), indexed as g4studytypes.goal_account indexes them; else from a recorded field of the quantity in the body (g4system.Result.hottest); else null.",
+      "required": ["value", "operator", "t", "from"],
+      "properties": {
+        "value": {"type": "number"},
+        "operator": {"enum": ["max", "min"]},
+        "t": {"type": "number"},
+        "at_m": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3},
+        "ties": {"type": ["integer", "null"]},
+        "samples_at_extreme": {"type": "integer"},
+        "near": {"type": ["object", "null"], "properties": {"band": {"type": "number"}, "places": {"type": "integer"}, "box_m": {"type": "array"}, "share_of_spread": {"type": "number"}}},
+        "field": {"type": "string"},
+        "along": {"type": "number", "description": "A profile cell's centre, 0-1 along the body's own coordinate."},
+        "along_means": {"$ref": "#/$defs/text"},
+        "index": {"type": "integer"},
+        "location": {"type": "string"},
+        "from": {"type": "string"}
+      }
+    },
+    "sampling": {
+      "type": ["object", "null"],
+      "description": "Uncertainty only: the executor's own account of its samples (g4studytypes._uncertainty). The core computes no standard error of the mean or the spread.",
+      "required": ["status", "goals", "threshold", "not_computed"],
+      "properties": {
+        "status": {"type": ["string", "null"]},
+        "requested": {"type": ["integer", "null"]},
+        "seed": {"type": ["integer", "null"]},
+        "goals": {"type": "array", "items": {"type": "object", "required": ["requested", "valid", "withheld", "few_for_tails"], "properties": {"valid": {"type": "integer"}, "invalid": {"type": "integer"}, "withheld": {"type": "boolean"}, "few_for_tails": {"type": "boolean", "description": "valid < 100, the core's own threshold (g4studytypes l.1419)."}}}},
+        "threshold": {"type": "object", "properties": {"tails": {"const": 100}}},
+        "not_computed": {"$ref": "#/$defs/text"}
+      }
+    },
+    "noise": {
+      "type": ["object", "null"],
+      "description": "One standard deviation, in the value's own units, where Result.noise holds one for the quantity and body.",
+      "properties": {
+        "sd": {"type": "number"},
+        "from": {"type": "string"}
+      }
+    },
+    "signal": {
+      "type": "object",
+      "required": ["name", "kind"],
+      "properties": {
+        "name": {"type": "string"},
+        "label": {"$ref": "#/$defs/text"},
+        "label_signal": {"$ref": "#/$defs/text"},
+        "quantity": {"type": ["string", "null"]},
+        "body": {"type": ["string", "null"]},
+        "unit": {"type": ["string", "null"]},
+        "load": {"type": "string"},
+        "noise": {"$ref": "#/$defs/noise"}
+      }
+    },
+    "today_pair": {
+      "type": "object",
+      "required": ["body"],
+      "properties": {
+        "body": {"type": "string"},
+        "property": {"type": "string"},
+        "at_K": {"type": ["number", "null"]},
+        "saved": {"type": "object"},
+        "today": {"type": "object"},
+        "unreadable": {"$ref": "#/$defs/text"}
+      }
+    },
+    "engine_call": {
+      "type": "object",
+      "required": ["folder", "name", "files", "time", "engine", "text_files"],
+      "properties": {
+        "folder": {"type": "string"},
+        "name": {"type": "string"},
+        "files": {"type": "array"},
+        "time": {"type": "string", "format": "date-time"},
+        "engine": {"type": ["string", "null"]},
+        "usage": {"type": ["string", "null"]},
+        "text_files": {"type": "array", "items": {"type": "object", "required": ["file", "bytes"]}}
+      }
+    },
+    "engine_call_file": {
+      "type": "object",
+      "required": ["file", "bytes", "returned", "truncated", "text"],
+      "properties": {
+        "bytes": {"type": "integer"},
+        "returned": {"type": "integer"},
+        "truncated": {"type": "boolean"},
+        "text": {"type": "string"}
+      }
+    },
+    "compare_row": {
+      "type": "object",
+      "required": ["section", "path", "where", "a", "b", "a_absent", "b_absent"],
+      "properties": {
+        "section": {"enum": ["study", "goals", "loads", "model.regions", "model.materials", "vary", "schedule", "domains", "engines", "model.geometry", "other"]},
+        "a_absent": {"type": "boolean"},
+        "b_absent": {"type": "boolean"}
+      }
+    },
+    "machine_check": {
+      "type": "object",
+      "required": ["engine", "checked"],
+      "properties": {
+        "checked": {"type": "boolean"},
+        "runs_where": {"type": ["string", "null"]},
+        "usable": {"type": "boolean"},
+        "said": {"$ref": "#/$defs/text"},
+        "why": {"$ref": "#/$defs/text"},
+        "starts": {"type": "array"}
+      }
+    },
+    "headline": {
+      "type": "object",
+      "required": ["goal", "value", "unit", "passed"],
+      "properties": {
+        "goal": {"type": "string"},
+        "describe": {"$ref": "#/$defs/text"},
+        "value": {"type": ["number", "null"]},
+        "unit": {"type": ["string", "null"]},
+        "passed": {"type": ["boolean", "null"]},
+        "body": {"type": ["string", "null"]}
+      }
+    },
+    "goal_forms": {
+      "type": "object",
+      "required": ["forms", "views"],
+      "properties": {
+        "forms": {"type": "array", "minItems": 1, "items": {"enum": ["number", "over_time", "through_part", "everything"]}},
+        "views": {"type": "object", "required": ["over_time", "through_part"], "properties": {"over_time": {"type": "object", "properties": {"signals": {"type": "array", "items": {"type": "object", "required": ["body", "signal"]}}}}, "through_part": {"type": "object", "required": ["available", "profiles", "fields", "why_not"], "properties": {"available": {"type": "boolean"}, "profiles": {"type": "array"}, "fields": {"type": "array"}, "missing_bodies": {"type": "array"}, "why_not": {"oneOf": [{"$ref": "#/$defs/text"}, {"type": "null"}]}}}}}
+      }
+    },
+    "all_data": {
+      "type": "object",
+      "required": ["signals", "profiles", "fields", "engine_calls", "exports"],
+      "properties": {
+        "signals": {"type": "integer"},
+        "profiles": {"type": "integer"},
+        "fields": {"type": "integer"},
+        "engine_calls": {"type": "integer"},
+        "exports": {"type": "array", "items": {"type": "object", "required": ["id", "label"], "properties": {"id": {"enum": ["report", "csv", "paraview"]}}}}
+      }
+    },
+    "study_peek": {
+      "type": "object",
+      "required": ["path", "exists", "scene"],
+      "properties": {
+        "exists": {"type": "boolean"},
+        "ask": {"type": ["string", "null"]},
+        "kind": {"type": ["object", "null"]},
+        "station": {"type": ["string", "null"]},
+        "modified": {"type": ["string", "null"]},
+        "draft": {"type": "boolean"},
+        "bodies": {"type": "integer"},
+        "scene": {"type": ["object", "null"]},
+        "error": {"oneOf": [{"$ref": "#/$defs/text"}, {"type": "null"}]}
+      }
+    }
+  }
+}

@@ -1,0 +1,1966 @@
+{
+ "_from": "service/tools/capture_thought.py (the running service, in process; pinned by tests/test_thought.py)",
+ "_story": "B",
+ "_state": "Question, 'scan a range' chosen with what varies asked in place (the ?tara mockup): heating power of Hücre B, 200 to 800 W, 4 steps",
+ "request": {
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "study.set_kind",
+  "params": {
+   "type": "map",
+   "vary": [
+    {
+     "effect": "e1/power",
+     "kind": "range",
+     "low": {
+      "value": 200,
+      "unit": "W"
+     },
+     "high": {
+      "value": 800,
+      "unit": "W"
+     },
+     "steps": 4
+    }
+   ],
+   "open": {
+    "row": "study",
+    "section": "vary"
+   }
+  }
+ },
+ "result": {
+  "card": {
+   "id": "question",
+   "title": {
+    "key": "thought.question.title",
+    "text": "What do you want to find out?",
+    "source": "app"
+   },
+   "note": {
+    "key": "thought.question.note",
+    "text": "Write your question in one sentence, then say what to look at and for how long.",
+    "source": "app"
+   },
+   "assumptions": [],
+   "rows": [
+    {
+     "id": "sentence",
+     "kind": "sentence",
+     "name": {
+      "key": "question.sentence.label",
+      "text": "Your question (it becomes the title and the line over the answer)",
+      "source": "app"
+     },
+     "line": {
+      "key": null,
+      "text": "Does cell B run away, and does it drag its neighbours with it?",
+      "source": "study"
+     },
+     "pills": [],
+     "status": "ok",
+     "refusal": null,
+     "highlight": {
+      "parts": [],
+      "face": null
+     },
+     "can_remove": false,
+     "form": null,
+     "optional": {
+      "key": "question.sentence.optional",
+      "text": "optional",
+      "source": "app"
+     },
+     "marks": {
+      "action": null,
+      "waiting": 0,
+      "proposed": 0,
+      "defaults": 0,
+      "estimates": 0,
+      "text": null
+     }
+    },
+    {
+     "id": "goal:g1",
+     "kind": "goal",
+     "name": {
+      "key": "goal.name",
+      "text": "Goal 1",
+      "source": "app",
+      "args": {
+       "n": 1
+      }
+     },
+     "line": {
+      "key": "goal.line.plain",
+      "text": "temperature in Hücre B · at most 150 °C",
+      "source": "app",
+      "args": {
+       "quantity": "temperature",
+       "quantity_id": "temperature",
+       "where": [
+        "Hücre B"
+       ],
+       "limit": "at most 150 °C",
+       "limit_key": "goal.limit.not_above",
+       "limit_args": {
+        "value": 150,
+        "value_unit": "C"
+       },
+       "goal": 1
+      }
+     },
+     "pills": [
+      {
+       "id": "limit",
+       "text": {
+        "key": "goal.limit.not_above",
+        "text": "at most 150 °C",
+        "source": "app",
+        "args": {
+         "value": 150,
+         "value_unit": "C"
+        },
+        "shown": {
+         "value": "150"
+        }
+       },
+       "opens": "limit",
+       "tone": "plain"
+      },
+      {
+       "id": "form",
+       "text": {
+        "key": "goal.form.pill.number",
+        "text": "Number",
+        "source": "app"
+       },
+       "opens": "form",
+       "tone": "plain"
+      }
+     ],
+     "status": "ok",
+     "refusal": null,
+     "highlight": {
+      "parts": [
+       "Hücre B"
+      ],
+      "face": null
+     },
+     "can_remove": true,
+     "form": null,
+     "goal": {
+      "id": "g1",
+      "quantity": "temperature",
+      "where": [
+       "Hücre B"
+      ],
+      "which": null,
+      "reduce": "",
+      "when": "peak",
+      "limit": {
+       "sense": "not_above",
+       "value": 423.15
+      },
+      "against": null,
+      "forms": [
+       "number"
+      ]
+     },
+     "assumed": false,
+     "proposed": null,
+     "said": null,
+     "marks": {
+      "action": null,
+      "waiting": 0,
+      "proposed": 0,
+      "defaults": 2,
+      "estimates": 0,
+      "text": null
+     }
+    },
+    {
+     "id": "goal:g2",
+     "kind": "goal",
+     "name": {
+      "key": "goal.name",
+      "text": "Goal 2",
+      "source": "app",
+      "args": {
+       "n": 2
+      }
+     },
+     "line": {
+      "key": "goal.line.plain",
+      "text": "temperature in Hücre A · at most 80 °C",
+      "source": "app",
+      "args": {
+       "quantity": "temperature",
+       "quantity_id": "temperature",
+       "where": [
+        "Hücre A"
+       ],
+       "limit": "at most 80 °C",
+       "limit_key": "goal.limit.not_above",
+       "limit_args": {
+        "value": 80,
+        "value_unit": "C"
+       },
+       "goal": 2
+      }
+     },
+     "pills": [
+      {
+       "id": "limit",
+       "text": {
+        "key": "goal.limit.not_above",
+        "text": "at most 80 °C",
+        "source": "app",
+        "args": {
+         "value": 80,
+         "value_unit": "C"
+        },
+        "shown": {
+         "value": "80"
+        }
+       },
+       "opens": "limit",
+       "tone": "plain"
+      },
+      {
+       "id": "form",
+       "text": {
+        "key": "goal.form.pill.number",
+        "text": "Number",
+        "source": "app"
+       },
+       "opens": "form",
+       "tone": "plain"
+      }
+     ],
+     "status": "ok",
+     "refusal": null,
+     "highlight": {
+      "parts": [
+       "Hücre A"
+      ],
+      "face": null
+     },
+     "can_remove": true,
+     "form": null,
+     "goal": {
+      "id": "g2",
+      "quantity": "temperature",
+      "where": [
+       "Hücre A"
+      ],
+      "which": null,
+      "reduce": "",
+      "when": "peak",
+      "limit": {
+       "sense": "not_above",
+       "value": 353.15
+      },
+      "against": null,
+      "forms": [
+       "number"
+      ]
+     },
+     "assumed": false,
+     "proposed": null,
+     "said": {
+      "key": "goal.split",
+      "text": "Goal 2 was over Hücre A, Hücre C, which hold one value each: it is now one goal per part, each with its own number.",
+      "source": "app",
+      "args": {
+       "n": 2,
+       "parts": [
+        "Hücre A",
+        "Hücre C"
+       ]
+      }
+     },
+     "marks": {
+      "action": null,
+      "waiting": 0,
+      "proposed": 0,
+      "defaults": 2,
+      "estimates": 0,
+      "text": null
+     }
+    },
+    {
+     "id": "goal:g3",
+     "kind": "goal",
+     "name": {
+      "key": "goal.name",
+      "text": "Goal 3",
+      "source": "app",
+      "args": {
+       "n": 3
+      }
+     },
+     "line": {
+      "key": "goal.line.plain",
+      "text": "temperature in Hücre C · at most 80 °C",
+      "source": "app",
+      "args": {
+       "quantity": "temperature",
+       "quantity_id": "temperature",
+       "where": [
+        "Hücre C"
+       ],
+       "limit": "at most 80 °C",
+       "limit_key": "goal.limit.not_above",
+       "limit_args": {
+        "value": 80,
+        "value_unit": "C"
+       },
+       "goal": 3
+      }
+     },
+     "pills": [
+      {
+       "id": "limit",
+       "text": {
+        "key": "goal.limit.not_above",
+        "text": "at most 80 °C",
+        "source": "app",
+        "args": {
+         "value": 80,
+         "value_unit": "C"
+        },
+        "shown": {
+         "value": "80"
+        }
+       },
+       "opens": "limit",
+       "tone": "plain"
+      },
+      {
+       "id": "form",
+       "text": {
+        "key": "goal.form.pill.number",
+        "text": "Number",
+        "source": "app"
+       },
+       "opens": "form",
+       "tone": "plain"
+      }
+     ],
+     "status": "ok",
+     "refusal": null,
+     "highlight": {
+      "parts": [
+       "Hücre C"
+      ],
+      "face": null
+     },
+     "can_remove": true,
+     "form": null,
+     "goal": {
+      "id": "g3",
+      "quantity": "temperature",
+      "where": [
+       "Hücre C"
+      ],
+      "which": null,
+      "reduce": "",
+      "when": "peak",
+      "limit": {
+       "sense": "not_above",
+       "value": 353.15
+      },
+      "against": null,
+      "forms": [
+       "number"
+      ]
+     },
+     "assumed": false,
+     "proposed": null,
+     "said": {
+      "key": "goal.split",
+      "text": "Goal 2 was over Hücre A, Hücre C, which hold one value each: it is now one goal per part, each with its own number.",
+      "source": "app",
+      "args": {
+       "n": 2,
+       "parts": [
+        "Hücre A",
+        "Hücre C"
+       ]
+      }
+     },
+     "marks": {
+      "action": null,
+      "waiting": 0,
+      "proposed": 0,
+      "defaults": 3,
+      "estimates": 0,
+      "text": null
+     }
+    },
+    {
+     "id": "add_goal",
+     "kind": "add",
+     "name": {
+      "key": "add.goal",
+      "text": "Goal",
+      "source": "app"
+     },
+     "line": null,
+     "pills": [],
+     "status": "ok",
+     "refusal": null,
+     "highlight": {
+      "parts": [],
+      "face": null
+     },
+     "can_remove": false,
+     "form": null,
+     "marks": {
+      "action": null,
+      "waiting": 0,
+      "proposed": 0,
+      "defaults": 0,
+      "estimates": 0,
+      "text": null
+     }
+    },
+    {
+     "id": "study",
+     "kind": "study",
+     "name": {
+      "key": "study.name",
+      "text": "Duration and kind",
+      "source": "app"
+     },
+     "line": {
+      "key": "study.line",
+      "text": "Scan a range · 30 min",
+      "source": "app",
+      "args": {
+       "type": "Scan a range",
+       "type_key": "study.type.map",
+       "type_id": "map",
+       "duration": 30,
+       "duration_unit": "min"
+      },
+      "shown": {
+       "duration": "30"
+      }
+     },
+     "pills": [
+      {
+       "id": "seconds",
+       "text": {
+        "key": "study.seconds",
+        "text": "(1800 s)",
+        "source": "app",
+        "args": {
+         "seconds": 1800,
+         "seconds_unit": "s"
+        },
+        "shown": {
+         "seconds": "1800"
+        }
+       },
+       "opens": null,
+       "tone": "muted"
+      }
+     ],
+     "status": "ok",
+     "refusal": null,
+     "highlight": {
+      "parts": [],
+      "face": null
+     },
+     "can_remove": false,
+     "form": {
+      "sections": [
+       {
+        "id": "kind",
+        "label": {
+         "key": "study.section.kind",
+         "text": "Kind of study",
+         "source": "app"
+        },
+        "families": [
+         {
+          "id": "see",
+          "label": {
+           "key": "B1.family.see",
+           "text": "I want to see what will happen",
+           "source": "app"
+          },
+          "types": [
+           {
+            "id": "transient",
+            "plain": {
+             "key": "study.type.transient",
+             "text": "Watch it over time",
+             "source": "app"
+            },
+            "real": "transient",
+            "core": {
+             "label": {
+              "key": null,
+              "text": "Watch it happen",
+              "source": "core",
+              "from": "g4catalog.StudyType.label"
+             }
+            },
+            "says": {
+             "key": "study.type.transient.says",
+             "text": "What happens over the time you give.",
+             "source": "app"
+            },
+            "needs": [],
+            "runs": "one",
+            "clock": true,
+            "implemented": true,
+            "chosen": false,
+            "asks": []
+           },
+           {
+            "id": "steady_state",
+            "plain": {
+             "key": "study.type.steady_state",
+             "text": "Where it settles",
+             "source": "app"
+            },
+            "real": "steady_state",
+            "core": {
+             "label": {
+              "key": null,
+              "text": "Find where it settles",
+              "source": "core",
+              "from": "g4catalog.StudyType.label"
+             }
+            },
+            "says": {
+             "key": "study.type.steady_state.says",
+             "text": "Where it ends up if nothing changes.",
+             "source": "app"
+            },
+            "needs": [],
+            "runs": "one",
+            "clock": false,
+            "implemented": true,
+            "chosen": false,
+            "asks": []
+           }
+          ]
+         },
+         {
+          "id": "limit",
+          "label": {
+           "key": "B1.family.limit",
+           "text": "Does it cross a limit, and when?",
+           "source": "app"
+          },
+          "types": [
+           {
+            "id": "event",
+            "plain": {
+             "key": "study.type.event",
+             "text": "When it crosses a line",
+             "source": "app"
+            },
+            "real": "event",
+            "core": {
+             "label": {
+              "key": null,
+              "text": "Find when it crosses a line",
+              "source": "core",
+              "from": "g4catalog.StudyType.label"
+             }
+            },
+            "says": {
+             "key": "study.type.event.says",
+             "text": "When it crosses a limit, and whether it ever does.",
+             "source": "app"
+            },
+            "needs": [
+             "criteria"
+            ],
+            "runs": "one",
+            "clock": true,
+            "implemented": true,
+            "chosen": false,
+            "asks": [
+             "limit"
+            ]
+           },
+           {
+            "id": "lifetime",
+            "plain": {
+             "key": "study.type.lifetime",
+             "text": "How long it lasts",
+             "source": "app"
+            },
+            "real": "lifetime",
+            "core": {
+             "label": {
+              "key": null,
+              "text": "Find how long it lasts",
+              "source": "core",
+              "from": "g4catalog.StudyType.label"
+             }
+            },
+            "says": {
+             "key": "study.type.lifetime.says",
+             "text": "How long until it fails.",
+             "source": "app"
+            },
+            "needs": [
+             "criteria"
+            ],
+            "runs": "one",
+            "clock": true,
+            "implemented": true,
+            "chosen": false,
+            "asks": [
+             "limit"
+            ]
+           }
+          ]
+         },
+         {
+          "id": "value",
+          "label": {
+           "key": "B1.family.value",
+           "text": "I am looking for the right value",
+           "source": "app"
+          },
+          "types": [
+           {
+            "id": "design_point",
+            "plain": {
+             "key": "study.type.design_point",
+             "text": "The value that works",
+             "source": "app"
+            },
+            "real": "design_point",
+            "core": {
+             "label": {
+              "key": null,
+              "text": "Find the value that works",
+              "source": "core",
+              "from": "g4catalog.StudyType.label"
+             }
+            },
+            "says": {
+             "key": "study.type.design_point.says",
+             "text": "Which value of one thing gives the answer you need.",
+             "source": "app"
+            },
+            "needs": [
+             "vary",
+             "criteria"
+            ],
+            "runs": "iterative",
+            "clock": true,
+            "implemented": true,
+            "chosen": false,
+            "asks": [
+             "vary",
+             "tries",
+             "limit"
+            ]
+           },
+           {
+            "id": "optimise",
+            "plain": {
+             "key": "study.type.optimise",
+             "text": "The best one",
+             "source": "app"
+            },
+            "real": "optimise",
+            "core": {
+             "label": {
+              "key": null,
+              "text": "Find the best one",
+              "source": "core",
+              "from": "g4catalog.StudyType.label"
+             }
+            },
+            "says": {
+             "key": "study.type.optimise.says",
+             "text": "The best design within the limits you set.",
+             "source": "app"
+            },
+            "needs": [
+             "vary",
+             "criteria",
+             "objective"
+            ],
+            "runs": "iterative",
+            "clock": true,
+            "implemented": true,
+            "chosen": false,
+            "asks": [
+             "vary",
+             "tries",
+             "limit"
+            ]
+           },
+           {
+            "id": "calibrate",
+            "plain": {
+             "key": "study.type.calibrate",
+             "text": "Match my measurements",
+             "source": "app"
+            },
+            "real": "calibrate",
+            "core": {
+             "label": {
+              "key": null,
+              "text": "Match measurements",
+              "source": "core",
+              "from": "g4catalog.StudyType.label"
+             }
+            },
+            "says": {
+             "key": "study.type.calibrate.says",
+             "text": "Fit the model to measurements you already have.",
+             "source": "app"
+            },
+            "needs": [
+             "vary",
+             "data"
+            ],
+            "runs": "iterative",
+            "clock": true,
+            "implemented": true,
+            "chosen": false,
+            "asks": [
+             "vary",
+             "tries",
+             "have"
+            ]
+           }
+          ]
+         },
+         {
+          "id": "change",
+          "label": {
+           "key": "B1.family.change",
+           "text": "What happens if something changes?",
+           "source": "app"
+          },
+          "types": [
+           {
+            "id": "map",
+            "plain": {
+             "key": "study.type.map",
+             "text": "Scan a range",
+             "source": "app"
+            },
+            "real": "map",
+            "core": {
+             "label": {
+              "key": null,
+              "text": "Map a range",
+              "source": "core",
+              "from": "g4catalog.StudyType.label"
+             }
+            },
+            "says": {
+             "key": "study.type.map.says",
+             "text": "How the answer changes across a range.",
+             "source": "app"
+            },
+            "needs": [
+             "vary"
+            ],
+            "runs": "many",
+            "clock": true,
+            "implemented": true,
+            "chosen": true,
+            "asks": [
+             "vary"
+            ]
+           },
+           {
+            "id": "sensitivity",
+            "plain": {
+             "key": "study.type.sensitivity",
+             "text": "What matters most",
+             "source": "app"
+            },
+            "real": "sensitivity",
+            "core": {
+             "label": {
+              "key": null,
+              "text": "Find what matters",
+              "source": "core",
+              "from": "g4catalog.StudyType.label"
+             }
+            },
+            "says": {
+             "key": "study.type.sensitivity.says",
+             "text": "Which inputs really move the answer.",
+             "source": "app"
+            },
+            "needs": [
+             "vary"
+            ],
+            "runs": "many",
+            "clock": true,
+            "implemented": true,
+            "chosen": false,
+            "asks": [
+             "vary"
+            ]
+           },
+           {
+            "id": "uncertainty",
+            "plain": {
+             "key": "study.type.uncertainty",
+             "text": "How sure the number is",
+             "source": "app"
+            },
+            "real": "uncertainty",
+            "core": {
+             "label": {
+              "key": null,
+              "text": "Find how sure we are",
+              "source": "core",
+              "from": "g4catalog.StudyType.label"
+             }
+            },
+            "says": {
+             "key": "study.type.uncertainty.says",
+             "text": "How unsure the answer is when the inputs are unsure.",
+             "source": "app"
+            },
+            "needs": [
+             "vary"
+            ],
+            "runs": "many",
+            "clock": true,
+            "implemented": true,
+            "chosen": false,
+            "asks": [
+             "vary",
+             "tries"
+            ]
+           },
+           {
+            "id": "bound",
+            "plain": {
+             "key": "study.type.bound",
+             "text": "The worst case",
+             "source": "app"
+            },
+            "real": "bound",
+            "core": {
+             "label": {
+              "key": null,
+              "text": "Find the worst case",
+              "source": "core",
+              "from": "g4catalog.StudyType.label"
+             }
+            },
+            "says": {
+             "key": "study.type.bound.says",
+             "text": "The worst it could reasonably be.",
+             "source": "app"
+            },
+            "needs": [
+             "vary"
+            ],
+            "runs": "many",
+            "clock": true,
+            "implemented": true,
+            "chosen": false,
+            "asks": [
+             "vary",
+             "tries"
+            ]
+           },
+           {
+            "id": "compare",
+            "plain": {
+             "key": "study.type.compare",
+             "text": "Compare two",
+             "source": "app"
+            },
+            "real": "compare",
+            "core": {
+             "label": {
+              "key": null,
+              "text": "Compare two",
+              "source": "core",
+              "from": "g4catalog.StudyType.label"
+             }
+            },
+            "says": {
+             "key": "study.type.compare.says",
+             "text": "A against B, and whether the difference is real.",
+             "source": "app"
+            },
+            "needs": [
+             "variants"
+            ],
+            "runs": "many",
+            "clock": true,
+            "implemented": true,
+            "chosen": false,
+            "asks": [
+             "vary"
+            ]
+           }
+          ]
+         },
+         {
+          "id": "trust",
+          "label": {
+           "key": "B1.family.trust",
+           "text": "Can I trust the answer?",
+           "source": "app"
+          },
+          "types": [
+           {
+            "id": "converge",
+            "plain": {
+             "key": "study.type.converge",
+             "text": "Is the answer resolved",
+             "source": "app"
+            },
+            "real": "converge",
+            "core": {
+             "label": {
+              "key": null,
+              "text": "Check the answer is resolved",
+              "source": "core",
+              "from": "g4catalog.StudyType.label"
+             }
+            },
+            "says": {
+             "key": "study.type.converge.says",
+             "text": "Whether the answer comes from the physics or from how finely it is cut up.",
+             "source": "app"
+            },
+            "needs": [
+             "vary"
+            ],
+            "runs": "many",
+            "clock": true,
+            "implemented": true,
+            "chosen": false,
+            "asks": [
+             "vary",
+             "tries"
+            ]
+           },
+           {
+            "id": "screen",
+            "plain": {
+             "key": "study.type.screen",
+             "text": "What physics is needed",
+             "source": "app"
+            },
+            "real": "screen",
+            "core": {
+             "label": {
+              "key": null,
+              "text": "Find what to include",
+              "source": "core",
+              "from": "g4catalog.StudyType.label"
+             }
+            },
+            "says": {
+             "key": "study.type.screen.says",
+             "text": "Which physics this question needs at all.",
+             "source": "app"
+            },
+            "needs": [],
+            "runs": "many",
+            "clock": true,
+            "implemented": true,
+            "chosen": false,
+            "asks": []
+           },
+           {
+            "id": "regression",
+            "plain": {
+             "key": "study.type.regression",
+             "text": "Did anything move",
+             "source": "app"
+            },
+            "real": "regression",
+            "core": {
+             "label": {
+              "key": null,
+              "text": "Check nothing moved",
+              "source": "core",
+              "from": "g4catalog.StudyType.label"
+             }
+            },
+            "says": {
+             "key": "study.type.regression.says",
+             "text": "Whether your change moved the answer.",
+             "source": "app"
+            },
+            "needs": [
+             "baseline"
+            ],
+            "runs": "many",
+            "clock": true,
+            "implemented": true,
+            "chosen": false,
+            "asks": [
+             "have"
+            ]
+           }
+          ]
+         },
+         {
+          "id": "other",
+          "label": {
+           "key": "catalog.other",
+           "source": "app",
+           "text": "Other"
+          },
+          "types": [
+           {
+            "id": "sobol",
+            "plain": {
+             "key": "study.type.sobol",
+             "text": "What matters, together",
+             "source": "app"
+            },
+            "real": "sobol",
+            "core": {
+             "label": {
+              "key": null,
+              "text": "Find what matters, together",
+              "source": "core",
+              "from": "g4catalog.StudyType.label"
+             }
+            },
+            "says": {
+             "key": "study.type.sobol.says",
+             "text": "How much of the answer's spread each input causes, alone and through the others.",
+             "source": "app"
+            },
+            "needs": [
+             "vary"
+            ],
+            "runs": "many",
+            "clock": true,
+            "implemented": true,
+            "chosen": false,
+            "asks": [
+             "vary"
+            ]
+           }
+          ]
+         }
+        ],
+        "fields": []
+       },
+       {
+        "id": "duration",
+        "label": {
+         "key": "study.section.duration",
+         "text": "How long",
+         "source": "app"
+        },
+        "fields": [
+         {
+          "id": "duration",
+          "label": {
+           "key": "study.field.duration",
+           "text": "Duration",
+           "source": "app"
+          },
+          "kind": "duration",
+          "value": 30.0,
+          "unit": "min",
+          "units": [
+           "s",
+           "min",
+           "h",
+           "day",
+           "year"
+          ],
+          "default": {
+           "value": 1,
+           "unit": "h"
+          },
+          "required": false,
+          "assumed": false,
+          "from": "you",
+          "hint": null,
+          "help": null,
+          "minimum": null,
+          "maximum": null,
+          "choices": null,
+          "source": "stated"
+         }
+        ]
+       },
+       {
+        "id": "vary",
+        "label": {
+         "key": "study.vary.label",
+         "text": "What varies",
+         "source": "app"
+        },
+        "fields": [
+         {
+          "id": "vary",
+          "label": {
+           "key": "study.vary.label",
+           "text": "What varies",
+           "source": "app"
+          },
+          "kind": "list",
+          "value": [
+           {
+            "target": "domains.heat_load.params.value",
+            "kind": "range",
+            "low": 200.0,
+            "high": 800.0,
+            "steps": 4,
+            "values": [],
+            "mean": 0.0,
+            "sd": 0.0,
+            "source": "",
+            "correlated_with": "",
+            "correlation": 0.0,
+            "effect": "e1/power"
+           }
+          ],
+          "unit": null,
+          "units": [],
+          "default": null,
+          "required": false,
+          "assumed": false,
+          "from": "you",
+          "hint": null,
+          "help": null,
+          "minimum": null,
+          "maximum": null,
+          "choices": null,
+          "targets": [
+           {
+            "id": "e1/power",
+            "effect": "e1",
+            "target": "domains.heat_load.params.value",
+            "words": {
+             "key": "study.vary.effect.shaped",
+             "text": "Heating 500 W, Pulse · Hücre B",
+             "source": "app",
+             "args": {
+              "effect": "Heating",
+              "effect_key": "effect.kind.heating",
+              "amount": 500,
+              "amount_unit": "W",
+              "shape": "Pulse",
+              "shape_key": "time.pulse",
+              "part": [
+               "Hücre B"
+              ]
+             },
+             "shown": {
+              "amount": "500"
+             }
+            },
+            "unit": "W",
+            "available": true,
+            "why_not": null
+           },
+           {
+            "id": "e3/None",
+            "effect": "e3",
+            "target": null,
+            "words": {
+             "key": "study.vary.effect.amount",
+             "text": "Heat loss to surroundings  · Hücre A, Hücre B, Hücre C",
+             "source": "app",
+             "args": {
+              "effect": "Heat loss to surroundings",
+              "effect_key": "effect.kind.heat_loss",
+              "amount": null,
+              "amount_unit": "",
+              "part": [
+               "Hücre A",
+               "Hücre B",
+               "Hücre C"
+              ]
+             },
+             "shown": {
+              "amount": ""
+             }
+            },
+            "unit": null,
+            "available": false,
+            "why_not": {
+             "key": "study.vary.not_one_entry",
+             "text": "This effect is written once per part, and a varied value reaches only the first of them.",
+             "source": "app"
+            }
+           },
+           {
+            "id": "schedule.t_end",
+            "effect": null,
+            "target": "schedule.t_end",
+            "words": {
+             "key": "study.vary.duration",
+             "text": "How long it runs",
+             "source": "app"
+            },
+            "unit": "s",
+            "available": true,
+            "why_not": null,
+            "internal": false
+           },
+           {
+            "id": "domains.radiative_exchange.params.mode",
+            "effect": null,
+            "target": "domains.radiative_exchange.params.mode",
+            "words": {
+             "key": "study.vary.setting",
+             "text": "Radiated heat: Loses heat by",
+             "source": "app",
+             "args": {
+              "setting": "Radiated heat",
+              "setting_key": "model.plain.radiative_exchange",
+              "setting_id": "radiative_exchange",
+              "value": "Loses heat by",
+              "value_key": "vary.param.mode",
+              "value_id": "mode"
+             }
+            },
+            "unit": "",
+            "available": false,
+            "why_not": null,
+            "internal": true
+           },
+           {
+            "id": "domains.radiative_exchange.params.ambient_temperature",
+            "effect": null,
+            "target": "domains.radiative_exchange.params.ambient_temperature",
+            "words": {
+             "key": "study.vary.setting",
+             "text": "Radiated heat: Surroundings temperature",
+             "source": "app",
+             "args": {
+              "setting": "Radiated heat",
+              "setting_key": "model.plain.radiative_exchange",
+              "setting_id": "radiative_exchange",
+              "value": "Surroundings temperature",
+              "value_key": "vary.param.ambient_temperature",
+              "value_id": "ambient_temperature"
+             }
+            },
+            "unit": "K",
+            "available": true,
+            "why_not": null,
+            "internal": true
+           },
+           {
+            "id": "domains.radiative_exchange.params.h",
+            "effect": null,
+            "target": "domains.radiative_exchange.params.h",
+            "words": {
+             "key": "study.vary.setting",
+             "text": "Radiated heat: Film coefficient",
+             "source": "app",
+             "args": {
+              "setting": "Radiated heat",
+              "setting_key": "model.plain.radiative_exchange",
+              "setting_id": "radiative_exchange",
+              "value": "Film coefficient",
+              "value_key": "vary.param.h",
+              "value_id": "h"
+             }
+            },
+            "unit": "W/m2/K",
+            "available": true,
+            "why_not": null,
+            "internal": true
+           },
+           {
+            "id": "domains.radiative_exchange.params.area",
+            "effect": null,
+            "target": "domains.radiative_exchange.params.area",
+            "words": {
+             "key": "study.vary.setting",
+             "text": "Radiated heat: Area",
+             "source": "app",
+             "args": {
+              "setting": "Radiated heat",
+              "setting_key": "model.plain.radiative_exchange",
+              "setting_id": "radiative_exchange",
+              "value": "Area",
+              "value_key": "vary.param.area",
+              "value_id": "area"
+             }
+            },
+            "unit": "m2",
+            "available": true,
+            "why_not": null,
+            "internal": true
+           },
+           {
+            "id": "domains.radiative_exchange.params.mode",
+            "effect": null,
+            "target": "domains.radiative_exchange.params.mode",
+            "words": {
+             "key": "study.vary.setting",
+             "text": "Radiated heat: Loses heat by",
+             "source": "app",
+             "args": {
+              "setting": "Radiated heat",
+              "setting_key": "model.plain.radiative_exchange",
+              "setting_id": "radiative_exchange",
+              "value": "Loses heat by",
+              "value_key": "vary.param.mode",
+              "value_id": "mode"
+             }
+            },
+            "unit": "",
+            "available": false,
+            "why_not": null,
+            "internal": true
+           },
+           {
+            "id": "domains.radiative_exchange.params.ambient_temperature",
+            "effect": null,
+            "target": "domains.radiative_exchange.params.ambient_temperature",
+            "words": {
+             "key": "study.vary.setting",
+             "text": "Radiated heat: Surroundings temperature",
+             "source": "app",
+             "args": {
+              "setting": "Radiated heat",
+              "setting_key": "model.plain.radiative_exchange",
+              "setting_id": "radiative_exchange",
+              "value": "Surroundings temperature",
+              "value_key": "vary.param.ambient_temperature",
+              "value_id": "ambient_temperature"
+             }
+            },
+            "unit": "K",
+            "available": true,
+            "why_not": null,
+            "internal": true
+           },
+           {
+            "id": "domains.radiative_exchange.params.h",
+            "effect": null,
+            "target": "domains.radiative_exchange.params.h",
+            "words": {
+             "key": "study.vary.setting",
+             "text": "Radiated heat: Film coefficient",
+             "source": "app",
+             "args": {
+              "setting": "Radiated heat",
+              "setting_key": "model.plain.radiative_exchange",
+              "setting_id": "radiative_exchange",
+              "value": "Film coefficient",
+              "value_key": "vary.param.h",
+              "value_id": "h"
+             }
+            },
+            "unit": "W/m2/K",
+            "available": true,
+            "why_not": null,
+            "internal": true
+           },
+           {
+            "id": "domains.radiative_exchange.params.area",
+            "effect": null,
+            "target": "domains.radiative_exchange.params.area",
+            "words": {
+             "key": "study.vary.setting",
+             "text": "Radiated heat: Area",
+             "source": "app",
+             "args": {
+              "setting": "Radiated heat",
+              "setting_key": "model.plain.radiative_exchange",
+              "setting_id": "radiative_exchange",
+              "value": "Area",
+              "value_key": "vary.param.area",
+              "value_id": "area"
+             }
+            },
+            "unit": "m2",
+            "available": true,
+            "why_not": null,
+            "internal": true
+           },
+           {
+            "id": "domains.radiative_exchange.params.mode",
+            "effect": null,
+            "target": "domains.radiative_exchange.params.mode",
+            "words": {
+             "key": "study.vary.setting",
+             "text": "Radiated heat: Loses heat by",
+             "source": "app",
+             "args": {
+              "setting": "Radiated heat",
+              "setting_key": "model.plain.radiative_exchange",
+              "setting_id": "radiative_exchange",
+              "value": "Loses heat by",
+              "value_key": "vary.param.mode",
+              "value_id": "mode"
+             }
+            },
+            "unit": "",
+            "available": false,
+            "why_not": null,
+            "internal": true
+           },
+           {
+            "id": "domains.radiative_exchange.params.ambient_temperature",
+            "effect": null,
+            "target": "domains.radiative_exchange.params.ambient_temperature",
+            "words": {
+             "key": "study.vary.setting",
+             "text": "Radiated heat: Surroundings temperature",
+             "source": "app",
+             "args": {
+              "setting": "Radiated heat",
+              "setting_key": "model.plain.radiative_exchange",
+              "setting_id": "radiative_exchange",
+              "value": "Surroundings temperature",
+              "value_key": "vary.param.ambient_temperature",
+              "value_id": "ambient_temperature"
+             }
+            },
+            "unit": "K",
+            "available": true,
+            "why_not": null,
+            "internal": true
+           },
+           {
+            "id": "domains.radiative_exchange.params.h",
+            "effect": null,
+            "target": "domains.radiative_exchange.params.h",
+            "words": {
+             "key": "study.vary.setting",
+             "text": "Radiated heat: Film coefficient",
+             "source": "app",
+             "args": {
+              "setting": "Radiated heat",
+              "setting_key": "model.plain.radiative_exchange",
+              "setting_id": "radiative_exchange",
+              "value": "Film coefficient",
+              "value_key": "vary.param.h",
+              "value_id": "h"
+             }
+            },
+            "unit": "W/m2/K",
+            "available": true,
+            "why_not": null,
+            "internal": true
+           },
+           {
+            "id": "domains.radiative_exchange.params.area",
+            "effect": null,
+            "target": "domains.radiative_exchange.params.area",
+            "words": {
+             "key": "study.vary.setting",
+             "text": "Radiated heat: Area",
+             "source": "app",
+             "args": {
+              "setting": "Radiated heat",
+              "setting_key": "model.plain.radiative_exchange",
+              "setting_id": "radiative_exchange",
+              "value": "Area",
+              "value_key": "vary.param.area",
+              "value_id": "area"
+             }
+            },
+            "unit": "m2",
+            "available": true,
+            "why_not": null,
+            "internal": true
+           },
+           {
+            "id": "domains.combustion.params.fuel",
+            "effect": null,
+            "target": "domains.combustion.params.fuel",
+            "words": {
+             "key": "study.vary.setting",
+             "text": "Heat-giving reaction: Fuel",
+             "source": "app",
+             "args": {
+              "setting": "Heat-giving reaction",
+              "setting_key": "model.plain.combustion",
+              "setting_id": "combustion",
+              "value": "Fuel",
+              "value_key": "model.lead.combustion.global_rate.fuel",
+              "value_id": "fuel"
+             }
+            },
+            "unit": "",
+            "available": false,
+            "why_not": null,
+            "internal": true
+           },
+           {
+            "id": "domains.combustion.params.oxidiser",
+            "effect": null,
+            "target": "domains.combustion.params.oxidiser",
+            "words": {
+             "key": "study.vary.setting",
+             "text": "Heat-giving reaction: Oxidiser",
+             "source": "app",
+             "args": {
+              "setting": "Heat-giving reaction",
+              "setting_key": "model.plain.combustion",
+              "setting_id": "combustion",
+              "value": "Oxidiser",
+              "value_key": "vary.param.oxidiser",
+              "value_id": "oxidiser"
+             }
+            },
+            "unit": "",
+            "available": false,
+            "why_not": null,
+            "internal": true
+           },
+           {
+            "id": "domains.combustion.params.product",
+            "effect": null,
+            "target": "domains.combustion.params.product",
+            "words": {
+             "key": "study.vary.setting",
+             "text": "Heat-giving reaction: Product",
+             "source": "app",
+             "args": {
+              "setting": "Heat-giving reaction",
+              "setting_key": "model.plain.combustion",
+              "setting_id": "combustion",
+              "value": "Product",
+              "value_key": "vary.param.product",
+              "value_id": "product"
+             }
+            },
+            "unit": "",
+            "available": false,
+            "why_not": null,
+            "internal": true
+           },
+           {
+            "id": "domains.combustion.params.A",
+            "effect": null,
+            "target": "domains.combustion.params.A",
+            "words": {
+             "key": "study.vary.setting",
+             "text": "Heat-giving reaction: Pre-exponential factor",
+             "source": "app",
+             "args": {
+              "setting": "Heat-giving reaction",
+              "setting_key": "model.plain.combustion",
+              "setting_id": "combustion",
+              "value": "Pre-exponential factor",
+              "value_key": "model.lead.combustion.global_rate.A",
+              "value_id": "A"
+             }
+            },
+            "unit": "",
+            "available": true,
+            "why_not": null,
+            "internal": true
+           },
+           {
+            "id": "domains.combustion.params.Ea",
+            "effect": null,
+            "target": "domains.combustion.params.Ea",
+            "words": {
+             "key": "study.vary.setting",
+             "text": "Heat-giving reaction: Activation energy",
+             "source": "app",
+             "args": {
+              "setting": "Heat-giving reaction",
+              "setting_key": "model.plain.combustion",
+              "setting_id": "combustion",
+              "value": "Activation energy",
+              "value_key": "model.lead.combustion.global_rate.Ea",
+              "value_id": "Ea"
+             }
+            },
+            "unit": "J/mol",
+            "available": true,
+            "why_not": null,
+            "internal": true
+           },
+           {
+            "id": "domains.combustion.params.heat_of_reaction",
+            "effect": null,
+            "target": "domains.combustion.params.heat_of_reaction",
+            "words": {
+             "key": "study.vary.setting",
+             "text": "Heat-giving reaction: Heat of reaction",
+             "source": "app",
+             "args": {
+              "setting": "Heat-giving reaction",
+              "setting_key": "model.plain.combustion",
+              "setting_id": "combustion",
+              "value": "Heat of reaction",
+              "value_key": "model.lead.combustion.global_rate.heat_of_reaction",
+              "value_id": "heat_of_reaction"
+             }
+            },
+            "unit": "J/mol",
+            "available": true,
+            "why_not": null,
+            "internal": true
+           },
+           {
+            "id": "domains.combustion.params.order_fuel",
+            "effect": null,
+            "target": "domains.combustion.params.order_fuel",
+            "words": {
+             "key": "study.vary.setting",
+             "text": "Heat-giving reaction: Order in fuel",
+             "source": "app",
+             "args": {
+              "setting": "Heat-giving reaction",
+              "setting_key": "model.plain.combustion",
+              "setting_id": "combustion",
+              "value": "Order in fuel",
+              "value_key": "vary.param.order_fuel",
+              "value_id": "order_fuel"
+             }
+            },
+            "unit": "",
+            "available": true,
+            "why_not": null,
+            "internal": true
+           },
+           {
+            "id": "domains.combustion.params.order_oxidiser",
+            "effect": null,
+            "target": "domains.combustion.params.order_oxidiser",
+            "words": {
+             "key": "study.vary.setting",
+             "text": "Heat-giving reaction: Order in oxidiser",
+             "source": "app",
+             "args": {
+              "setting": "Heat-giving reaction",
+              "setting_key": "model.plain.combustion",
+              "setting_id": "combustion",
+              "value": "Order in oxidiser",
+              "value_key": "vary.param.order_oxidiser",
+              "value_id": "order_oxidiser"
+             }
+            },
+            "unit": "",
+            "available": true,
+            "why_not": null,
+            "internal": true
+           },
+           {
+            "id": "domains.combustion.params.oxidiser_per_fuel",
+            "effect": null,
+            "target": "domains.combustion.params.oxidiser_per_fuel",
+            "words": {
+             "key": "study.vary.setting",
+             "text": "Heat-giving reaction: Oxidiser per fuel",
+             "source": "app",
+             "args": {
+              "setting": "Heat-giving reaction",
+              "setting_key": "model.plain.combustion",
+              "setting_id": "combustion",
+              "value": "Oxidiser per fuel",
+              "value_key": "vary.param.oxidiser_per_fuel",
+              "value_id": "oxidiser_per_fuel"
+             }
+            },
+            "unit": "",
+            "available": true,
+            "why_not": null,
+            "internal": true
+           },
+           {
+            "id": "domains.combustion.params.product_per_fuel",
+            "effect": null,
+            "target": "domains.combustion.params.product_per_fuel",
+            "words": {
+             "key": "study.vary.setting",
+             "text": "Heat-giving reaction: Product per fuel",
+             "source": "app",
+             "args": {
+              "setting": "Heat-giving reaction",
+              "setting_key": "model.plain.combustion",
+              "setting_id": "combustion",
+              "value": "Product per fuel",
+              "value_key": "vary.param.product_per_fuel",
+              "value_id": "product_per_fuel"
+             }
+            },
+            "unit": "",
+            "available": true,
+            "why_not": null,
+            "internal": true
+           }
+          ],
+          "kinds": [
+           {
+            "id": "range",
+            "label": {
+             "key": null,
+             "text": "Sweep a range",
+             "source": "core",
+             "from": "g4study.Vary.KINDS"
+            }
+           },
+           {
+            "id": "list",
+            "label": {
+             "key": null,
+             "text": "Try these values",
+             "source": "core",
+             "from": "g4study.Vary.KINDS"
+            }
+           },
+           {
+            "id": "normal",
+            "label": {
+             "key": null,
+             "text": "Normal distribution",
+             "source": "core",
+             "from": "g4study.Vary.KINDS"
+            }
+           },
+           {
+            "id": "uniform",
+            "label": {
+             "key": null,
+             "text": "Uniform between bounds",
+             "source": "core",
+             "from": "g4study.Vary.KINDS"
+            }
+           },
+           {
+            "id": "free",
+            "label": {
+             "key": null,
+             "text": "Let a fit move it",
+             "source": "core",
+             "from": "g4study.Vary.KINDS"
+            }
+           }
+          ],
+          "suggested": [
+           "range",
+           "list"
+          ],
+          "source": "stated"
+         }
+        ],
+        "info": [
+         {
+          "key": "study.vary.runs.other",
+          "text": "4 runs.",
+          "source": "app",
+          "args": {
+           "count": 4
+          },
+          "plural": {
+           "of": "study.vary.runs",
+           "count": 4
+          }
+         }
+        ]
+       }
+      ],
+      "focus": "vary"
+     },
+     "marks": {
+      "action": null,
+      "waiting": 0,
+      "proposed": 0,
+      "defaults": 0,
+      "estimates": 0,
+      "text": null
+     }
+    }
+   ],
+   "add": [],
+   "complete": true,
+   "needs": null,
+   "open": {
+    "row": "study",
+    "section": "vary"
+   },
+   "all_data": {
+    "key": "goal.all_data",
+    "text": "Every run keeps all the data it computes; this only orders the answer.",
+    "source": "app"
+   }
+  },
+  "flow": {
+   "version": "thought/1",
+   "rail": [
+    {
+     "id": "system",
+     "label": {
+      "key": "rail.system",
+      "text": "System",
+      "source": "app"
+     },
+     "state": "done"
+    },
+    {
+     "id": "effects",
+     "label": {
+      "key": "rail.effects",
+      "text": "Effects",
+      "source": "app"
+     },
+     "state": "done"
+    },
+    {
+     "id": "question",
+     "label": {
+      "key": "rail.question",
+      "text": "Question",
+      "source": "app"
+     },
+     "state": "done"
+    },
+    {
+     "id": "model",
+     "label": {
+      "key": "rail.model",
+      "text": "Model",
+      "source": "app"
+     },
+     "state": "here"
+    },
+    {
+     "id": "answer",
+     "label": {
+      "key": "rail.answer",
+      "text": "Answer",
+      "source": "app"
+     },
+     "state": "later"
+    }
+   ],
+   "cards": [
+    {
+     "id": "system",
+     "title": {
+      "key": "thought.system.title",
+      "text": "What is it made of?",
+      "source": "app"
+     },
+     "label": {
+      "key": "rail.system",
+      "text": "System",
+      "source": "app"
+     },
+     "reached": true,
+     "complete": true,
+     "needs": null,
+     "pending": {
+      "proposed": 0,
+      "waiting": 0
+     }
+    },
+    {
+     "id": "effects",
+     "title": {
+      "key": "thought.effects.title",
+      "text": "What happens to it?",
+      "source": "app"
+     },
+     "label": {
+      "key": "rail.effects",
+      "text": "Effects",
+      "source": "app"
+     },
+     "reached": true,
+     "complete": true,
+     "needs": null,
+     "pending": {
+      "proposed": 0,
+      "waiting": 0
+     }
+    },
+    {
+     "id": "question",
+     "title": {
+      "key": "thought.question.title",
+      "text": "What do you want to find out?",
+      "source": "app"
+     },
+     "label": {
+      "key": "rail.question",
+      "text": "Question",
+      "source": "app"
+     },
+     "reached": true,
+     "complete": true,
+     "needs": null,
+     "pending": {
+      "proposed": 0,
+      "waiting": 0
+     }
+    },
+    {
+     "id": "model",
+     "title": {
+      "key": "thought.model.title",
+      "text": "This is how it will be computed",
+      "source": "app"
+     },
+     "label": {
+      "key": "rail.model",
+      "text": "Model",
+      "source": "app"
+     },
+     "reached": true,
+     "complete": false,
+     "needs": {
+      "key": "model.needs.resolve",
+      "text": "The model is worked out when you come here.",
+      "source": "app"
+     },
+     "pending": {
+      "proposed": 0,
+      "waiting": 0
+     }
+    }
+   ],
+   "current": "model",
+   "current_rule": {
+    "key": "thought.current.live",
+    "text": "The first card that still needs something.",
+    "source": "app"
+   },
+   "title": {
+    "key": null,
+    "text": "Does cell B run away, and does it drag its neighbours with…",
+    "source": "you"
+   },
+   "resolved": false,
+   "opened_as": "new",
+   "pending": {
+    "confirm": 0,
+    "confirm_fields": 0,
+    "waiting": 0
+   },
+   "file": {
+    "path": null,
+    "has_path": false,
+    "writable": false,
+    "not_writable_because": null,
+    "copy_of": null,
+    "opened_as_copy": false,
+    "copy_words": null
+   },
+   "said_on_load": []
+  }
+ }
+}

@@ -1,0 +1,498 @@
+{
+ "request": {
+  "jsonrpc": "2.0",
+  "id": 29,
+  "method": "catalog.study_types"
+ },
+ "response": {
+  "jsonrpc": "2.0",
+  "id": 29,
+  "result": {
+   "families": [
+    {
+     "id": "see",
+     "label": {
+      "key": "B1.family.see",
+      "text": "I want to see what will happen",
+      "source": "app"
+     },
+     "default": "transient",
+     "types": [
+      {
+       "id": "transient",
+       "label": {
+        "key": null,
+        "text": "Watch it happen",
+        "source": "core",
+        "from": "g4catalog.StudyType.label"
+       },
+       "says": {
+        "key": null,
+        "text": "What happens over the next stretch of time",
+        "source": "core",
+        "from": "g4catalog.StudyType.says"
+       },
+       "produces": {
+        "key": null,
+        "text": "Histories of everything you asked for",
+        "source": "core",
+        "from": "g4catalog.StudyType.produces"
+       },
+       "note": null,
+       "needs": [],
+       "clock": true,
+       "runs": "one",
+       "implemented": true
+      },
+      {
+       "id": "steady_state",
+       "label": {
+        "key": null,
+        "text": "Find where it settles",
+        "source": "core",
+        "from": "g4catalog.StudyType.label"
+       },
+       "says": {
+        "key": null,
+        "text": "Where does it end up if nothing changes",
+        "source": "core",
+        "from": "g4catalog.StudyType.says"
+       },
+       "produces": {
+        "key": null,
+        "text": "One operating point",
+        "source": "core",
+        "from": "g4catalog.StudyType.produces"
+       },
+       "note": null,
+       "needs": [],
+       "clock": false,
+       "runs": "one",
+       "implemented": true
+      }
+     ]
+    },
+    {
+     "id": "limit",
+     "label": {
+      "key": "B1.family.limit",
+      "text": "Does it cross a limit, and when?",
+      "source": "app"
+     },
+     "default": "event",
+     "types": [
+      {
+       "id": "event",
+       "label": {
+        "key": null,
+        "text": "Find when it crosses a line",
+        "source": "core",
+        "from": "g4catalog.StudyType.label"
+       },
+       "says": {
+        "key": null,
+        "text": "When does it cross a limit, and does it ever",
+        "source": "core",
+        "from": "g4catalog.StudyType.says"
+       },
+       "produces": {
+        "key": null,
+        "text": "A time, or 'never'",
+        "source": "core",
+        "from": "g4catalog.StudyType.produces"
+       },
+       "note": null,
+       "needs": [
+        "criteria"
+       ],
+       "clock": true,
+       "runs": "one",
+       "implemented": true
+      },
+      {
+       "id": "lifetime",
+       "label": {
+        "key": null,
+        "text": "Find how long it lasts",
+        "source": "core",
+        "from": "g4catalog.StudyType.label"
+       },
+       "says": {
+        "key": null,
+        "text": "How long until this fails",
+        "source": "core",
+        "from": "g4catalog.StudyType.says"
+       },
+       "produces": {
+        "key": null,
+        "text": "Time to failure, and margin",
+        "source": "core",
+        "from": "g4catalog.StudyType.produces"
+       },
+       "note": null,
+       "needs": [
+        "criteria"
+       ],
+       "clock": true,
+       "runs": "one",
+       "implemented": true
+      }
+     ]
+    },
+    {
+     "id": "value",
+     "label": {
+      "key": "B1.family.value",
+      "text": "I am looking for the right value",
+      "source": "app"
+     },
+     "default": "design_point",
+     "types": [
+      {
+       "id": "design_point",
+       "label": {
+        "key": null,
+        "text": "Find the value that works",
+        "source": "core",
+        "from": "g4catalog.StudyType.label"
+       },
+       "says": {
+        "key": null,
+        "text": "What value of something gets me the answer I need",
+        "source": "core",
+        "from": "g4catalog.StudyType.says"
+       },
+       "produces": {
+        "key": null,
+        "text": "The value, and its sensitivity",
+        "source": "core",
+        "from": "g4catalog.StudyType.produces"
+       },
+       "note": null,
+       "needs": [
+        "vary",
+        "criteria"
+       ],
+       "clock": true,
+       "runs": "iterative",
+       "implemented": true
+      },
+      {
+       "id": "optimise",
+       "label": {
+        "key": null,
+        "text": "Find the best one",
+        "source": "core",
+        "from": "g4catalog.StudyType.label"
+       },
+       "says": {
+        "key": null,
+        "text": "The best design subject to constraints",
+        "source": "core",
+        "from": "g4catalog.StudyType.says"
+       },
+       "produces": {
+        "key": null,
+        "text": "A design, and which constraint binds it",
+        "source": "core",
+        "from": "g4catalog.StudyType.produces"
+       },
+       "note": null,
+       "needs": [
+        "vary",
+        "criteria",
+        "objective"
+       ],
+       "clock": true,
+       "runs": "iterative",
+       "implemented": true
+      },
+      {
+       "id": "calibrate",
+       "label": {
+        "key": null,
+        "text": "Match measurements",
+        "source": "core",
+        "from": "g4catalog.StudyType.label"
+       },
+       "says": {
+        "key": null,
+        "text": "Fit the model to data I already have",
+        "source": "core",
+        "from": "g4catalog.StudyType.says"
+       },
+       "produces": {
+        "key": null,
+        "text": "Fitted values and residuals",
+        "source": "core",
+        "from": "g4catalog.StudyType.produces"
+       },
+       "note": null,
+       "needs": [
+        "vary",
+        "data"
+       ],
+       "clock": true,
+       "runs": "iterative",
+       "implemented": true
+      }
+     ]
+    },
+    {
+     "id": "change",
+     "label": {
+      "key": "B1.family.change",
+      "text": "What happens if something changes?",
+      "source": "app"
+     },
+     "default": "map",
+     "types": [
+      {
+       "id": "map",
+       "label": {
+        "key": null,
+        "text": "Map a range",
+        "source": "core",
+        "from": "g4catalog.StudyType.label"
+       },
+       "says": {
+        "key": null,
+        "text": "How does behaviour change across this range",
+        "source": "core",
+        "from": "g4catalog.StudyType.says"
+       },
+       "produces": {
+        "key": null,
+        "text": "A surface or a family of curves",
+        "source": "core",
+        "from": "g4catalog.StudyType.produces"
+       },
+       "note": null,
+       "needs": [
+        "vary"
+       ],
+       "clock": true,
+       "runs": "many",
+       "implemented": true
+      },
+      {
+       "id": "sensitivity",
+       "label": {
+        "key": null,
+        "text": "Find what matters",
+        "source": "core",
+        "from": "g4catalog.StudyType.label"
+       },
+       "says": {
+        "key": null,
+        "text": "Which inputs actually move the answer",
+        "source": "core",
+        "from": "g4catalog.StudyType.says"
+       },
+       "produces": {
+        "key": null,
+        "text": "A ranking",
+        "source": "core",
+        "from": "g4catalog.StudyType.produces"
+       },
+       "note": null,
+       "needs": [
+        "vary"
+       ],
+       "clock": true,
+       "runs": "many",
+       "implemented": true
+      },
+      {
+       "id": "uncertainty",
+       "label": {
+        "key": null,
+        "text": "Find how sure we are",
+        "source": "core",
+        "from": "g4catalog.StudyType.label"
+       },
+       "says": {
+        "key": null,
+        "text": "How uncertain is that number, given uncertain inputs",
+        "source": "core",
+        "from": "g4catalog.StudyType.says"
+       },
+       "produces": {
+        "key": null,
+        "text": "A distribution and an interval",
+        "source": "core",
+        "from": "g4catalog.StudyType.produces"
+       },
+       "note": null,
+       "needs": [
+        "vary"
+       ],
+       "clock": true,
+       "runs": "many",
+       "implemented": true
+      },
+      {
+       "id": "bound",
+       "label": {
+        "key": null,
+        "text": "Find the worst case",
+        "source": "core",
+        "from": "g4catalog.StudyType.label"
+       },
+       "says": {
+        "key": null,
+        "text": "The worst it could plausibly be",
+        "source": "core",
+        "from": "g4catalog.StudyType.says"
+       },
+       "produces": {
+        "key": null,
+        "text": "A bounding value",
+        "source": "core",
+        "from": "g4catalog.StudyType.produces"
+       },
+       "note": null,
+       "needs": [
+        "vary"
+       ],
+       "clock": true,
+       "runs": "many",
+       "implemented": true
+      },
+      {
+       "id": "compare",
+       "label": {
+        "key": null,
+        "text": "Compare two",
+        "source": "core",
+        "from": "g4catalog.StudyType.label"
+       },
+       "says": {
+        "key": null,
+        "text": "A against B, and whether the difference is real",
+        "source": "core",
+        "from": "g4catalog.StudyType.says"
+       },
+       "produces": {
+        "key": null,
+        "text": "A difference, with significance",
+        "source": "core",
+        "from": "g4catalog.StudyType.produces"
+       },
+       "note": null,
+       "needs": [
+        "variants"
+       ],
+       "clock": true,
+       "runs": "many",
+       "implemented": true
+      }
+     ]
+    },
+    {
+     "id": "trust",
+     "label": {
+      "key": "B1.family.trust",
+      "text": "Can I trust the answer?",
+      "source": "app"
+     },
+     "default": "converge",
+     "types": [
+      {
+       "id": "converge",
+       "label": {
+        "key": null,
+        "text": "Check the answer is resolved",
+        "source": "core",
+        "from": "g4catalog.StudyType.label"
+       },
+       "says": {
+        "key": null,
+        "text": "Is this a physics answer or a mesh answer",
+        "source": "core",
+        "from": "g4catalog.StudyType.says"
+       },
+       "produces": {
+        "key": null,
+        "text": "An extrapolated value, an error band, and which setting is still costing accuracy",
+        "source": "core",
+        "from": "g4catalog.StudyType.produces"
+       },
+       "note": {
+        "key": null,
+        "text": "List levels for a discretisation setting - `schedule.dt`, a method's `nodes` - coarse to fine, as a 'try these values' entry, and include the level the study itself runs at. Each is refined on its own, and the observed order, the Richardson extrapolation and the band come out of the answers. A *distribution* on a physical input is the other kind of entry: it is sampled rather than refined, and reported as its own term, because no amount of mesh buys back an input nobody measured. Set `check_restart` in the schedule to have it stop halfway and continue through a restart record, which costs two more runs and is the only way reproducibility is a measurement rather than a hope.",
+        "source": "core",
+        "from": "g4catalog.StudyType.note"
+       },
+       "needs": [
+        "vary"
+       ],
+       "clock": true,
+       "runs": "many",
+       "implemented": true
+      },
+      {
+       "id": "screen",
+       "label": {
+        "key": null,
+        "text": "Find what to include",
+        "source": "core",
+        "from": "g4catalog.StudyType.label"
+       },
+       "says": {
+        "key": null,
+        "text": "Which physics do I even need for this question",
+        "source": "core",
+        "from": "g4catalog.StudyType.says"
+       },
+       "produces": {
+        "key": null,
+        "text": "A ranked shortlist, with a reason against each omission",
+        "source": "core",
+        "from": "g4catalog.StudyType.produces"
+       },
+       "note": {
+        "key": null,
+        "text": "Runs the cheapest applicable method for everything the question rule reaches, perturbs each in turn, and ranks them by how much they move your goal.",
+        "source": "core",
+        "from": "g4catalog.StudyType.note"
+       },
+       "needs": [],
+       "clock": true,
+       "runs": "many",
+       "implemented": true
+      },
+      {
+       "id": "regression",
+       "label": {
+        "key": null,
+        "text": "Check nothing moved",
+        "source": "core",
+        "from": "g4catalog.StudyType.label"
+       },
+       "says": {
+        "key": null,
+        "text": "Did my change alter the answer",
+        "source": "core",
+        "from": "g4catalog.StudyType.says"
+       },
+       "produces": {
+        "key": null,
+        "text": "A diff, and where it came from",
+        "source": "core",
+        "from": "g4catalog.StudyType.produces"
+       },
+       "note": null,
+       "needs": [
+        "baseline"
+       ],
+       "clock": true,
+       "runs": "many",
+       "implemented": true
+      }
+     ]
+    }
+   ]
+  }
+ }
+}

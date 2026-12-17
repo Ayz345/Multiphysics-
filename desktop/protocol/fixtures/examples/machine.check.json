@@ -1,0 +1,38 @@
+{
+ "request": {
+  "jsonrpc": "2.0",
+  "id": 138,
+  "method": "machine.check",
+  "params": {
+   "engine": "fem"
+  }
+ },
+ "response": {
+  "jsonrpc": "2.0",
+  "id": 138,
+  "result": {
+   "engine": "fem",
+   "use": "engine:fem:per_step",
+   "checked": true,
+   "runs_where": "native",
+   "usable": true,
+   "said": {
+    "key": null,
+    "text": "ready. It can supply stress_vm, stress, strain, displacement, displacement_vector, temperature.",
+    "source": "core",
+    "from": "g4interview.UsageDialog.connection_report (its words)"
+   },
+   "starts": [
+    {
+     "argv": [
+      "C:\\Users\\person\\AppData\\Local\\Programs\\Python\\Python313\\python.exe",
+      "-c",
+      "import h5py"
+     ],
+     "allowed": true,
+     "why": "an import probe of the engine's Python, allowed"
+    }
+   ]
+  }
+ }
+}

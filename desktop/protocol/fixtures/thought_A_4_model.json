@@ -1,0 +1,4797 @@
+{
+ "_from": "service/tools/capture_thought.py (the running service, in process; pinned by tests/test_thought.py)",
+ "_story": "A",
+ "_state": "Model, one solver: one temperature per part (heat.lumped), every row closed",
+ "request": {
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "thought.card",
+  "params": {
+   "card": "model"
+  }
+ },
+ "result": {
+  "card": {
+   "id": "model",
+   "title": {
+    "key": "thought.model.title",
+    "text": "This is how it will be computed",
+    "source": "app"
+   },
+   "note": {
+    "key": "model.note.one",
+    "text": "One solver is at work. It can run as it is, or open the row to change how it is solved.",
+    "source": "app"
+   },
+   "assumptions": [],
+   "rows": [
+    {
+     "id": "solver:heat",
+     "kind": "solver",
+     "name": {
+      "key": "model.plain.heat",
+      "text": "Heat",
+      "source": "app"
+     },
+     "line": {
+      "key": "model.row.line",
+      "text": "One temperature per part · heat.lumped · Kutu 1",
+      "source": "app",
+      "args": {
+       "level": "One temperature per part",
+       "level_key": "model.level.heat.lumped",
+       "method": "heat.lumped",
+       "method_id": "heat.lumped",
+       "parts": [
+        "Kutu 1"
+       ]
+      }
+     },
+     "pills": [
+      {
+       "id": "cost",
+       "text": {
+        "key": "model.cost",
+        "text": "at once",
+        "source": "app",
+        "args": {
+         "cost": "at once",
+         "cost_key": "model.cost.free",
+         "cost_id": "free"
+        }
+       },
+       "opens": null,
+       "tone": "muted"
+      }
+     ],
+     "status": "ok",
+     "refusal": null,
+     "highlight": {
+      "parts": [
+       "Kutu 1"
+      ],
+      "face": null
+     },
+     "can_remove": false,
+     "form": null,
+     "source": "domain",
+     "domain": 0,
+     "capability": "heat",
+     "method": "lumped",
+     "short": {
+      "key": "model.short.heat",
+      "text": "Heat",
+      "source": "app"
+     },
+     "real": "heat.lumped",
+     "summary": {
+      "key": "model.summary.heat",
+      "text": "How hot each part gets",
+      "source": "app"
+     },
+     "core": {
+      "label": {
+       "key": null,
+       "text": "Temperature - One temperature per body, conduction across contacts",
+       "source": "core",
+       "from": "g4study.Domain.label"
+      },
+      "why": {
+       "key": null,
+       "text": "you set how heat is solved here",
+       "source": "core",
+       "from": "g4study.Domain.why"
+      },
+      "limits": {
+       "key": null,
+       "text": "No gradient inside a body. Split it into layers to resolve one.",
+       "source": "core",
+       "from": "g4catalog.Method.limits"
+      }
+     },
+     "cadence": {
+      "key": "model.cadence",
+      "text": "every substep",
+      "source": "app",
+      "args": {
+       "cadence": "every substep",
+       "cadence_key": "model.cadence.substep",
+       "cadence_id": "substep"
+      }
+     },
+     "tier": "screening",
+     "cost_id": "free",
+     "runs_here": true,
+     "runs_here_why": null,
+     "switch": null,
+     "stand_in": null,
+     "lead_inputs": [
+      {
+       "name": "material:specific_heat",
+       "label": {
+        "key": "model.lead.material.specific_heat",
+        "text": "Specific heat",
+        "source": "app"
+       },
+       "from": "material",
+       "per_part": {
+        "Kutu 1": {
+         "value": 500.0,
+         "unit": "J/kg/K",
+         "tier": "measured"
+        }
+       },
+       "assumed": false,
+       "line": {
+        "key": "model.lead.from_material",
+        "text": "From each part's material: change it on the System card.",
+        "source": "app"
+       }
+      },
+      {
+       "name": "material:density",
+       "label": {
+        "key": "model.lead.material.density",
+        "text": "Density",
+        "source": "app"
+       },
+       "from": "material",
+       "per_part": {
+        "Kutu 1": {
+         "value": 8.0,
+         "unit": "g/cm3"
+        }
+       },
+       "assumed": false,
+       "line": {
+        "key": "model.lead.from_material",
+        "text": "From each part's material: change it on the System card.",
+        "source": "app"
+       }
+      }
+     ],
+     "other_settings": {
+      "key": "model.other_settings.other",
+      "text": "0 other settings",
+      "source": "app",
+      "args": {
+       "count": 0
+      },
+      "plural": {
+       "of": "model.other_settings",
+       "count": 0
+      }
+     },
+     "limits": {
+      "key": "model.limits.heat.lumped",
+      "text": "One number per part: it does not show differences inside the part.",
+      "source": "app"
+     },
+     "parts": [
+      "Kutu 1"
+     ],
+     "points_to": "engine/meshfem",
+     "points_to_text": {
+      "key": "model.points_to.mesh",
+      "text": "Solve it in three dimensions",
+      "source": "app"
+     },
+     "marks": {
+      "action": null,
+      "waiting": 0,
+      "proposed": 0,
+      "defaults": 2,
+      "estimates": 0,
+      "text": null
+     }
+    }
+   ],
+   "add": [
+    {
+     "id": "phenomenon",
+     "label": {
+      "key": "model.add",
+      "text": "Something else also happens",
+      "source": "app"
+     },
+     "asks": {
+      "key": "model.add.which_parts",
+      "text": "In which parts?",
+      "source": "app"
+     },
+     "available": true,
+     "offered": [
+      {
+       "id": "convection",
+       "label": {
+        "key": null,
+        "text": "Convective cooling",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "plain": {
+        "key": "model.plain.convection",
+        "text": "Fluid cooling",
+        "source": "app"
+       },
+       "core": {
+        "label": {
+         "key": null,
+         "text": "Convective cooling",
+         "source": "core",
+         "from": "g4catalog.Capability.label"
+        }
+       },
+       "field": "heat",
+       "applies_to": [
+        "Kutu 1"
+       ],
+       "available": true,
+       "why_not": null,
+       "note": null,
+       "in_study": false,
+       "sets_flags": []
+      },
+      {
+       "id": "radiative_exchange",
+       "label": {
+        "key": null,
+        "text": "Radiative heat transfer",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "plain": {
+        "key": "model.plain.radiative_exchange",
+        "text": "Radiated heat",
+        "source": "app"
+       },
+       "core": {
+        "label": {
+         "key": null,
+         "text": "Radiative heat transfer",
+         "source": "core",
+         "from": "g4catalog.Capability.label"
+        }
+       },
+       "field": "heat",
+       "applies_to": [
+        "Kutu 1"
+       ],
+       "available": true,
+       "why_not": null,
+       "note": null,
+       "in_study": false,
+       "sets_flags": []
+      },
+      {
+       "id": "phase_change",
+       "label": {
+        "key": null,
+        "text": "Melting and boiling",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "plain": {
+        "key": "model.plain.phase_change",
+        "text": "Melting and boiling",
+        "source": "app"
+       },
+       "core": {
+        "label": {
+         "key": null,
+         "text": "Melting and boiling",
+         "source": "core",
+         "from": "g4catalog.Capability.label"
+        }
+       },
+       "field": "heat",
+       "applies_to": [
+        "Kutu 1"
+       ],
+       "available": true,
+       "why_not": null,
+       "note": null,
+       "in_study": false,
+       "sets_flags": []
+      },
+      {
+       "id": "thermal_stress",
+       "label": {
+        "key": null,
+        "text": "Stress and strain",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "plain": {
+        "key": "model.plain.thermal_stress",
+        "text": "Thermal stress",
+        "source": "app"
+       },
+       "core": {
+        "label": {
+         "key": null,
+         "text": "Stress and strain",
+         "source": "core",
+         "from": "g4catalog.Capability.label"
+        }
+       },
+       "field": "mechanics",
+       "applies_to": [
+        "Kutu 1"
+       ],
+       "available": true,
+       "why_not": null,
+       "note": null,
+       "in_study": false,
+       "sets_flags": []
+      },
+      {
+       "id": "contact",
+       "label": {
+        "key": null,
+        "text": "Contact between touching bodies",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "plain": {
+        "key": "model.short.contact",
+        "text": "Contact",
+        "source": "app"
+       },
+       "core": {
+        "label": {
+         "key": null,
+         "text": "Contact between touching bodies",
+         "source": "core",
+         "from": "g4catalog.Capability.label"
+        }
+       },
+       "field": "mechanics",
+       "applies_to": [],
+       "available": false,
+       "why_not": {
+        "key": "model.add.nowhere",
+        "text": "Nothing here matches what it applies to (a part that touches another).",
+        "source": "app",
+        "args": {
+         "rule": "a part that touches another",
+         "rule_key": "applies.touches_something"
+        }
+       },
+       "note": null,
+       "in_study": false,
+       "sets_flags": []
+      },
+      {
+       "id": "creep",
+       "label": {
+        "key": null,
+        "text": "Creep",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "plain": {
+        "key": "model.plain.creep",
+        "text": "Creep",
+        "source": "app"
+       },
+       "core": {
+        "label": {
+         "key": null,
+         "text": "Creep",
+         "source": "core",
+         "from": "g4catalog.Capability.label"
+        }
+       },
+       "field": "mechanics",
+       "applies_to": [
+        "Kutu 1"
+       ],
+       "available": true,
+       "why_not": null,
+       "note": null,
+       "in_study": false,
+       "sets_flags": []
+      },
+      {
+       "id": "fatigue",
+       "label": {
+        "key": null,
+        "text": "Fatigue",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "plain": {
+        "key": "model.plain.fatigue",
+        "text": "Fatigue",
+        "source": "app"
+       },
+       "core": {
+        "label": {
+         "key": null,
+         "text": "Fatigue",
+         "source": "core",
+         "from": "g4catalog.Capability.label"
+        }
+       },
+       "field": "mechanics",
+       "applies_to": [
+        "Kutu 1"
+       ],
+       "available": true,
+       "why_not": null,
+       "note": null,
+       "in_study": false,
+       "sets_flags": []
+      },
+      {
+       "id": "crack_growth",
+       "label": {
+        "key": null,
+        "text": "Crack growth",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "plain": {
+        "key": "model.short.crack_growth",
+        "text": "Crack growth",
+        "source": "app"
+       },
+       "core": {
+        "label": {
+         "key": null,
+         "text": "Crack growth",
+         "source": "core",
+         "from": "g4catalog.Capability.label"
+        }
+       },
+       "field": "mechanics",
+       "applies_to": [
+        "Kutu 1"
+       ],
+       "available": true,
+       "why_not": null,
+       "note": null,
+       "in_study": false,
+       "sets_flags": []
+      },
+      {
+       "id": "embrittlement",
+       "label": {
+        "key": null,
+        "text": "Embrittlement",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "plain": {
+        "key": "model.short.embrittlement",
+        "text": "Embrittlement",
+        "source": "app"
+       },
+       "core": {
+        "label": {
+         "key": null,
+         "text": "Embrittlement",
+         "source": "core",
+         "from": "g4catalog.Capability.label"
+        }
+       },
+       "field": "mechanics",
+       "applies_to": [
+        "Kutu 1"
+       ],
+       "available": true,
+       "why_not": null,
+       "note": null,
+       "in_study": false,
+       "sets_flags": []
+      },
+      {
+       "id": "flow_network",
+       "label": {
+        "key": null,
+        "text": "Flow between bodies",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "plain": {
+        "key": "model.short.flow_network",
+        "text": "Flow network",
+        "source": "app"
+       },
+       "core": {
+        "label": {
+         "key": null,
+         "text": "Flow between bodies",
+         "source": "core",
+         "from": "g4catalog.Capability.label"
+        }
+       },
+       "field": "fluids",
+       "applies_to": [],
+       "available": false,
+       "why_not": {
+        "key": "model.add.nowhere",
+        "text": "Nothing here matches what it applies to (a fluid part).",
+        "source": "app",
+        "args": {
+         "rule": "a fluid part",
+         "rule_key": "applies.fluid"
+        }
+       },
+       "note": null,
+       "in_study": false,
+       "sets_flags": []
+      },
+      {
+       "id": "two_phase",
+       "label": {
+        "key": null,
+        "text": "Boiling",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "plain": {
+        "key": "model.short.two_phase",
+        "text": "Boiling",
+        "source": "app"
+       },
+       "core": {
+        "label": {
+         "key": null,
+         "text": "Boiling",
+         "source": "core",
+         "from": "g4catalog.Capability.label"
+        }
+       },
+       "field": "fluids",
+       "applies_to": [],
+       "available": false,
+       "why_not": {
+        "key": "model.add.nowhere",
+        "text": "Nothing here matches what it applies to (a liquid part).",
+        "source": "app",
+        "args": {
+         "rule": "a liquid part",
+         "rule_key": "applies.liquid"
+        }
+       },
+       "note": null,
+       "in_study": false,
+       "sets_flags": []
+      },
+      {
+       "id": "wake_field",
+       "label": {
+        "key": null,
+        "text": "Wakes between machines",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "plain": {
+        "key": "model.plain.wake_field",
+        "text": "Wakes between machines",
+        "source": "app"
+       },
+       "core": {
+        "label": {
+         "key": null,
+         "text": "Wakes between machines",
+         "source": "core",
+         "from": "g4catalog.Capability.label"
+        }
+       },
+       "field": "fluids",
+       "applies_to": [
+        "Kutu 1"
+       ],
+       "available": true,
+       "why_not": null,
+       "note": null,
+       "in_study": false,
+       "sets_flags": []
+      },
+      {
+       "id": "chemistry",
+       "label": {
+        "key": null,
+        "text": "Chemical reactions",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "plain": {
+        "key": "model.short.chemistry",
+        "text": "Chemistry",
+        "source": "app"
+       },
+       "core": {
+        "label": {
+         "key": null,
+         "text": "Chemical reactions",
+         "source": "core",
+         "from": "g4catalog.Capability.label"
+        }
+       },
+       "field": "chemistry",
+       "applies_to": [
+        "Kutu 1"
+       ],
+       "available": true,
+       "why_not": null,
+       "note": null,
+       "in_study": false,
+       "sets_flags": []
+      },
+      {
+       "id": "radiolysis",
+       "label": {
+        "key": null,
+        "text": "Radiolysis",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "plain": {
+        "key": "model.short.radiolysis",
+        "text": "Radiolysis",
+        "source": "app"
+       },
+       "core": {
+        "label": {
+         "key": null,
+         "text": "Radiolysis",
+         "source": "core",
+         "from": "g4catalog.Capability.label"
+        }
+       },
+       "field": "chemistry",
+       "applies_to": [
+        "Kutu 1"
+       ],
+       "available": true,
+       "why_not": null,
+       "note": null,
+       "in_study": false,
+       "sets_flags": []
+      },
+      {
+       "id": "corrosion",
+       "label": {
+        "key": null,
+        "text": "Corrosion",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "plain": {
+        "key": "model.plain.corrosion",
+        "text": "Corrosion",
+        "source": "app"
+       },
+       "core": {
+        "label": {
+         "key": null,
+         "text": "Corrosion",
+         "source": "core",
+         "from": "g4catalog.Capability.label"
+        }
+       },
+       "field": "chemistry",
+       "applies_to": [
+        "Kutu 1"
+       ],
+       "available": true,
+       "why_not": null,
+       "note": null,
+       "in_study": false,
+       "sets_flags": []
+      },
+      {
+       "id": "combustion",
+       "label": {
+        "key": null,
+        "text": "Combustion",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "plain": {
+        "key": "model.plain.combustion",
+        "text": "Heat-giving reaction",
+        "source": "app"
+       },
+       "core": {
+        "label": {
+         "key": null,
+         "text": "Combustion",
+         "source": "core",
+         "from": "g4catalog.Capability.label"
+        }
+       },
+       "field": "chemistry",
+       "applies_to": [
+        "Kutu 1"
+       ],
+       "available": true,
+       "why_not": null,
+       "note": {
+        "key": "model.add.combustion.note",
+        "text": "On a solid part it holds only where its fuel is in that part.",
+        "source": "app"
+       },
+       "in_study": false,
+       "sets_flags": [],
+       "form": {
+        "sections": [
+         {
+          "id": "add",
+          "label": {
+           "key": "model.add",
+           "text": "Something else also happens",
+           "source": "app"
+          },
+          "fields": [
+           {
+            "id": "parts",
+            "label": {
+             "key": "model.add.which_parts",
+             "text": "In which parts?",
+             "source": "app"
+            },
+            "kind": "parts",
+            "value": [
+             "Kutu 1"
+            ],
+            "unit": null,
+            "units": [],
+            "default": null,
+            "required": false,
+            "assumed": false,
+            "from": "you",
+            "hint": null,
+            "help": null,
+            "minimum": null,
+            "maximum": null,
+            "choices": [
+             {
+              "id": "Kutu 1",
+              "label": {
+               "key": null,
+               "text": "Kutu 1",
+               "source": "study"
+              }
+             }
+            ]
+           },
+           {
+            "id": "fuel",
+            "label": {
+             "key": "model.add.fuel.label",
+             "text": "Fuel",
+             "source": "app"
+            },
+            "kind": "choice",
+            "value": null,
+            "unit": null,
+            "units": [],
+            "default": null,
+            "required": true,
+            "assumed": false,
+            "from": "you",
+            "hint": null,
+            "help": {
+             "key": "model.add.fuel.help",
+             "text": "What burns: one of the species the chosen parts are made of. Each choice says which parts hold it; it must be in every part it burns in.",
+             "source": "app"
+            },
+            "minimum": null,
+            "maximum": null,
+            "choices": [
+             {
+              "id": "Iron",
+              "label": {
+               "key": null,
+               "text": "Iron",
+               "source": "study",
+               "from": "the part's own species"
+              },
+              "parts": [
+               "Kutu 1"
+              ]
+             },
+             {
+              "id": "Chromium",
+              "label": {
+               "key": null,
+               "text": "Chromium",
+               "source": "study",
+               "from": "the part's own species"
+              },
+              "parts": [
+               "Kutu 1"
+              ]
+             },
+             {
+              "id": "Nickel",
+              "label": {
+               "key": null,
+               "text": "Nickel",
+               "source": "study",
+               "from": "the part's own species"
+              },
+              "parts": [
+               "Kutu 1"
+              ]
+             },
+             {
+              "id": "Molybdenum",
+              "label": {
+               "key": null,
+               "text": "Molybdenum",
+               "source": "study",
+               "from": "the part's own species"
+              },
+              "parts": [
+               "Kutu 1"
+              ]
+             },
+             {
+              "id": "Manganese",
+              "label": {
+               "key": null,
+               "text": "Manganese",
+               "source": "study",
+               "from": "the part's own species"
+              },
+              "parts": [
+               "Kutu 1"
+              ]
+             },
+             {
+              "id": "Silicon",
+              "label": {
+               "key": null,
+               "text": "Silicon",
+               "source": "study",
+               "from": "the part's own species"
+              },
+              "parts": [
+               "Kutu 1"
+              ]
+             }
+            ]
+           },
+           {
+            "id": "Ea",
+            "label": {
+             "key": "model.lead.combustion.global_rate.Ea",
+             "text": "Activation energy",
+             "source": "app"
+            },
+            "kind": "number_unit",
+            "value": 120000.0,
+            "unit": "J/mol",
+            "units": [
+             "J/mol"
+            ],
+            "default": 120000.0,
+            "required": false,
+            "assumed": true,
+            "from": "catalogue",
+            "hint": null,
+            "help": null,
+            "minimum": 0.0,
+            "maximum": null,
+            "choices": null,
+            "core": {
+             "label": {
+              "key": null,
+              "text": "Activation energy",
+              "source": "core",
+              "from": "g4system.Param.label"
+             },
+             "help": {
+              "key": null,
+              "text": "With the prefactor, this sets the onset temperature.",
+              "source": "core",
+              "from": "g4system.Param.help"
+             }
+            }
+           },
+           {
+            "id": "heat_of_reaction",
+            "label": {
+             "key": "model.lead.combustion.global_rate.heat_of_reaction",
+             "text": "Heat of reaction",
+             "source": "app"
+            },
+            "kind": "number_unit",
+            "value": 400000.0,
+            "unit": "J/mol",
+            "units": [
+             "J/mol"
+            ],
+            "default": 400000.0,
+            "required": false,
+            "assumed": true,
+            "from": "catalogue",
+            "hint": null,
+            "help": null,
+            "minimum": 0.0,
+            "maximum": null,
+            "choices": null,
+            "core": {
+             "label": {
+              "key": null,
+              "text": "Heat of reaction",
+              "source": "core",
+              "from": "g4system.Param.label"
+             },
+             "help": {
+              "key": null,
+              "text": "Per mole of fuel. Against the body's heat capacity this is the adiabatic temperature rise, and whether it runs away.",
+              "source": "core",
+              "from": "g4system.Param.help"
+             }
+            }
+           },
+           {
+            "id": "A",
+            "label": {
+             "key": "model.lead.combustion.global_rate.A",
+             "text": "Pre-exponential factor",
+             "source": "app"
+            },
+            "kind": "number",
+            "value": 10000000000.0,
+            "unit": null,
+            "units": [],
+            "default": 10000000000.0,
+            "required": false,
+            "assumed": true,
+            "from": "catalogue",
+            "hint": null,
+            "help": null,
+            "minimum": 0.0,
+            "maximum": null,
+            "choices": null,
+            "core": {
+             "label": {
+              "key": null,
+              "text": "Pre-exponential",
+              "source": "core",
+              "from": "g4system.Param.label"
+             },
+             "help": null
+            }
+           }
+          ],
+          "info": [
+           {
+            "key": "model.add.combustion.note",
+            "text": "On a solid part it holds only where its fuel is in that part.",
+            "source": "app"
+           }
+          ]
+         }
+        ],
+        "method": "phenomenon.add",
+        "params": {
+         "capability": "combustion"
+        },
+        "focus": "fuel"
+       }
+      },
+      {
+       "id": "species_transport",
+       "label": {
+        "key": null,
+        "text": "Species moving between bodies",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "plain": {
+        "key": "model.short.species_transport",
+        "text": "Species transport",
+        "source": "app"
+       },
+       "core": {
+        "label": {
+         "key": null,
+         "text": "Species moving between bodies",
+         "source": "core",
+         "from": "g4catalog.Capability.label"
+        }
+       },
+       "field": "materials",
+       "applies_to": [],
+       "available": false,
+       "why_not": {
+        "key": "model.add.nowhere",
+        "text": "Nothing here matches what it applies to (a part that touches another).",
+        "source": "app",
+        "args": {
+         "rule": "a part that touches another",
+         "rule_key": "applies.touches_something"
+        }
+       },
+       "note": null,
+       "in_study": false,
+       "sets_flags": []
+      },
+      {
+       "id": "species_field",
+       "label": {
+        "key": null,
+        "text": "Composition inside a body",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "plain": {
+        "key": "model.short.species_field",
+        "text": "Composition",
+        "source": "app"
+       },
+       "core": {
+        "label": {
+         "key": null,
+         "text": "Composition inside a body",
+         "source": "core",
+         "from": "g4catalog.Capability.label"
+        }
+       },
+       "field": "materials",
+       "applies_to": [
+        "Kutu 1"
+       ],
+       "available": true,
+       "why_not": null,
+       "note": null,
+       "in_study": false,
+       "sets_flags": []
+      },
+      {
+       "id": "material_state",
+       "label": {
+        "key": null,
+        "text": "Properties that follow composition",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "plain": {
+        "key": "model.short.material_state",
+        "text": "Material state",
+        "source": "app"
+       },
+       "core": {
+        "label": {
+         "key": null,
+         "text": "Properties that follow composition",
+         "source": "core",
+         "from": "g4catalog.Capability.label"
+        }
+       },
+       "field": "materials",
+       "applies_to": [
+        "Kutu 1"
+       ],
+       "available": true,
+       "why_not": null,
+       "note": null,
+       "in_study": false,
+       "sets_flags": []
+      },
+      {
+       "id": "lattice_damage",
+       "label": {
+        "key": null,
+        "text": "Displacement damage",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "plain": {
+        "key": "model.plain.lattice_damage",
+        "text": "Lattice damage",
+        "source": "app"
+       },
+       "core": {
+        "label": {
+         "key": null,
+         "text": "Displacement damage",
+         "source": "core",
+         "from": "g4catalog.Capability.label"
+        }
+       },
+       "field": "materials",
+       "applies_to": [
+        "Kutu 1"
+       ],
+       "available": true,
+       "why_not": null,
+       "note": null,
+       "in_study": false,
+       "sets_flags": [
+        "damage"
+       ]
+      },
+      {
+       "id": "defect_kinetics",
+       "label": {
+        "key": null,
+        "text": "Defect evolution",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "plain": {
+        "key": "model.short.defect_kinetics",
+        "text": "Defects",
+        "source": "app"
+       },
+       "core": {
+        "label": {
+         "key": null,
+         "text": "Defect evolution",
+         "source": "core",
+         "from": "g4catalog.Capability.label"
+        }
+       },
+       "field": "materials",
+       "applies_to": [
+        "Kutu 1"
+       ],
+       "available": true,
+       "why_not": null,
+       "note": null,
+       "in_study": false,
+       "sets_flags": [
+        "damage",
+        "defect_kinetics"
+       ]
+      },
+      {
+       "id": "gas_release",
+       "label": {
+        "key": null,
+        "text": "Gas generation and release",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "plain": {
+        "key": "model.short.gas_release",
+        "text": "Gas release",
+        "source": "app"
+       },
+       "core": {
+        "label": {
+         "key": null,
+         "text": "Gas generation and release",
+         "source": "core",
+         "from": "g4catalog.Capability.label"
+        }
+       },
+       "field": "materials",
+       "applies_to": [
+        "Kutu 1"
+       ],
+       "available": true,
+       "why_not": null,
+       "note": null,
+       "in_study": false,
+       "sets_flags": []
+      },
+      {
+       "id": "phase_transformation",
+       "label": {
+        "key": null,
+        "text": "Phase change in a solid",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "plain": {
+        "key": "model.short.phase_transformation",
+        "text": "Phase change in a solid",
+        "source": "app"
+       },
+       "core": {
+        "label": {
+         "key": null,
+         "text": "Phase change in a solid",
+         "source": "core",
+         "from": "g4catalog.Capability.label"
+        }
+       },
+       "field": "materials",
+       "applies_to": [
+        "Kutu 1"
+       ],
+       "available": true,
+       "why_not": null,
+       "note": null,
+       "in_study": false,
+       "sets_flags": []
+      },
+      {
+       "id": "grain_growth",
+       "label": {
+        "key": null,
+        "text": "Grain growth",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "plain": {
+        "key": "model.short.grain_growth",
+        "text": "Grain growth",
+        "source": "app"
+       },
+       "core": {
+        "label": {
+         "key": null,
+         "text": "Grain growth",
+         "source": "core",
+         "from": "g4catalog.Capability.label"
+        }
+       },
+       "field": "materials",
+       "applies_to": [
+        "Kutu 1"
+       ],
+       "available": true,
+       "why_not": null,
+       "note": null,
+       "in_study": false,
+       "sets_flags": []
+      },
+      {
+       "id": "ablation",
+       "label": {
+        "key": null,
+        "text": "Ablation",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "plain": {
+        "key": "model.short.ablation",
+        "text": "Ablation",
+        "source": "app"
+       },
+       "core": {
+        "label": {
+         "key": null,
+         "text": "Ablation",
+         "source": "core",
+         "from": "g4catalog.Capability.label"
+        }
+       },
+       "field": "materials",
+       "applies_to": [
+        "Kutu 1"
+       ],
+       "available": true,
+       "why_not": null,
+       "note": null,
+       "in_study": false,
+       "sets_flags": []
+      },
+      {
+       "id": "radiation_field",
+       "label": {
+        "key": null,
+        "text": "Radiation reaching each body",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "plain": {
+        "key": "model.short.radiation_field",
+        "text": "Radiation field",
+        "source": "app"
+       },
+       "core": {
+        "label": {
+         "key": null,
+         "text": "Radiation reaching each body",
+         "source": "core",
+         "from": "g4catalog.Capability.label"
+        }
+       },
+       "field": "nuclear",
+       "applies_to": [
+        "Kutu 1"
+       ],
+       "available": true,
+       "why_not": null,
+       "note": null,
+       "in_study": false,
+       "sets_flags": []
+      },
+      {
+       "id": "neutronics",
+       "label": {
+        "key": null,
+        "text": "Neutron flux and criticality",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "plain": {
+        "key": "model.plain.neutronics",
+        "text": "Reactor power",
+        "source": "app"
+       },
+       "core": {
+        "label": {
+         "key": null,
+         "text": "Neutron flux and criticality",
+         "source": "core",
+         "from": "g4catalog.Capability.label"
+        }
+       },
+       "field": "nuclear",
+       "applies_to": [],
+       "available": false,
+       "why_not": {
+        "key": "model.add.nowhere",
+        "text": "Nothing here matches what it applies to (a part with fissile matter).",
+        "source": "app",
+        "args": {
+         "rule": "a part with fissile matter",
+         "rule_key": "applies.fissile"
+        }
+       },
+       "note": null,
+       "in_study": false,
+       "sets_flags": []
+      },
+      {
+       "id": "depletion",
+       "label": {
+        "key": null,
+        "text": "Burnup and inventory",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "plain": {
+        "key": "model.short.depletion",
+        "text": "Burnup",
+        "source": "app"
+       },
+       "core": {
+        "label": {
+         "key": null,
+         "text": "Burnup and inventory",
+         "source": "core",
+         "from": "g4catalog.Capability.label"
+        }
+       },
+       "field": "nuclear",
+       "applies_to": [
+        "Kutu 1"
+       ],
+       "available": true,
+       "why_not": null,
+       "note": null,
+       "in_study": false,
+       "sets_flags": []
+      },
+      {
+       "id": "decay_heat",
+       "label": {
+        "key": null,
+        "text": "Decay heat",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "plain": {
+        "key": "model.short.decay_heat",
+        "text": "Decay heat",
+        "source": "app"
+       },
+       "core": {
+        "label": {
+         "key": null,
+         "text": "Decay heat",
+         "source": "core",
+         "from": "g4catalog.Capability.label"
+        }
+       },
+       "field": "nuclear",
+       "applies_to": [
+        "Kutu 1"
+       ],
+       "available": true,
+       "why_not": null,
+       "note": null,
+       "in_study": false,
+       "sets_flags": []
+      },
+      {
+       "id": "shielding_dose",
+       "label": {
+        "key": null,
+        "text": "Dose to people",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "plain": {
+        "key": "model.short.shielding_dose",
+        "text": "Dose to people",
+        "source": "app"
+       },
+       "core": {
+        "label": {
+         "key": null,
+         "text": "Dose to people",
+         "source": "core",
+         "from": "g4catalog.Capability.label"
+        }
+       },
+       "field": "nuclear",
+       "applies_to": [
+        "Kutu 1"
+       ],
+       "available": true,
+       "why_not": null,
+       "note": null,
+       "in_study": false,
+       "sets_flags": []
+      },
+      {
+       "id": "joule_heating",
+       "label": {
+        "key": null,
+        "text": "Electrical heating",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "plain": {
+        "key": "model.short.joule_heating",
+        "text": "Joule heating",
+        "source": "app"
+       },
+       "core": {
+        "label": {
+         "key": null,
+         "text": "Electrical heating",
+         "source": "core",
+         "from": "g4catalog.Capability.label"
+        }
+       },
+       "field": "electrical",
+       "applies_to": [
+        "Kutu 1"
+       ],
+       "available": true,
+       "why_not": null,
+       "note": null,
+       "in_study": false,
+       "sets_flags": []
+      },
+      {
+       "id": "semiconductor_damage",
+       "label": {
+        "key": null,
+        "text": "Electronics degradation",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "plain": {
+        "key": "model.short.semiconductor_damage",
+        "text": "Electronics damage",
+        "source": "app"
+       },
+       "core": {
+        "label": {
+         "key": null,
+         "text": "Electronics degradation",
+         "source": "core",
+         "from": "g4catalog.Capability.label"
+        }
+       },
+       "field": "electrical",
+       "applies_to": [
+        "Kutu 1"
+       ],
+       "available": true,
+       "why_not": null,
+       "note": null,
+       "in_study": false,
+       "sets_flags": []
+      },
+      {
+       "id": "battery_ageing",
+       "label": {
+        "key": null,
+        "text": "Battery ageing",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "plain": {
+        "key": "model.short.battery_ageing",
+        "text": "Battery ageing",
+        "source": "app"
+       },
+       "core": {
+        "label": {
+         "key": null,
+         "text": "Battery ageing",
+         "source": "core",
+         "from": "g4catalog.Capability.label"
+        }
+       },
+       "field": "electrical",
+       "applies_to": [
+        "Kutu 1"
+       ],
+       "available": true,
+       "why_not": null,
+       "note": null,
+       "in_study": false,
+       "sets_flags": []
+      },
+      {
+       "id": "dispersion",
+       "label": {
+        "key": null,
+        "text": "Release and dispersion",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "plain": {
+        "key": "model.short.dispersion",
+        "text": "Dispersion",
+        "source": "app"
+       },
+       "core": {
+        "label": {
+         "key": null,
+         "text": "Release and dispersion",
+         "source": "core",
+         "from": "g4catalog.Capability.label"
+        }
+       },
+       "field": "environment",
+       "applies_to": [
+        "Kutu 1"
+       ],
+       "available": true,
+       "why_not": null,
+       "note": null,
+       "in_study": false,
+       "sets_flags": []
+      },
+      {
+       "id": "control_loop",
+       "label": {
+        "key": null,
+        "text": "Control",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "plain": {
+        "key": "model.short.control_loop",
+        "text": "Control",
+        "source": "app"
+       },
+       "core": {
+        "label": {
+         "key": null,
+         "text": "Control",
+         "source": "core",
+         "from": "g4catalog.Capability.label"
+        }
+       },
+       "field": "control",
+       "applies_to": [
+        "Kutu 1"
+       ],
+       "available": true,
+       "why_not": null,
+       "note": null,
+       "in_study": false,
+       "sets_flags": []
+      },
+      {
+       "id": "motion",
+       "label": {
+        "key": null,
+        "text": "Movement",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "plain": {
+        "key": "model.short.motion",
+        "text": "Motion",
+        "source": "app"
+       },
+       "core": {
+        "label": {
+         "key": null,
+         "text": "Movement",
+         "source": "core",
+         "from": "g4catalog.Capability.label"
+        }
+       },
+       "field": "control",
+       "applies_to": [
+        "Kutu 1"
+       ],
+       "available": true,
+       "why_not": null,
+       "note": null,
+       "in_study": false,
+       "sets_flags": []
+      },
+      {
+       "id": "trips",
+       "label": {
+        "key": null,
+        "text": "Trips and interlocks",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "plain": {
+        "key": "model.plain.trips",
+        "text": "Trip",
+        "source": "app"
+       },
+       "core": {
+        "label": {
+         "key": null,
+         "text": "Trips and interlocks",
+         "source": "core",
+         "from": "g4catalog.Capability.label"
+        }
+       },
+       "field": "control",
+       "applies_to": [
+        "Kutu 1"
+       ],
+       "available": true,
+       "why_not": null,
+       "note": null,
+       "in_study": false,
+       "sets_flags": []
+      },
+      {
+       "id": "reliability",
+       "label": {
+        "key": null,
+        "text": "Failure and availability",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "plain": {
+        "key": "model.short.reliability",
+        "text": "Reliability",
+        "source": "app"
+       },
+       "core": {
+        "label": {
+         "key": null,
+         "text": "Failure and availability",
+         "source": "core",
+         "from": "g4catalog.Capability.label"
+        }
+       },
+       "field": "reliability",
+       "applies_to": [
+        "Kutu 1"
+       ],
+       "available": true,
+       "why_not": null,
+       "note": null,
+       "in_study": false,
+       "sets_flags": []
+      },
+      {
+       "id": "conservation",
+       "label": {
+        "key": null,
+        "text": "Whether the accounting closed",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "plain": {
+        "key": "model.short.conservation",
+        "text": "Accounting",
+        "source": "app"
+       },
+       "core": {
+        "label": {
+         "key": null,
+         "text": "Whether the accounting closed",
+         "source": "core",
+         "from": "g4catalog.Capability.label"
+        }
+       },
+       "field": "reliability",
+       "applies_to": [
+        "Kutu 1"
+       ],
+       "available": true,
+       "why_not": null,
+       "note": null,
+       "in_study": false,
+       "sets_flags": []
+      },
+      {
+       "id": "cost",
+       "label": {
+        "key": null,
+        "text": "Cost",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "plain": {
+        "key": "model.short.cost",
+        "text": "Cost",
+        "source": "app"
+       },
+       "core": {
+        "label": {
+         "key": null,
+         "text": "Cost",
+         "source": "core",
+         "from": "g4catalog.Capability.label"
+        }
+       },
+       "field": "economics",
+       "applies_to": [
+        "Kutu 1"
+       ],
+       "available": false,
+       "why_not": {
+        "key": "model.not_built",
+        "text": "Not built yet: nothing here computes it.",
+        "source": "app"
+       },
+       "note": null,
+       "in_study": false,
+       "sets_flags": []
+      },
+      {
+       "id": "waste",
+       "label": {
+        "key": null,
+        "text": "Waste",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "plain": {
+        "key": "model.short.waste",
+        "text": "Waste",
+        "source": "app"
+       },
+       "core": {
+        "label": {
+         "key": null,
+         "text": "Waste",
+         "source": "core",
+         "from": "g4catalog.Capability.label"
+        }
+       },
+       "field": "economics",
+       "applies_to": [
+        "Kutu 1"
+       ],
+       "available": false,
+       "why_not": {
+        "key": "model.not_built",
+        "text": "Not built yet: nothing here computes it.",
+        "source": "app"
+       },
+       "note": null,
+       "in_study": false,
+       "sets_flags": []
+      },
+      {
+       "id": "biological_response",
+       "label": {
+        "key": null,
+        "text": "Dose response",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "plain": {
+        "key": "model.short.biological_response",
+        "text": "Dose response",
+        "source": "app"
+       },
+       "core": {
+        "label": {
+         "key": null,
+         "text": "Dose response",
+         "source": "core",
+         "from": "g4catalog.Capability.label"
+        }
+       },
+       "field": "biology",
+       "applies_to": [
+        "Kutu 1"
+       ],
+       "available": true,
+       "why_not": null,
+       "note": null,
+       "in_study": false,
+       "sets_flags": []
+      },
+      {
+       "id": "electrophysiology",
+       "label": {
+        "key": null,
+        "text": "Excitable tissue",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "plain": {
+        "key": "model.short.electrophysiology",
+        "text": "Excitable tissue",
+        "source": "app"
+       },
+       "core": {
+        "label": {
+         "key": null,
+         "text": "Excitable tissue",
+         "source": "core",
+         "from": "g4catalog.Capability.label"
+        }
+       },
+       "field": "biology",
+       "applies_to": [
+        "Kutu 1"
+       ],
+       "available": true,
+       "why_not": null,
+       "note": null,
+       "in_study": false,
+       "sets_flags": []
+      },
+      {
+       "id": "population_dynamics",
+       "label": {
+        "key": null,
+        "text": "A growing population",
+        "source": "core",
+        "from": "g4catalog.Capability.label"
+       },
+       "plain": {
+        "key": "model.short.population_dynamics",
+        "text": "Population",
+        "source": "app"
+       },
+       "core": {
+        "label": {
+         "key": null,
+         "text": "A growing population",
+         "source": "core",
+         "from": "g4catalog.Capability.label"
+        }
+       },
+       "field": "biology",
+       "applies_to": [
+        "Kutu 1"
+       ],
+       "available": true,
+       "why_not": null,
+       "note": null,
+       "in_study": false,
+       "sets_flags": []
+      }
+     ]
+    },
+    {
+     "id": "solver",
+     "label": {
+      "key": "model.connect",
+      "text": "Connect a solver",
+      "source": "app"
+     },
+     "available": true,
+     "offered": [
+      {
+       "id": "formula",
+       "label": {
+        "key": "model.connect.formula",
+        "text": "Your own formula in place of a solver",
+        "source": "app"
+       },
+       "help": {
+        "key": "model.connect.formula.help",
+        "text": "Stands in for the program: what it gives, as a formula of what it reads. Shown in the results as your statement.",
+        "source": "app"
+       },
+       "available": true,
+       "writes": "engine_uses: a use with `formulas` and `needs` (an analytic stand-in)",
+       "method": "solver.add",
+       "form": {
+        "kind": "formula",
+        "engines": [
+         {
+          "id": "openmc",
+          "label": {
+           "key": "model.engine.openmc",
+           "text": "OpenMC",
+           "source": "app"
+          },
+          "modes": [
+           {
+            "id": "precompute",
+            "label": {
+             "key": "model.usage.precompute",
+             "text": "once, before the clock starts",
+             "source": "app"
+            },
+            "produces": [
+             {
+              "id": "neutron_flux",
+              "quantity_id": "neutron_flux",
+              "label": {
+               "key": null,
+               "text": "Neutron flux",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "neutron_flux",
+               "quantity_id": "neutron_flux"
+              }
+             },
+             {
+              "id": "k_eff",
+              "quantity_id": "k_eff",
+              "label": {
+               "key": null,
+               "text": "Effective multiplication factor",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "k_eff",
+               "quantity_id": "k_eff"
+              }
+             },
+             {
+              "id": "beta_eff",
+              "quantity_id": "beta_eff",
+              "label": {
+               "key": null,
+               "text": "Effective delayed neutron fraction",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "beta_eff",
+               "quantity_id": "beta_eff"
+              }
+             },
+             {
+              "id": "generation_time",
+              "quantity_id": "generation_time",
+              "label": {
+               "key": null,
+               "text": "Neutron generation time",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "generation_time",
+               "quantity_id": "generation_time"
+              }
+             }
+            ]
+           },
+           {
+            "id": "per_step",
+            "label": {
+             "key": "model.usage.per_step",
+             "text": "every step, inputs held",
+             "source": "app"
+            },
+            "produces": [
+             {
+              "id": "neutron_flux",
+              "quantity_id": "neutron_flux",
+              "label": {
+               "key": null,
+               "text": "Neutron flux",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "neutron_flux",
+               "quantity_id": "neutron_flux"
+              }
+             },
+             {
+              "id": "power_density",
+              "quantity_id": "power_density",
+              "label": {
+               "key": null,
+               "text": "Fission power per volume",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "power_density",
+               "quantity_id": "power_density"
+              }
+             },
+             {
+              "id": "heat_source",
+              "quantity_id": "heat_source",
+              "label": {
+               "key": null,
+               "text": "heat source",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "heat_source",
+               "quantity_id": "heat_source"
+              }
+             },
+             {
+              "id": "k_eff",
+              "quantity_id": "k_eff",
+              "label": {
+               "key": null,
+               "text": "Effective multiplication factor",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "k_eff",
+               "quantity_id": "k_eff"
+              }
+             },
+             {
+              "id": "k_live",
+              "quantity_id": "k_live",
+              "label": {
+               "key": null,
+               "text": "k live",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "k_live",
+               "quantity_id": "k_live"
+              }
+             },
+             {
+              "id": "k_live_sigma",
+              "quantity_id": "k_live_sigma",
+              "label": {
+               "key": null,
+               "text": "k live sigma",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "k_live_sigma",
+               "quantity_id": "k_live_sigma"
+              }
+             }
+            ]
+           },
+           {
+            "id": "post",
+            "label": {
+             "key": "model.usage.post",
+             "text": "once, on the final state",
+             "source": "app"
+            },
+            "produces": [
+             {
+              "id": "neutron_flux",
+              "quantity_id": "neutron_flux",
+              "label": {
+               "key": null,
+               "text": "Neutron flux",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "neutron_flux",
+               "quantity_id": "neutron_flux"
+              }
+             },
+             {
+              "id": "k_eff",
+              "quantity_id": "k_eff",
+              "label": {
+               "key": null,
+               "text": "Effective multiplication factor",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "k_eff",
+               "quantity_id": "k_eff"
+              }
+             },
+             {
+              "id": "activity",
+              "quantity_id": "activity",
+              "label": {
+               "key": null,
+               "text": "activity",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "activity",
+               "quantity_id": "activity"
+              }
+             },
+             {
+              "id": "decay_heat",
+              "quantity_id": "decay_heat",
+              "label": {
+               "key": null,
+               "text": "Decay heat",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "decay_heat",
+               "quantity_id": "decay_heat"
+              }
+             },
+             {
+              "id": "beta_eff",
+              "quantity_id": "beta_eff",
+              "label": {
+               "key": null,
+               "text": "Effective delayed neutron fraction",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "beta_eff",
+               "quantity_id": "beta_eff"
+              }
+             },
+             {
+              "id": "generation_time",
+              "quantity_id": "generation_time",
+              "label": {
+               "key": null,
+               "text": "Neutron generation time",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "generation_time",
+               "quantity_id": "generation_time"
+              }
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "id": "fem",
+          "label": {
+           "key": "model.engine.fem",
+           "text": "CalculiX",
+           "source": "app"
+          },
+          "modes": [
+           {
+            "id": "per_step",
+            "label": {
+             "key": "model.usage.per_step",
+             "text": "every step, inputs held",
+             "source": "app"
+            },
+            "produces": [
+             {
+              "id": "stress_vm",
+              "quantity_id": "stress_vm",
+              "label": {
+               "key": null,
+               "text": "Von Mises equivalent stress",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "stress_vm",
+               "quantity_id": "stress_vm"
+              }
+             },
+             {
+              "id": "stress",
+              "quantity_id": "stress",
+              "label": {
+               "key": null,
+               "text": "stress",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "stress",
+               "quantity_id": "stress"
+              }
+             },
+             {
+              "id": "strain",
+              "quantity_id": "strain",
+              "label": {
+               "key": null,
+               "text": "Total strain",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "strain",
+               "quantity_id": "strain"
+              }
+             },
+             {
+              "id": "displacement",
+              "quantity_id": "displacement",
+              "label": {
+               "key": null,
+               "text": "displacement",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "displacement",
+               "quantity_id": "displacement"
+              }
+             },
+             {
+              "id": "displacement_vector",
+              "quantity_id": "displacement_vector",
+              "label": {
+               "key": null,
+               "text": "displacement vector",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "displacement_vector",
+               "quantity_id": "displacement_vector"
+              }
+             },
+             {
+              "id": "temperature",
+              "quantity_id": "temperature",
+              "label": {
+               "key": null,
+               "text": "temperature",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "temperature",
+               "quantity_id": "temperature"
+              }
+             }
+            ]
+           },
+           {
+            "id": "post",
+            "label": {
+             "key": "model.usage.post",
+             "text": "once, on the final state",
+             "source": "app"
+            },
+            "produces": [
+             {
+              "id": "stress_vm",
+              "quantity_id": "stress_vm",
+              "label": {
+               "key": null,
+               "text": "Von Mises equivalent stress",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "stress_vm",
+               "quantity_id": "stress_vm"
+              }
+             },
+             {
+              "id": "stress",
+              "quantity_id": "stress",
+              "label": {
+               "key": null,
+               "text": "stress",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "stress",
+               "quantity_id": "stress"
+              }
+             },
+             {
+              "id": "displacement",
+              "quantity_id": "displacement",
+              "label": {
+               "key": null,
+               "text": "displacement",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "displacement",
+               "quantity_id": "displacement"
+              }
+             },
+             {
+              "id": "displacement_vector",
+              "quantity_id": "displacement_vector",
+              "label": {
+               "key": null,
+               "text": "displacement vector",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "displacement_vector",
+               "quantity_id": "displacement_vector"
+              }
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "id": "cfd",
+          "label": {
+           "key": "model.engine.cfd",
+           "text": "OpenFOAM",
+           "source": "app"
+          },
+          "modes": [
+           {
+            "id": "precompute",
+            "label": {
+             "key": "model.usage.precompute",
+             "text": "once, before the clock starts",
+             "source": "app"
+            },
+            "produces": [
+             {
+              "id": "htc",
+              "quantity_id": "htc",
+              "label": {
+               "key": null,
+               "text": "htc",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "htc",
+               "quantity_id": "htc"
+              }
+             },
+             {
+              "id": "heat_flux",
+              "quantity_id": "heat_flux",
+              "label": {
+               "key": null,
+               "text": "heat flux",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "heat_flux",
+               "quantity_id": "heat_flux"
+              }
+             },
+             {
+              "id": "pressure",
+              "quantity_id": "pressure",
+              "label": {
+               "key": null,
+               "text": "Internal or ambient pressure",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "pressure",
+               "quantity_id": "pressure"
+              }
+             },
+             {
+              "id": "temperature",
+              "quantity_id": "temperature",
+              "label": {
+               "key": null,
+               "text": "temperature",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "temperature",
+               "quantity_id": "temperature"
+              }
+             },
+             {
+              "id": "velocity",
+              "quantity_id": "velocity",
+              "label": {
+               "key": null,
+               "text": "velocity",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "velocity",
+               "quantity_id": "velocity"
+              }
+             },
+             {
+              "id": "interface_balance",
+              "quantity_id": "interface_balance",
+              "label": {
+               "key": null,
+               "text": "interface balance",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "interface_balance",
+               "quantity_id": "interface_balance"
+              }
+             }
+            ]
+           },
+           {
+            "id": "per_step",
+            "label": {
+             "key": "model.usage.per_step",
+             "text": "every step, inputs held",
+             "source": "app"
+            },
+            "produces": [
+             {
+              "id": "htc",
+              "quantity_id": "htc",
+              "label": {
+               "key": null,
+               "text": "htc",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "htc",
+               "quantity_id": "htc"
+              }
+             },
+             {
+              "id": "mass_flow",
+              "quantity_id": "mass_flow",
+              "label": {
+               "key": null,
+               "text": "Flow between bodies",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "mass_flow",
+               "quantity_id": "mass_flow"
+              }
+             },
+             {
+              "id": "pressure",
+              "quantity_id": "pressure",
+              "label": {
+               "key": null,
+               "text": "Internal or ambient pressure",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "pressure",
+               "quantity_id": "pressure"
+              }
+             },
+             {
+              "id": "temperature",
+              "quantity_id": "temperature",
+              "label": {
+               "key": null,
+               "text": "temperature",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "temperature",
+               "quantity_id": "temperature"
+              }
+             },
+             {
+              "id": "heat_flux",
+              "quantity_id": "heat_flux",
+              "label": {
+               "key": null,
+               "text": "heat flux",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "heat_flux",
+               "quantity_id": "heat_flux"
+              }
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "id": "meshfem",
+          "label": {
+           "key": "model.engine.meshfem",
+           "text": "meshfem",
+           "source": "app"
+          },
+          "modes": [
+           {
+            "id": "precompute",
+            "label": {
+             "key": "model.usage.precompute",
+             "text": "once, before the clock starts",
+             "source": "app"
+            },
+            "produces": [
+             {
+              "id": "temperature",
+              "quantity_id": "temperature",
+              "label": {
+               "key": null,
+               "text": "temperature",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "temperature",
+               "quantity_id": "temperature"
+              }
+             },
+             {
+              "id": "energy_balance",
+              "quantity_id": "energy_balance",
+              "label": {
+               "key": null,
+               "text": "energy balance",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "energy_balance",
+               "quantity_id": "energy_balance"
+              }
+             },
+             {
+              "id": "displacement_vector",
+              "quantity_id": "displacement_vector",
+              "label": {
+               "key": null,
+               "text": "displacement vector",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "displacement_vector",
+               "quantity_id": "displacement_vector"
+              }
+             }
+            ]
+           },
+           {
+            "id": "per_step",
+            "label": {
+             "key": "model.usage.per_step",
+             "text": "every step, inputs held",
+             "source": "app"
+            },
+            "produces": [
+             {
+              "id": "temperature",
+              "quantity_id": "temperature",
+              "label": {
+               "key": null,
+               "text": "temperature",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "temperature",
+               "quantity_id": "temperature"
+              }
+             },
+             {
+              "id": "energy_balance",
+              "quantity_id": "energy_balance",
+              "label": {
+               "key": null,
+               "text": "energy balance",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "energy_balance",
+               "quantity_id": "energy_balance"
+              }
+             },
+             {
+              "id": "displacement_vector",
+              "quantity_id": "displacement_vector",
+              "label": {
+               "key": null,
+               "text": "displacement vector",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "displacement_vector",
+               "quantity_id": "displacement_vector"
+              }
+             },
+             {
+              "id": "energy_stored",
+              "quantity_id": "energy_stored",
+              "label": {
+               "key": null,
+               "text": "energy stored",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "energy_stored",
+               "quantity_id": "energy_stored"
+              }
+             },
+             {
+              "id": "energy_lost",
+              "quantity_id": "energy_lost",
+              "label": {
+               "key": null,
+               "text": "energy lost",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "energy_lost",
+               "quantity_id": "energy_lost"
+              }
+             },
+             {
+              "id": "energy_stored_coupled",
+              "quantity_id": "energy_stored_coupled",
+              "label": {
+               "key": null,
+               "text": "energy stored coupled",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "energy_stored_coupled",
+               "quantity_id": "energy_stored_coupled"
+              }
+             },
+             {
+              "id": "energy_stored_node_b",
+              "quantity_id": "energy_stored_node_b",
+              "label": {
+               "key": null,
+               "text": "energy stored node b",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "energy_stored_node_b",
+               "quantity_id": "energy_stored_node_b"
+              }
+             },
+             {
+              "id": "energy_into_node_b",
+              "quantity_id": "energy_into_node_b",
+              "label": {
+               "key": null,
+               "text": "energy into node b",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "energy_into_node_b",
+               "quantity_id": "energy_into_node_b"
+              }
+             },
+             {
+              "id": "temperature_node_b",
+              "quantity_id": "temperature_node_b",
+              "label": {
+               "key": null,
+               "text": "temperature node b",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "temperature_node_b",
+               "quantity_id": "temperature_node_b"
+              }
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "id": "cantera",
+          "label": {
+           "key": "model.engine.cantera",
+           "text": "Cantera",
+           "source": "app"
+          },
+          "modes": [
+           {
+            "id": "precompute",
+            "label": {
+             "key": "model.usage.precompute",
+             "text": "once, before the clock starts",
+             "source": "app"
+            },
+            "produces": [
+             {
+              "id": "heat_source",
+              "quantity_id": "heat_source",
+              "label": {
+               "key": null,
+               "text": "heat source",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "heat_source",
+               "quantity_id": "heat_source"
+              }
+             }
+            ]
+           },
+           {
+            "id": "per_step",
+            "label": {
+             "key": "model.usage.per_step",
+             "text": "every step, inputs held",
+             "source": "app"
+            },
+            "produces": [
+             {
+              "id": "heat_source",
+              "quantity_id": "heat_source",
+              "label": {
+               "key": null,
+               "text": "heat source",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "heat_source",
+               "quantity_id": "heat_source"
+              }
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "id": "thermo",
+          "label": {
+           "key": "model.engine.thermo",
+           "text": "CALPHAD",
+           "source": "app"
+          },
+          "modes": [
+           {
+            "id": "precompute",
+            "label": {
+             "key": "model.usage.precompute",
+             "text": "once, before the clock starts",
+             "source": "app"
+            },
+            "produces": [
+             {
+              "id": "phase_fraction",
+              "quantity_id": "phase_fraction",
+              "label": {
+               "key": null,
+               "text": "Fraction transformed",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "phase_fraction",
+               "quantity_id": "phase_fraction"
+              }
+             },
+             {
+              "id": "melt_fraction",
+              "quantity_id": "melt_fraction",
+              "label": {
+               "key": null,
+               "text": "Fraction melted",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "melt_fraction",
+               "quantity_id": "melt_fraction"
+              }
+             }
+            ]
+           },
+           {
+            "id": "per_step",
+            "label": {
+             "key": "model.usage.per_step",
+             "text": "every step, inputs held",
+             "source": "app"
+            },
+            "produces": [
+             {
+              "id": "moles",
+              "quantity_id": "moles",
+              "label": {
+               "key": null,
+               "text": "moles",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "moles",
+               "quantity_id": "moles"
+              }
+             },
+             {
+              "id": "phase_fraction",
+              "quantity_id": "phase_fraction",
+              "label": {
+               "key": null,
+               "text": "Fraction transformed",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "phase_fraction",
+               "quantity_id": "phase_fraction"
+              }
+             },
+             {
+              "id": "melt_fraction",
+              "quantity_id": "melt_fraction",
+              "label": {
+               "key": null,
+               "text": "Fraction melted",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "melt_fraction",
+               "quantity_id": "melt_fraction"
+              }
+             }
+            ]
+           },
+           {
+            "id": "post",
+            "label": {
+             "key": "model.usage.post",
+             "text": "once, on the final state",
+             "source": "app"
+            },
+            "produces": [
+             {
+              "id": "phase_fraction",
+              "quantity_id": "phase_fraction",
+              "label": {
+               "key": null,
+               "text": "Fraction transformed",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "phase_fraction",
+               "quantity_id": "phase_fraction"
+              }
+             },
+             {
+              "id": "melt_fraction",
+              "quantity_id": "melt_fraction",
+              "label": {
+               "key": null,
+               "text": "Fraction melted",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "melt_fraction",
+               "quantity_id": "melt_fraction"
+              }
+             }
+            ]
+           }
+          ]
+         }
+        ],
+        "sections": [
+         {
+          "id": "connect",
+          "label": {
+           "key": "model.connect.formula",
+           "text": "Your own formula in place of a solver",
+           "source": "app"
+          },
+          "fields": [
+           {
+            "id": "engine",
+            "label": {
+             "key": "model.connect.field.engine",
+             "text": "Stands in for",
+             "source": "app"
+            },
+            "kind": "choice",
+            "value": null,
+            "unit": null,
+            "units": [],
+            "default": null,
+            "required": true,
+            "assumed": false,
+            "from": "you",
+            "hint": null,
+            "help": null,
+            "minimum": null,
+            "maximum": null,
+            "choices": [
+             {
+              "id": "openmc",
+              "label": {
+               "key": "model.engine.openmc",
+               "text": "OpenMC",
+               "source": "app"
+              }
+             },
+             {
+              "id": "fem",
+              "label": {
+               "key": "model.engine.fem",
+               "text": "CalculiX",
+               "source": "app"
+              }
+             },
+             {
+              "id": "cfd",
+              "label": {
+               "key": "model.engine.cfd",
+               "text": "OpenFOAM",
+               "source": "app"
+              }
+             },
+             {
+              "id": "meshfem",
+              "label": {
+               "key": "model.engine.meshfem",
+               "text": "meshfem",
+               "source": "app"
+              }
+             },
+             {
+              "id": "cantera",
+              "label": {
+               "key": "model.engine.cantera",
+               "text": "Cantera",
+               "source": "app"
+              }
+             },
+             {
+              "id": "thermo",
+              "label": {
+               "key": "model.engine.thermo",
+               "text": "CALPHAD",
+               "source": "app"
+              }
+             }
+            ]
+           },
+           {
+            "id": "usage",
+            "label": {
+             "key": "model.connect.field.usage",
+             "text": "When it gives its answer",
+             "source": "app"
+            },
+            "kind": "choice",
+            "value": null,
+            "unit": null,
+            "units": [],
+            "default": null,
+            "required": true,
+            "assumed": false,
+            "from": "you",
+            "hint": null,
+            "help": null,
+            "minimum": null,
+            "maximum": null,
+            "choices": null,
+            "choices_from": "engine.modes"
+           },
+           {
+            "id": "produces",
+            "label": {
+             "key": "model.connect.field.produces",
+             "text": "What it gives",
+             "source": "app"
+            },
+            "kind": "checklist",
+            "value": [],
+            "unit": null,
+            "units": [],
+            "default": null,
+            "required": true,
+            "assumed": false,
+            "from": "you",
+            "hint": null,
+            "help": null,
+            "minimum": null,
+            "maximum": null,
+            "choices": null,
+            "choices_from": "engine.modes.produces"
+           },
+           {
+            "id": "needs",
+            "label": {
+             "key": "model.connect.field.needs",
+             "text": "What it reads from the model",
+             "source": "app"
+            },
+            "kind": "checklist",
+            "value": [],
+            "unit": null,
+            "units": [],
+            "default": null,
+            "required": false,
+            "assumed": false,
+            "from": "you",
+            "hint": null,
+            "help": null,
+            "minimum": null,
+            "maximum": null,
+            "choices": [
+             {
+              "id": "temperature",
+              "label": {
+               "key": null,
+               "text": "temperature",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "temperature",
+               "quantity_id": "temperature"
+              }
+             }
+            ]
+           },
+           {
+            "id": "formulas",
+            "label": {
+             "key": "model.connect.field.formulas",
+             "text": "A formula for each thing it gives",
+             "source": "app"
+            },
+            "kind": "formulas",
+            "value": {},
+            "unit": null,
+            "units": [],
+            "default": null,
+            "required": true,
+            "assumed": false,
+            "from": "you",
+            "hint": null,
+            "help": {
+             "key": "model.connect.formulas.help",
+             "text": "Plain arithmetic of t (the time, in seconds), of what it reads (temperature, or temperature_<part> for one part), and of a part's mass_kg, volume_m3, density and temperature.",
+             "source": "app"
+            },
+            "minimum": null,
+            "maximum": null,
+            "choices": null,
+            "one_per": "produces"
+           },
+           {
+            "id": "parts",
+            "label": {
+             "key": "model.connect.field.parts",
+             "text": "On which parts",
+             "source": "app"
+            },
+            "kind": "parts",
+            "value": [
+             "Kutu 1"
+            ],
+            "unit": null,
+            "units": [],
+            "default": null,
+            "required": false,
+            "assumed": false,
+            "from": "you",
+            "hint": null,
+            "help": null,
+            "minimum": null,
+            "maximum": null,
+            "choices": [
+             {
+              "id": "Kutu 1",
+              "label": {
+               "key": null,
+               "text": "Kutu 1",
+               "source": "study"
+              }
+             }
+            ]
+           }
+          ],
+          "info": [
+           {
+            "key": "model.connect.yours",
+            "text": "Your own statement: the results show it as yours.",
+            "source": "app"
+           }
+          ]
+         }
+        ],
+        "focus": "connect"
+       }
+      },
+      {
+       "id": "table",
+       "label": {
+        "key": "model.connect.table",
+        "text": "A stored table in place of a solver",
+        "source": "app"
+       },
+       "help": {
+        "key": "model.connect.table.help",
+        "text": "Reads the program's earlier answers from a file; the program is not started.",
+        "source": "app"
+       },
+       "available": true,
+       "writes": "engine_uses: a use with `path` (a stored table)",
+       "method": "solver.add",
+       "form": {
+        "kind": "table",
+        "engines": [
+         {
+          "id": "openmc",
+          "label": {
+           "key": "model.engine.openmc",
+           "text": "OpenMC",
+           "source": "app"
+          },
+          "modes": [
+           {
+            "id": "precompute",
+            "label": {
+             "key": "model.usage.precompute",
+             "text": "once, before the clock starts",
+             "source": "app"
+            },
+            "produces": [
+             {
+              "id": "neutron_flux",
+              "quantity_id": "neutron_flux",
+              "label": {
+               "key": null,
+               "text": "Neutron flux",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "neutron_flux",
+               "quantity_id": "neutron_flux"
+              }
+             },
+             {
+              "id": "k_eff",
+              "quantity_id": "k_eff",
+              "label": {
+               "key": null,
+               "text": "Effective multiplication factor",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "k_eff",
+               "quantity_id": "k_eff"
+              }
+             },
+             {
+              "id": "beta_eff",
+              "quantity_id": "beta_eff",
+              "label": {
+               "key": null,
+               "text": "Effective delayed neutron fraction",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "beta_eff",
+               "quantity_id": "beta_eff"
+              }
+             },
+             {
+              "id": "generation_time",
+              "quantity_id": "generation_time",
+              "label": {
+               "key": null,
+               "text": "Neutron generation time",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "generation_time",
+               "quantity_id": "generation_time"
+              }
+             }
+            ]
+           },
+           {
+            "id": "per_step",
+            "label": {
+             "key": "model.usage.per_step",
+             "text": "every step, inputs held",
+             "source": "app"
+            },
+            "produces": [
+             {
+              "id": "neutron_flux",
+              "quantity_id": "neutron_flux",
+              "label": {
+               "key": null,
+               "text": "Neutron flux",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "neutron_flux",
+               "quantity_id": "neutron_flux"
+              }
+             },
+             {
+              "id": "power_density",
+              "quantity_id": "power_density",
+              "label": {
+               "key": null,
+               "text": "Fission power per volume",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "power_density",
+               "quantity_id": "power_density"
+              }
+             },
+             {
+              "id": "heat_source",
+              "quantity_id": "heat_source",
+              "label": {
+               "key": null,
+               "text": "heat source",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "heat_source",
+               "quantity_id": "heat_source"
+              }
+             },
+             {
+              "id": "k_eff",
+              "quantity_id": "k_eff",
+              "label": {
+               "key": null,
+               "text": "Effective multiplication factor",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "k_eff",
+               "quantity_id": "k_eff"
+              }
+             },
+             {
+              "id": "k_live",
+              "quantity_id": "k_live",
+              "label": {
+               "key": null,
+               "text": "k live",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "k_live",
+               "quantity_id": "k_live"
+              }
+             },
+             {
+              "id": "k_live_sigma",
+              "quantity_id": "k_live_sigma",
+              "label": {
+               "key": null,
+               "text": "k live sigma",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "k_live_sigma",
+               "quantity_id": "k_live_sigma"
+              }
+             }
+            ]
+           },
+           {
+            "id": "post",
+            "label": {
+             "key": "model.usage.post",
+             "text": "once, on the final state",
+             "source": "app"
+            },
+            "produces": [
+             {
+              "id": "neutron_flux",
+              "quantity_id": "neutron_flux",
+              "label": {
+               "key": null,
+               "text": "Neutron flux",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "neutron_flux",
+               "quantity_id": "neutron_flux"
+              }
+             },
+             {
+              "id": "k_eff",
+              "quantity_id": "k_eff",
+              "label": {
+               "key": null,
+               "text": "Effective multiplication factor",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "k_eff",
+               "quantity_id": "k_eff"
+              }
+             },
+             {
+              "id": "activity",
+              "quantity_id": "activity",
+              "label": {
+               "key": null,
+               "text": "activity",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "activity",
+               "quantity_id": "activity"
+              }
+             },
+             {
+              "id": "decay_heat",
+              "quantity_id": "decay_heat",
+              "label": {
+               "key": null,
+               "text": "Decay heat",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "decay_heat",
+               "quantity_id": "decay_heat"
+              }
+             },
+             {
+              "id": "beta_eff",
+              "quantity_id": "beta_eff",
+              "label": {
+               "key": null,
+               "text": "Effective delayed neutron fraction",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "beta_eff",
+               "quantity_id": "beta_eff"
+              }
+             },
+             {
+              "id": "generation_time",
+              "quantity_id": "generation_time",
+              "label": {
+               "key": null,
+               "text": "Neutron generation time",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "generation_time",
+               "quantity_id": "generation_time"
+              }
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "id": "fem",
+          "label": {
+           "key": "model.engine.fem",
+           "text": "CalculiX",
+           "source": "app"
+          },
+          "modes": [
+           {
+            "id": "per_step",
+            "label": {
+             "key": "model.usage.per_step",
+             "text": "every step, inputs held",
+             "source": "app"
+            },
+            "produces": [
+             {
+              "id": "stress_vm",
+              "quantity_id": "stress_vm",
+              "label": {
+               "key": null,
+               "text": "Von Mises equivalent stress",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "stress_vm",
+               "quantity_id": "stress_vm"
+              }
+             },
+             {
+              "id": "stress",
+              "quantity_id": "stress",
+              "label": {
+               "key": null,
+               "text": "stress",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "stress",
+               "quantity_id": "stress"
+              }
+             },
+             {
+              "id": "strain",
+              "quantity_id": "strain",
+              "label": {
+               "key": null,
+               "text": "Total strain",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "strain",
+               "quantity_id": "strain"
+              }
+             },
+             {
+              "id": "displacement",
+              "quantity_id": "displacement",
+              "label": {
+               "key": null,
+               "text": "displacement",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "displacement",
+               "quantity_id": "displacement"
+              }
+             },
+             {
+              "id": "displacement_vector",
+              "quantity_id": "displacement_vector",
+              "label": {
+               "key": null,
+               "text": "displacement vector",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "displacement_vector",
+               "quantity_id": "displacement_vector"
+              }
+             },
+             {
+              "id": "temperature",
+              "quantity_id": "temperature",
+              "label": {
+               "key": null,
+               "text": "temperature",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "temperature",
+               "quantity_id": "temperature"
+              }
+             }
+            ]
+           },
+           {
+            "id": "post",
+            "label": {
+             "key": "model.usage.post",
+             "text": "once, on the final state",
+             "source": "app"
+            },
+            "produces": [
+             {
+              "id": "stress_vm",
+              "quantity_id": "stress_vm",
+              "label": {
+               "key": null,
+               "text": "Von Mises equivalent stress",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "stress_vm",
+               "quantity_id": "stress_vm"
+              }
+             },
+             {
+              "id": "stress",
+              "quantity_id": "stress",
+              "label": {
+               "key": null,
+               "text": "stress",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "stress",
+               "quantity_id": "stress"
+              }
+             },
+             {
+              "id": "displacement",
+              "quantity_id": "displacement",
+              "label": {
+               "key": null,
+               "text": "displacement",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "displacement",
+               "quantity_id": "displacement"
+              }
+             },
+             {
+              "id": "displacement_vector",
+              "quantity_id": "displacement_vector",
+              "label": {
+               "key": null,
+               "text": "displacement vector",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "displacement_vector",
+               "quantity_id": "displacement_vector"
+              }
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "id": "cfd",
+          "label": {
+           "key": "model.engine.cfd",
+           "text": "OpenFOAM",
+           "source": "app"
+          },
+          "modes": [
+           {
+            "id": "precompute",
+            "label": {
+             "key": "model.usage.precompute",
+             "text": "once, before the clock starts",
+             "source": "app"
+            },
+            "produces": [
+             {
+              "id": "htc",
+              "quantity_id": "htc",
+              "label": {
+               "key": null,
+               "text": "htc",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "htc",
+               "quantity_id": "htc"
+              }
+             },
+             {
+              "id": "heat_flux",
+              "quantity_id": "heat_flux",
+              "label": {
+               "key": null,
+               "text": "heat flux",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "heat_flux",
+               "quantity_id": "heat_flux"
+              }
+             },
+             {
+              "id": "pressure",
+              "quantity_id": "pressure",
+              "label": {
+               "key": null,
+               "text": "Internal or ambient pressure",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "pressure",
+               "quantity_id": "pressure"
+              }
+             },
+             {
+              "id": "temperature",
+              "quantity_id": "temperature",
+              "label": {
+               "key": null,
+               "text": "temperature",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "temperature",
+               "quantity_id": "temperature"
+              }
+             },
+             {
+              "id": "velocity",
+              "quantity_id": "velocity",
+              "label": {
+               "key": null,
+               "text": "velocity",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "velocity",
+               "quantity_id": "velocity"
+              }
+             },
+             {
+              "id": "interface_balance",
+              "quantity_id": "interface_balance",
+              "label": {
+               "key": null,
+               "text": "interface balance",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "interface_balance",
+               "quantity_id": "interface_balance"
+              }
+             }
+            ]
+           },
+           {
+            "id": "per_step",
+            "label": {
+             "key": "model.usage.per_step",
+             "text": "every step, inputs held",
+             "source": "app"
+            },
+            "produces": [
+             {
+              "id": "htc",
+              "quantity_id": "htc",
+              "label": {
+               "key": null,
+               "text": "htc",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "htc",
+               "quantity_id": "htc"
+              }
+             },
+             {
+              "id": "mass_flow",
+              "quantity_id": "mass_flow",
+              "label": {
+               "key": null,
+               "text": "Flow between bodies",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "mass_flow",
+               "quantity_id": "mass_flow"
+              }
+             },
+             {
+              "id": "pressure",
+              "quantity_id": "pressure",
+              "label": {
+               "key": null,
+               "text": "Internal or ambient pressure",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "pressure",
+               "quantity_id": "pressure"
+              }
+             },
+             {
+              "id": "temperature",
+              "quantity_id": "temperature",
+              "label": {
+               "key": null,
+               "text": "temperature",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "temperature",
+               "quantity_id": "temperature"
+              }
+             },
+             {
+              "id": "heat_flux",
+              "quantity_id": "heat_flux",
+              "label": {
+               "key": null,
+               "text": "heat flux",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "heat_flux",
+               "quantity_id": "heat_flux"
+              }
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "id": "meshfem",
+          "label": {
+           "key": "model.engine.meshfem",
+           "text": "meshfem",
+           "source": "app"
+          },
+          "modes": [
+           {
+            "id": "precompute",
+            "label": {
+             "key": "model.usage.precompute",
+             "text": "once, before the clock starts",
+             "source": "app"
+            },
+            "produces": [
+             {
+              "id": "temperature",
+              "quantity_id": "temperature",
+              "label": {
+               "key": null,
+               "text": "temperature",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "temperature",
+               "quantity_id": "temperature"
+              }
+             },
+             {
+              "id": "energy_balance",
+              "quantity_id": "energy_balance",
+              "label": {
+               "key": null,
+               "text": "energy balance",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "energy_balance",
+               "quantity_id": "energy_balance"
+              }
+             },
+             {
+              "id": "displacement_vector",
+              "quantity_id": "displacement_vector",
+              "label": {
+               "key": null,
+               "text": "displacement vector",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "displacement_vector",
+               "quantity_id": "displacement_vector"
+              }
+             }
+            ]
+           },
+           {
+            "id": "per_step",
+            "label": {
+             "key": "model.usage.per_step",
+             "text": "every step, inputs held",
+             "source": "app"
+            },
+            "produces": [
+             {
+              "id": "temperature",
+              "quantity_id": "temperature",
+              "label": {
+               "key": null,
+               "text": "temperature",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "temperature",
+               "quantity_id": "temperature"
+              }
+             },
+             {
+              "id": "energy_balance",
+              "quantity_id": "energy_balance",
+              "label": {
+               "key": null,
+               "text": "energy balance",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "energy_balance",
+               "quantity_id": "energy_balance"
+              }
+             },
+             {
+              "id": "displacement_vector",
+              "quantity_id": "displacement_vector",
+              "label": {
+               "key": null,
+               "text": "displacement vector",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "displacement_vector",
+               "quantity_id": "displacement_vector"
+              }
+             },
+             {
+              "id": "energy_stored",
+              "quantity_id": "energy_stored",
+              "label": {
+               "key": null,
+               "text": "energy stored",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "energy_stored",
+               "quantity_id": "energy_stored"
+              }
+             },
+             {
+              "id": "energy_lost",
+              "quantity_id": "energy_lost",
+              "label": {
+               "key": null,
+               "text": "energy lost",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "energy_lost",
+               "quantity_id": "energy_lost"
+              }
+             },
+             {
+              "id": "energy_stored_coupled",
+              "quantity_id": "energy_stored_coupled",
+              "label": {
+               "key": null,
+               "text": "energy stored coupled",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "energy_stored_coupled",
+               "quantity_id": "energy_stored_coupled"
+              }
+             },
+             {
+              "id": "energy_stored_node_b",
+              "quantity_id": "energy_stored_node_b",
+              "label": {
+               "key": null,
+               "text": "energy stored node b",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "energy_stored_node_b",
+               "quantity_id": "energy_stored_node_b"
+              }
+             },
+             {
+              "id": "energy_into_node_b",
+              "quantity_id": "energy_into_node_b",
+              "label": {
+               "key": null,
+               "text": "energy into node b",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "energy_into_node_b",
+               "quantity_id": "energy_into_node_b"
+              }
+             },
+             {
+              "id": "temperature_node_b",
+              "quantity_id": "temperature_node_b",
+              "label": {
+               "key": null,
+               "text": "temperature node b",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "temperature_node_b",
+               "quantity_id": "temperature_node_b"
+              }
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "id": "cantera",
+          "label": {
+           "key": "model.engine.cantera",
+           "text": "Cantera",
+           "source": "app"
+          },
+          "modes": [
+           {
+            "id": "precompute",
+            "label": {
+             "key": "model.usage.precompute",
+             "text": "once, before the clock starts",
+             "source": "app"
+            },
+            "produces": [
+             {
+              "id": "heat_source",
+              "quantity_id": "heat_source",
+              "label": {
+               "key": null,
+               "text": "heat source",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "heat_source",
+               "quantity_id": "heat_source"
+              }
+             }
+            ]
+           },
+           {
+            "id": "per_step",
+            "label": {
+             "key": "model.usage.per_step",
+             "text": "every step, inputs held",
+             "source": "app"
+            },
+            "produces": [
+             {
+              "id": "heat_source",
+              "quantity_id": "heat_source",
+              "label": {
+               "key": null,
+               "text": "heat source",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "heat_source",
+               "quantity_id": "heat_source"
+              }
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "id": "thermo",
+          "label": {
+           "key": "model.engine.thermo",
+           "text": "CALPHAD",
+           "source": "app"
+          },
+          "modes": [
+           {
+            "id": "precompute",
+            "label": {
+             "key": "model.usage.precompute",
+             "text": "once, before the clock starts",
+             "source": "app"
+            },
+            "produces": [
+             {
+              "id": "phase_fraction",
+              "quantity_id": "phase_fraction",
+              "label": {
+               "key": null,
+               "text": "Fraction transformed",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "phase_fraction",
+               "quantity_id": "phase_fraction"
+              }
+             },
+             {
+              "id": "melt_fraction",
+              "quantity_id": "melt_fraction",
+              "label": {
+               "key": null,
+               "text": "Fraction melted",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "melt_fraction",
+               "quantity_id": "melt_fraction"
+              }
+             }
+            ]
+           },
+           {
+            "id": "per_step",
+            "label": {
+             "key": "model.usage.per_step",
+             "text": "every step, inputs held",
+             "source": "app"
+            },
+            "produces": [
+             {
+              "id": "moles",
+              "quantity_id": "moles",
+              "label": {
+               "key": null,
+               "text": "moles",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "moles",
+               "quantity_id": "moles"
+              }
+             },
+             {
+              "id": "phase_fraction",
+              "quantity_id": "phase_fraction",
+              "label": {
+               "key": null,
+               "text": "Fraction transformed",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "phase_fraction",
+               "quantity_id": "phase_fraction"
+              }
+             },
+             {
+              "id": "melt_fraction",
+              "quantity_id": "melt_fraction",
+              "label": {
+               "key": null,
+               "text": "Fraction melted",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "melt_fraction",
+               "quantity_id": "melt_fraction"
+              }
+             }
+            ]
+           },
+           {
+            "id": "post",
+            "label": {
+             "key": "model.usage.post",
+             "text": "once, on the final state",
+             "source": "app"
+            },
+            "produces": [
+             {
+              "id": "phase_fraction",
+              "quantity_id": "phase_fraction",
+              "label": {
+               "key": null,
+               "text": "Fraction transformed",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "phase_fraction",
+               "quantity_id": "phase_fraction"
+              }
+             },
+             {
+              "id": "melt_fraction",
+              "quantity_id": "melt_fraction",
+              "label": {
+               "key": null,
+               "text": "Fraction melted",
+               "source": "core",
+               "from": "catalog.quantity_name",
+               "id": "melt_fraction",
+               "quantity_id": "melt_fraction"
+              }
+             }
+            ]
+           }
+          ]
+         }
+        ],
+        "sections": [
+         {
+          "id": "connect",
+          "label": {
+           "key": "model.connect.table",
+           "text": "A stored table in place of a solver",
+           "source": "app"
+          },
+          "fields": [
+           {
+            "id": "engine",
+            "label": {
+             "key": "model.connect.field.engine",
+             "text": "Stands in for",
+             "source": "app"
+            },
+            "kind": "choice",
+            "value": null,
+            "unit": null,
+            "units": [],
+            "default": null,
+            "required": true,
+            "assumed": false,
+            "from": "you",
+            "hint": null,
+            "help": null,
+            "minimum": null,
+            "maximum": null,
+            "choices": [
+             {
+              "id": "openmc",
+              "label": {
+               "key": "model.engine.openmc",
+               "text": "OpenMC",
+               "source": "app"
+              }
+             },
+             {
+              "id": "fem",
+              "label": {
+               "key": "model.engine.fem",
+               "text": "CalculiX",
+               "source": "app"
+              }
+             },
+             {
+              "id": "cfd",
+              "label": {
+               "key": "model.engine.cfd",
+               "text": "OpenFOAM",
+               "source": "app"
+              }
+             },
+             {
+              "id": "meshfem",
+              "label": {
+               "key": "model.engine.meshfem",
+               "text": "meshfem",
+               "source": "app"
+              }
+             },
+             {
+              "id": "cantera",
+              "label": {
+               "key": "model.engine.cantera",
+               "text": "Cantera",
+               "source": "app"
+              }
+             },
+             {
+              "id": "thermo",
+              "label": {
+               "key": "model.engine.thermo",
+               "text": "CALPHAD",
+               "source": "app"
+              }
+             }
+            ]
+           },
+           {
+            "id": "usage",
+            "label": {
+             "key": "model.connect.field.usage",
+             "text": "When it gives its answer",
+             "source": "app"
+            },
+            "kind": "choice",
+            "value": null,
+            "unit": null,
+            "units": [],
+            "default": null,
+            "required": true,
+            "assumed": false,
+            "from": "you",
+            "hint": null,
+            "help": null,
+            "minimum": null,
+            "maximum": null,
+            "choices": null,
+            "choices_from": "engine.modes"
+           },
+           {
+            "id": "produces",
+            "label": {
+             "key": "model.connect.field.produces",
+             "text": "What it gives",
+             "source": "app"
+            },
+            "kind": "checklist",
+            "value": [],
+            "unit": null,
+            "units": [],
+            "default": null,
+            "required": true,
+            "assumed": false,
+            "from": "you",
+            "hint": null,
+            "help": null,
+            "minimum": null,
+            "maximum": null,
+            "choices": null,
+            "choices_from": "engine.modes.produces"
+           },
+           {
+            "id": "path",
+            "label": {
+             "key": "model.connect.field.path",
+             "text": "Table file",
+             "source": "app"
+            },
+            "kind": "file",
+            "value": null,
+            "unit": null,
+            "units": [],
+            "default": null,
+            "required": true,
+            "assumed": false,
+            "from": "you",
+            "hint": null,
+            "help": {
+             "key": "model.connect.path.help",
+             "text": "A JSON file holding, under values, each quantity it gives and under that each part with its number: the same shape the program itself gives back.",
+             "source": "app"
+            },
+            "minimum": null,
+            "maximum": null,
+            "choices": null,
+            "file_types": [
+             "json"
+            ]
+           },
+           {
+            "id": "parts",
+            "label": {
+             "key": "model.connect.field.parts",
+             "text": "On which parts",
+             "source": "app"
+            },
+            "kind": "parts",
+            "value": [
+             "Kutu 1"
+            ],
+            "unit": null,
+            "units": [],
+            "default": null,
+            "required": false,
+            "assumed": false,
+            "from": "you",
+            "hint": null,
+            "help": null,
+            "minimum": null,
+            "maximum": null,
+            "choices": [
+             {
+              "id": "Kutu 1",
+              "label": {
+               "key": null,
+               "text": "Kutu 1",
+               "source": "study"
+              }
+             }
+            ]
+           }
+          ],
+          "info": [
+           {
+            "key": "model.connect.yours",
+            "text": "Your own statement: the results show it as yours.",
+            "source": "app"
+           }
+          ]
+         }
+        ],
+        "focus": "connect"
+       }
+      },
+      {
+       "id": "engine/geant4",
+       "label": {
+        "key": "model.engine.geant4",
+        "text": "Geant4",
+        "source": "app"
+       },
+       "core": {
+        "label": {
+         "key": null,
+         "text": "Geant4 - Monte Carlo particle transport",
+         "source": "core",
+         "from": "g4catalog.Engine.label"
+        }
+       },
+       "available": false,
+       "why_not": {
+        "key": "model.connect.not_exercised",
+        "text": "Not offered: not tested this way yet.",
+        "source": "app"
+       },
+       "modes": [
+        "precompute",
+        "per_step",
+        "post"
+       ]
+      },
+      {
+       "id": "engine/openmc",
+       "label": {
+        "key": "model.engine.openmc",
+        "text": "OpenMC",
+        "source": "app"
+       },
+       "core": {
+        "label": {
+         "key": null,
+         "text": "OpenMC - reference-model neutron transport",
+         "source": "core",
+         "from": "g4catalog.Engine.label"
+        }
+       },
+       "available": false,
+       "why_not": {
+        "key": "model.verdict.wsl",
+        "text": "OpenMC needs Linux on Windows (WSL); it cannot be started from here.",
+        "source": "app",
+        "args": {
+         "solver": "OpenMC",
+         "solver_key": "model.engine.openmc",
+         "solver_id": "openmc"
+        }
+       },
+       "modes": [
+        "precompute",
+        "per_step",
+        "post"
+       ]
+      },
+      {
+       "id": "engine/fem",
+       "label": {
+        "key": "model.engine.fem",
+        "text": "CalculiX",
+        "source": "app"
+       },
+       "core": {
+        "label": {
+         "key": null,
+         "text": "CalculiX - stress and heat on a reference mesh",
+         "source": "core",
+         "from": "g4catalog.Engine.label"
+        }
+       },
+       "available": false,
+       "why_not": {
+        "key": "model.level.engine.needs",
+        "text": "CalculiX needs a set-up file prepared by hand.",
+        "source": "app",
+        "args": {
+         "engine": "CalculiX",
+         "engine_key": "model.engine.fem",
+         "engine_id": "fem",
+         "what": "a set-up file prepared by hand",
+         "what_key": "model.level.engine.case"
+        }
+       },
+       "modes": [
+        "per_step",
+        "post"
+       ]
+      },
+      {
+       "id": "engine/cfd",
+       "label": {
+        "key": "model.engine.cfd",
+        "text": "OpenFOAM",
+        "source": "app"
+       },
+       "core": {
+        "label": {
+         "key": null,
+         "text": "OpenFOAM - reference-case flow and convection",
+         "source": "core",
+         "from": "g4catalog.Engine.label"
+        }
+       },
+       "available": false,
+       "why_not": {
+        "key": "model.verdict.wsl",
+        "text": "OpenFOAM needs Linux on Windows (WSL); it cannot be started from here.",
+        "source": "app",
+        "args": {
+         "solver": "OpenFOAM",
+         "solver_key": "model.engine.cfd",
+         "solver_id": "cfd"
+        }
+       },
+       "modes": [
+        "precompute",
+        "per_step"
+       ]
+      },
+      {
+       "id": "engine/opencourant",
+       "label": {
+        "key": null,
+        "text": "opencourant",
+        "source": "core",
+        "from": "g4catalog.Engine.id"
+       },
+       "core": {
+        "label": {
+         "key": null,
+         "text": "OpenCourant - explicit dynamics of structures",
+         "source": "core",
+         "from": "g4catalog.Engine.label"
+        }
+       },
+       "available": false,
+       "why_not": {
+        "key": "model.connect.not_exercised",
+        "text": "Not offered: not tested this way yet.",
+        "source": "app"
+       },
+       "modes": []
+      },
+      {
+       "id": "engine/meshfem",
+       "label": {
+        "key": "model.engine.meshfem",
+        "text": "meshfem",
+        "source": "app"
+       },
+       "core": {
+        "label": {
+         "key": null,
+         "text": "Conduction on a mesh built from the geometry",
+         "source": "core",
+         "from": "g4catalog.Engine.label"
+        }
+       },
+       "available": false,
+       "why_not": {
+        "key": "model.connect.meshfem",
+        "text": "A level of the heat row: open it there, on one part.",
+        "source": "app"
+       },
+       "modes": [
+        "precompute",
+        "per_step"
+       ]
+      },
+      {
+       "id": "engine/cantera",
+       "label": {
+        "key": "model.engine.cantera",
+        "text": "Cantera",
+        "source": "app"
+       },
+       "core": {
+        "label": {
+         "key": null,
+         "text": "Cantera - gas reaction rates and heat",
+         "source": "core",
+         "from": "g4catalog.Engine.label"
+        }
+       },
+       "available": false,
+       "why_not": {
+        "key": "model.level.engine.needs",
+        "text": "Cantera needs a mechanism file.",
+        "source": "app",
+        "args": {
+         "engine": "Cantera",
+         "engine_key": "model.engine.cantera",
+         "engine_id": "cantera",
+         "what": "a mechanism file",
+         "what_key": "model.level.engine.mechanism"
+        }
+       },
+       "modes": [
+        "precompute",
+        "per_step"
+       ]
+      },
+      {
+       "id": "engine/thermo",
+       "label": {
+        "key": "model.engine.thermo",
+        "text": "CALPHAD",
+        "source": "app"
+       },
+       "core": {
+        "label": {
+         "key": null,
+         "text": "A CALPHAD database - equilibrium speciation",
+         "source": "core",
+         "from": "g4catalog.Engine.label"
+        }
+       },
+       "available": false,
+       "why_not": {
+        "key": "model.level.engine.needs",
+        "text": "CALPHAD needs a thermodynamic database file.",
+        "source": "app",
+        "args": {
+         "engine": "CALPHAD",
+         "engine_key": "model.engine.thermo",
+         "engine_id": "thermo",
+         "what": "a thermodynamic database file",
+         "what_key": "model.level.engine.database"
+        }
+       },
+       "modes": [
+        "precompute",
+        "per_step",
+        "post"
+       ]
+      }
+     ]
+    }
+   ],
+   "complete": true,
+   "needs": null,
+   "open": null,
+   "rigor": {
+    "id": "rigor",
+    "value": "design",
+    "text": {
+     "key": "model.rigor.pill",
+     "text": "How careful: Design",
+     "source": "app",
+     "args": {
+      "rigor": "Design",
+      "rigor_key": "model.rigor.design"
+     }
+    },
+    "choices": [
+     {
+      "id": "sizing",
+      "label": {
+       "key": "model.rigor.sizing",
+       "text": "Rough sizing",
+       "source": "app"
+      }
+     },
+     {
+      "id": "design",
+      "label": {
+       "key": "model.rigor.design",
+       "text": "Design",
+       "source": "app"
+      }
+     },
+     {
+      "id": "publication",
+      "label": {
+       "key": "model.rigor.publication",
+       "text": "Publishable",
+       "source": "app"
+      }
+     },
+     {
+      "id": "safety",
+      "label": {
+       "key": "model.rigor.safety",
+       "text": "Safety case",
+       "source": "app"
+      }
+     }
+    ],
+    "writes": "study.rigor, then the resolver"
+   },
+   "pending": [],
+   "solvers": [
+    "solver:heat"
+   ],
+   "links": [],
+   "loops": [],
+   "chain": null,
+   "contract": {
+    "answers": [
+     {
+      "key": "model.contract.answer.plain",
+      "text": "temperature in Kutu 1: one number, over time",
+      "source": "app",
+      "args": {
+       "quantity": "temperature",
+       "quantity_id": "temperature",
+       "where": [
+        "Kutu 1"
+       ],
+       "forms": "one number, over time",
+       "forms_id": "number,over_time",
+       "goal": "g1",
+       "forms_keys": [
+        "model.contract.form.number",
+        "model.contract.form.over_time"
+       ]
+      }
+     }
+    ],
+    "rests_on": [
+     {
+      "key": "effects.assume.pressure",
+      "text": "It stands in 1 atm.",
+      "source": "app",
+      "args": {
+       "pressure": 1,
+       "pressure_unit": "atm"
+      },
+      "shown": {
+       "pressure": "1"
+      }
+     },
+     {
+      "key": "model.rests.effect",
+      "text": "Heating: 100 W, Constant · The whole of Kutu 1",
+      "source": "app",
+      "args": {
+       "effect": "Heating",
+       "effect_key": "effect.kind.heating",
+       "what": {
+        "key": "effect.line.heating",
+        "text": "100 W",
+        "source": "app",
+        "args": {
+         "amount": 100,
+         "amount_unit": "W"
+        },
+        "shown": {
+         "amount": "100"
+        }
+       },
+       "what_key": "effect.line.heating",
+       "what_args": {
+        "amount": 100,
+        "amount_unit": "W"
+       },
+       "when": "Constant",
+       "when_key": "time.constant",
+       "where": "The whole of Kutu 1",
+       "where_key": "effect.where.whole",
+       "where_args": {
+        "part": "Kutu 1"
+       },
+       "effect_id": "e1",
+       "effect_kind": "heating"
+      }
+     },
+     {
+      "key": "assumption.insulated",
+      "text": "No heat leaves Kutu 1: nothing was said about its surroundings, so it is taken as perfectly insulated.",
+      "source": "app",
+      "args": {
+       "body": "Kutu 1",
+       "goal_quantity_id": "temperature"
+      }
+     }
+    ],
+    "will_not_say": [],
+    "missing": [],
+    "cost": {
+     "key": "C4.runs.instant.one",
+     "text": "One run; it finishes at once.",
+     "source": "app",
+     "args": {
+      "count": 1,
+      "slowest": "no time to speak of",
+      "slowest_id": "free"
+     },
+     "plural": {
+      "of": "C4.runs.instant",
+      "count": 1
+     }
+    },
+    "labels": {
+     "answers": {
+      "key": "model.contract.answers",
+      "text": "What it will answer",
+      "source": "app"
+     },
+     "rests_on": {
+      "key": "model.contract.rests_on",
+      "text": "What it rests on",
+      "source": "app"
+     },
+     "will_not_say": {
+      "key": "model.contract.will_not_say",
+      "text": "What it will not say",
+      "source": "app"
+     },
+     "cost": {
+      "key": "model.contract.cost",
+      "text": "What it costs",
+      "source": "app"
+     }
+    }
+   },
+   "verdict": {
+    "can_run": true,
+    "state": "ready",
+    "text": {
+     "key": "model.verdict.ready",
+     "text": "It can run here.",
+     "source": "app"
+    },
+    "reasons": [],
+    "switch": null,
+    "problems": [],
+    "unavailable": [],
+    "proposals": {
+     "count": 0,
+     "fields": 0,
+     "groups": [],
+     "text": null
+    }
+   },
+   "run": {
+    "can_run": true,
+    "state": "ready",
+    "folder": {
+     "key": "run.folder.chip",
+     "text": "Folder: local runs",
+     "source": "app",
+     "args": {
+      "name": "local runs",
+      "name_key": "run.folder.local"
+     }
+    },
+    "disk": {
+     "free_bytes": 120500000000,
+     "total_bytes": 512000000000,
+     "drive": "C:"
+    },
+    "free": {
+     "key": "run.folder.free",
+     "text": "120.5 GB free of 512 GB on C:",
+     "source": "app",
+     "args": {
+      "free": 120.5,
+      "free_unit": "GB",
+      "total": 512,
+      "total_unit": "GB",
+      "drive": "C:"
+     },
+     "shown": {
+      "free": "120.5",
+      "total": "512"
+     }
+    },
+    "proposals": 0,
+    "waiting": 0
+   },
+   "one_solver": true
+  },
+  "flow": {
+   "version": "thought/1",
+   "rail": [
+    {
+     "id": "system",
+     "label": {
+      "key": "rail.system",
+      "text": "System",
+      "source": "app"
+     },
+     "state": "done"
+    },
+    {
+     "id": "effects",
+     "label": {
+      "key": "rail.effects",
+      "text": "Effects",
+      "source": "app"
+     },
+     "state": "done"
+    },
+    {
+     "id": "question",
+     "label": {
+      "key": "rail.question",
+      "text": "Question",
+      "source": "app"
+     },
+     "state": "here"
+    },
+    {
+     "id": "model",
+     "label": {
+      "key": "rail.model",
+      "text": "Model",
+      "source": "app"
+     },
+     "state": "later"
+    },
+    {
+     "id": "answer",
+     "label": {
+      "key": "rail.answer",
+      "text": "Answer",
+      "source": "app"
+     },
+     "state": "later"
+    }
+   ],
+   "cards": [
+    {
+     "id": "system",
+     "title": {
+      "key": "thought.system.title",
+      "text": "What is it made of?",
+      "source": "app"
+     },
+     "label": {
+      "key": "rail.system",
+      "text": "System",
+      "source": "app"
+     },
+     "reached": true,
+     "complete": true,
+     "needs": null,
+     "pending": {
+      "proposed": 0,
+      "waiting": 0
+     }
+    },
+    {
+     "id": "effects",
+     "title": {
+      "key": "thought.effects.title",
+      "text": "What happens to it?",
+      "source": "app"
+     },
+     "label": {
+      "key": "rail.effects",
+      "text": "Effects",
+      "source": "app"
+     },
+     "reached": true,
+     "complete": true,
+     "needs": null,
+     "pending": {
+      "proposed": 0,
+      "waiting": 0
+     }
+    },
+    {
+     "id": "question",
+     "title": {
+      "key": "thought.question.title",
+      "text": "What do you want to find out?",
+      "source": "app"
+     },
+     "label": {
+      "key": "rail.question",
+      "text": "Question",
+      "source": "app"
+     },
+     "reached": true,
+     "complete": true,
+     "needs": null,
+     "pending": {
+      "proposed": 0,
+      "waiting": 0
+     }
+    },
+    {
+     "id": "model",
+     "title": {
+      "key": "thought.model.title",
+      "text": "This is how it will be computed",
+      "source": "app"
+     },
+     "label": {
+      "key": "rail.model",
+      "text": "Model",
+      "source": "app"
+     },
+     "reached": false,
+     "complete": true,
+     "needs": null,
+     "pending": {
+      "proposed": 0,
+      "waiting": 0
+     }
+    }
+   ],
+   "current": "question",
+   "current_rule": {
+    "key": "thought.current.all",
+    "text": "Every card is complete; the card you last stood on.",
+    "source": "app"
+   },
+   "title": {
+    "key": null,
+    "text": "How much does the block heat up in a day?",
+    "source": "you"
+   },
+   "resolved": true,
+   "opened_as": "new",
+   "pending": {
+    "confirm": 0,
+    "confirm_fields": 0,
+    "waiting": 0
+   },
+   "file": {
+    "path": null,
+    "has_path": false,
+    "writable": false,
+    "not_writable_because": null,
+    "copy_of": null,
+    "opened_as_copy": false,
+    "copy_words": null
+   },
+   "said_on_load": []
+  }
+ }
+}

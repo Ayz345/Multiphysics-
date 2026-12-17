@@ -1,0 +1,115 @@
+{
+ "request": {
+  "jsonrpc": "2.0",
+  "id": 38,
+  "method": "catalog.have_kinds"
+ },
+ "response": {
+  "jsonrpc": "2.0",
+  "id": 38,
+  "result": {
+   "kinds": [
+    {
+     "id": "measurement",
+     "label": {
+      "key": null,
+      "text": "Measurements of something the model predicts",
+      "source": "core",
+      "from": "g4study.Have.KINDS"
+     },
+     "read_by_model": true,
+     "read_by_study_types": [
+      "calibrate"
+     ],
+     "status": {
+      "key": "have.read_by.one",
+      "text": "Read by the calibrate study type.",
+      "source": "app",
+      "args": {
+       "types": "calibrate",
+       "count": 1
+      },
+      "plural": {
+       "of": "have.read_by",
+       "count": 1
+      }
+     }
+    },
+    {
+     "id": "property",
+     "label": {
+      "key": null,
+      "text": "A material property from a datasheet",
+      "source": "core",
+      "from": "g4study.Have.KINDS"
+     },
+     "read_by_model": false,
+     "read_by_study_types": [],
+     "status": {
+      "key": "have.not_read",
+      "text": "Stored, not yet read by the model.",
+      "source": "app"
+     }
+    },
+    {
+     "id": "history",
+     "label": {
+      "key": null,
+      "text": "An operating log to drive the model with",
+      "source": "core",
+      "from": "g4study.Have.KINDS"
+     },
+     "read_by_model": false,
+     "read_by_study_types": [],
+     "status": {
+      "key": "have.not_read",
+      "text": "Stored, not yet read by the model.",
+      "source": "app"
+     }
+    },
+    {
+     "id": "baseline",
+     "label": {
+      "key": null,
+      "text": "A previous run to compare against",
+      "source": "core",
+      "from": "g4study.Have.KINDS"
+     },
+     "read_by_model": true,
+     "read_by_study_types": [
+      "regression"
+     ],
+     "status": {
+      "key": "have.read_by.one",
+      "text": "Read by the regression study type.",
+      "source": "app",
+      "args": {
+       "types": "regression",
+       "count": 1
+      },
+      "plural": {
+       "of": "have.read_by",
+       "count": 1
+      }
+     }
+    },
+    {
+     "id": "benchmark",
+     "label": {
+      "key": null,
+      "text": "A published case this should reproduce",
+      "source": "core",
+      "from": "g4study.Have.KINDS"
+     },
+     "read_by_model": false,
+     "read_by_study_types": [],
+     "status": {
+      "key": "have.not_read",
+      "text": "Stored, not yet read by the model.",
+      "source": "app"
+     }
+    }
+   ]
+  }
+ }
+}

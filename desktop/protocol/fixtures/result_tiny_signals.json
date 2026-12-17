@@ -1,0 +1,709 @@
+{
+ "folder": "C:\\Multiphysics\\desktop\\service\\.tmp\\capture\\runs\\20261130-232149-steel-block-how-hot\\saved",
+ "samples": 121,
+ "signals": [
+  {
+   "name": "load_heat_load_Body_1.out",
+   "label": {
+    "key": "signal.label",
+    "text": "heat source in Body 1",
+    "source": "app",
+    "args": {
+     "quantity": "heat source",
+     "quantity_id": "heat_source",
+     "body": "Body 1"
+    }
+   },
+   "quantity": "heat_source",
+   "body": null,
+   "kind": "scalar",
+   "unit": "W",
+   "waiting": 0,
+   "held_from_s": null,
+   "invalid": false,
+   "withheld": null,
+   "field": false,
+   "internal": false,
+   "load": "heat_load",
+   "unit_from": "g4catalog.Load.unit",
+   "label_parts": {
+    "quantity": {
+     "id": "heat_source",
+     "name": "heat source",
+     "name_source": "id",
+     "name_text": {
+      "key": null,
+      "text": "heat source",
+      "source": "study"
+     },
+     "help": {
+      "key": null,
+      "text": "Power deposited in a body",
+      "source": "core",
+      "from": "g4catalog.Quantity.help"
+     },
+     "unit": "W"
+    },
+    "body": "Body 1"
+   },
+   "label_signal": {
+    "key": null,
+    "text": "load heat load Body 1",
+    "source": "core",
+    "from": "g4viz.label_of"
+   },
+   "noise": null
+  },
+  {
+   "name": "model.temperature@Body 1",
+   "label": {
+    "key": "signal.label",
+    "text": "temperature in Body 1",
+    "source": "app",
+    "args": {
+     "quantity": "temperature",
+     "quantity_id": "temperature",
+     "body": "Body 1"
+    }
+   },
+   "quantity": "temperature",
+   "body": "Body 1",
+   "kind": "scalar",
+   "unit": "K",
+   "waiting": 0,
+   "held_from_s": null,
+   "invalid": false,
+   "withheld": null,
+   "field": true,
+   "internal": false,
+   "label_parts": {
+    "quantity": {
+     "id": "temperature",
+     "name": "temperature",
+     "name_source": "id",
+     "name_text": {
+      "key": null,
+      "text": "temperature",
+      "source": "study"
+     },
+     "help": {
+      "key": null,
+      "text": "How hot each body is",
+      "source": "core",
+      "from": "g4catalog.Quantity.help"
+     },
+     "unit": "K"
+    },
+    "body": "Body 1"
+   },
+   "label_signal": {
+    "key": null,
+    "text": "temperature in Body 1",
+    "source": "core",
+    "from": "g4viz.label_of"
+   },
+   "noise": null
+  },
+  {
+   "name": "model.temperature_max@Body 1",
+   "label": {
+    "key": "signal.label",
+    "text": "temperature max in Body 1",
+    "source": "app",
+    "args": {
+     "quantity": "temperature max",
+     "quantity_id": "temperature_max",
+     "body": "Body 1"
+    }
+   },
+   "quantity": "temperature_max",
+   "body": "Body 1",
+   "kind": "scalar",
+   "unit": "K",
+   "waiting": 0,
+   "held_from_s": null,
+   "invalid": false,
+   "withheld": null,
+   "field": false,
+   "internal": false,
+   "label_parts": {
+    "quantity": {
+     "id": "temperature_max",
+     "name": "temperature max",
+     "name_source": "id",
+     "name_text": {
+      "key": null,
+      "text": "temperature max",
+      "source": "study"
+     },
+     "help": {
+      "key": null,
+      "text": "Hottest node in the stack",
+      "source": "core",
+      "from": "g4catalog.Quantity.help"
+     },
+     "unit": "K"
+    },
+    "body": "Body 1"
+   },
+   "label_signal": {
+    "key": null,
+    "text": "temperature_max in Body 1",
+    "source": "core",
+    "from": "g4viz.label_of"
+   },
+   "noise": null
+  },
+  {
+   "name": "model.temperature_back@Body 1",
+   "label": {
+    "key": "signal.label",
+    "text": "Temperature at the far face in Body 1",
+    "source": "app",
+    "args": {
+     "quantity": "Temperature at the far face",
+     "quantity_id": "temperature_back",
+     "body": "Body 1"
+    }
+   },
+   "quantity": "temperature_back",
+   "body": "Body 1",
+   "kind": "scalar",
+   "unit": "K",
+   "waiting": 0,
+   "held_from_s": null,
+   "invalid": false,
+   "withheld": null,
+   "field": false,
+   "internal": false,
+   "label_parts": {
+    "quantity": {
+     "id": "temperature_back",
+     "name": "Temperature at the far face",
+     "name_source": "g4catalog.Quantity.help",
+     "name_text": {
+      "key": null,
+      "text": "Temperature at the far face",
+      "source": "core",
+      "from": "g4catalog.Quantity.help"
+     },
+     "help": {
+      "key": null,
+      "text": "Temperature at the far face",
+      "source": "core",
+      "from": "g4catalog.Quantity.help"
+     },
+     "unit": "K"
+    },
+    "body": "Body 1"
+   },
+   "label_signal": {
+    "key": null,
+    "text": "temperature_back in Body 1",
+    "source": "core",
+    "from": "g4viz.label_of"
+   },
+   "noise": null
+  },
+  {
+   "name": "model.heat_flux@Body 1",
+   "label": {
+    "key": "signal.label",
+    "text": "heat flux in Body 1",
+    "source": "app",
+    "args": {
+     "quantity": "heat flux",
+     "quantity_id": "heat_flux",
+     "body": "Body 1"
+    }
+   },
+   "quantity": "heat_flux",
+   "body": "Body 1",
+   "kind": "scalar",
+   "unit": "W/m2",
+   "waiting": 0,
+   "held_from_s": null,
+   "invalid": false,
+   "withheld": null,
+   "field": false,
+   "internal": false,
+   "label_parts": {
+    "quantity": {
+     "id": "heat_flux",
+     "name": "heat flux",
+     "name_source": "id",
+     "name_text": {
+      "key": null,
+      "text": "heat flux",
+      "source": "study"
+     },
+     "help": {
+      "key": null,
+      "text": "Power crossing a contact",
+      "source": "core",
+      "from": "g4catalog.Quantity.help"
+     },
+     "unit": "W/m2"
+    },
+    "body": "Body 1"
+   },
+   "label_signal": {
+    "key": null,
+    "text": "heat_flux in Body 1",
+    "source": "core",
+    "from": "g4viz.label_of"
+   },
+   "noise": null
+  },
+  {
+   "name": "model.face_power@Body 1",
+   "label": {
+    "key": "signal.label",
+    "text": "face power in Body 1",
+    "source": "app",
+    "args": {
+     "quantity": "face power",
+     "quantity_id": "face_power",
+     "body": "Body 1"
+    }
+   },
+   "quantity": "face_power",
+   "body": "Body 1",
+   "kind": "scalar",
+   "unit": "W",
+   "waiting": 0,
+   "held_from_s": null,
+   "invalid": false,
+   "withheld": null,
+   "field": false,
+   "internal": false,
+   "label_parts": {
+    "quantity": {
+     "id": "face_power",
+     "name": "face power",
+     "name_source": "id",
+     "name_text": {
+      "key": null,
+      "text": "face power",
+      "source": "study"
+     },
+     "help": {
+      "key": null,
+      "text": "Power crossing a contact, integrated over its area",
+      "source": "core",
+      "from": "g4catalog.Quantity.help"
+     },
+     "unit": "W"
+    },
+    "body": "Body 1"
+   },
+   "label_signal": {
+    "key": null,
+    "text": "face_power in Body 1",
+    "source": "core",
+    "from": "g4viz.label_of"
+   },
+   "noise": null
+  },
+  {
+   "name": "model:Body 1:T1",
+   "label": {
+    "key": null,
+    "text": "Body 1:T1",
+    "source": "core",
+    "from": "g4viz.label_of"
+   },
+   "quantity": "T1",
+   "body": "Body 1",
+   "kind": "state",
+   "unit": null,
+   "waiting": 0,
+   "held_from_s": null,
+   "invalid": false,
+   "withheld": null,
+   "field": false,
+   "internal": false,
+   "noise": null
+  },
+  {
+   "name": "model:Body 1:T2",
+   "label": {
+    "key": null,
+    "text": "Body 1:T2",
+    "source": "core",
+    "from": "g4viz.label_of"
+   },
+   "quantity": "T2",
+   "body": "Body 1",
+   "kind": "state",
+   "unit": null,
+   "waiting": 0,
+   "held_from_s": null,
+   "invalid": false,
+   "withheld": null,
+   "field": false,
+   "internal": false,
+   "noise": null
+  },
+  {
+   "name": "model:Body 1:T3",
+   "label": {
+    "key": null,
+    "text": "Body 1:T3",
+    "source": "core",
+    "from": "g4viz.label_of"
+   },
+   "quantity": "T3",
+   "body": "Body 1",
+   "kind": "state",
+   "unit": null,
+   "waiting": 0,
+   "held_from_s": null,
+   "invalid": false,
+   "withheld": null,
+   "field": false,
+   "internal": false,
+   "noise": null
+  },
+  {
+   "name": "model:Body 1:T4",
+   "label": {
+    "key": null,
+    "text": "Body 1:T4",
+    "source": "core",
+    "from": "g4viz.label_of"
+   },
+   "quantity": "T4",
+   "body": "Body 1",
+   "kind": "state",
+   "unit": null,
+   "waiting": 0,
+   "held_from_s": null,
+   "invalid": false,
+   "withheld": null,
+   "field": false,
+   "internal": false,
+   "noise": null
+  },
+  {
+   "name": "model:Body 1:T5",
+   "label": {
+    "key": null,
+    "text": "Body 1:T5",
+    "source": "core",
+    "from": "g4viz.label_of"
+   },
+   "quantity": "T5",
+   "body": "Body 1",
+   "kind": "state",
+   "unit": null,
+   "waiting": 0,
+   "held_from_s": null,
+   "invalid": false,
+   "withheld": null,
+   "field": false,
+   "internal": false,
+   "noise": null
+  },
+  {
+   "name": "model:Body 1:T6",
+   "label": {
+    "key": null,
+    "text": "Body 1:T6",
+    "source": "core",
+    "from": "g4viz.label_of"
+   },
+   "quantity": "T6",
+   "body": "Body 1",
+   "kind": "state",
+   "unit": null,
+   "waiting": 0,
+   "held_from_s": null,
+   "invalid": false,
+   "withheld": null,
+   "field": false,
+   "internal": false,
+   "noise": null
+  },
+  {
+   "name": "model:Body 1:T7",
+   "label": {
+    "key": null,
+    "text": "Body 1:T7",
+    "source": "core",
+    "from": "g4viz.label_of"
+   },
+   "quantity": "T7",
+   "body": "Body 1",
+   "kind": "state",
+   "unit": null,
+   "waiting": 0,
+   "held_from_s": null,
+   "invalid": false,
+   "withheld": null,
+   "field": false,
+   "internal": false,
+   "noise": null
+  },
+  {
+   "name": "model:Body 1:T8",
+   "label": {
+    "key": null,
+    "text": "Body 1:T8",
+    "source": "core",
+    "from": "g4viz.label_of"
+   },
+   "quantity": "T8",
+   "body": "Body 1",
+   "kind": "state",
+   "unit": null,
+   "waiting": 0,
+   "held_from_s": null,
+   "invalid": false,
+   "withheld": null,
+   "field": false,
+   "internal": false,
+   "noise": null
+  },
+  {
+   "name": "model:Body 1:T9",
+   "label": {
+    "key": null,
+    "text": "Body 1:T9",
+    "source": "core",
+    "from": "g4viz.label_of"
+   },
+   "quantity": "T9",
+   "body": "Body 1",
+   "kind": "state",
+   "unit": null,
+   "waiting": 0,
+   "held_from_s": null,
+   "invalid": false,
+   "withheld": null,
+   "field": false,
+   "internal": false,
+   "noise": null
+  },
+  {
+   "name": "model:Body 1:T10",
+   "label": {
+    "key": null,
+    "text": "Body 1:T10",
+    "source": "core",
+    "from": "g4viz.label_of"
+   },
+   "quantity": "T10",
+   "body": "Body 1",
+   "kind": "state",
+   "unit": null,
+   "waiting": 0,
+   "held_from_s": null,
+   "invalid": false,
+   "withheld": null,
+   "field": false,
+   "internal": false,
+   "noise": null
+  },
+  {
+   "name": "model:Body 1:T11",
+   "label": {
+    "key": null,
+    "text": "Body 1:T11",
+    "source": "core",
+    "from": "g4viz.label_of"
+   },
+   "quantity": "T11",
+   "body": "Body 1",
+   "kind": "state",
+   "unit": null,
+   "waiting": 0,
+   "held_from_s": null,
+   "invalid": false,
+   "withheld": null,
+   "field": false,
+   "internal": false,
+   "noise": null
+  },
+  {
+   "name": "model:Body 1:T12",
+   "label": {
+    "key": null,
+    "text": "Body 1:T12",
+    "source": "core",
+    "from": "g4viz.label_of"
+   },
+   "quantity": "T12",
+   "body": "Body 1",
+   "kind": "state",
+   "unit": null,
+   "waiting": 0,
+   "held_from_s": null,
+   "invalid": false,
+   "withheld": null,
+   "field": false,
+   "internal": false,
+   "noise": null
+  },
+  {
+   "name": "model:Body 1:T13",
+   "label": {
+    "key": null,
+    "text": "Body 1:T13",
+    "source": "core",
+    "from": "g4viz.label_of"
+   },
+   "quantity": "T13",
+   "body": "Body 1",
+   "kind": "state",
+   "unit": null,
+   "waiting": 0,
+   "held_from_s": null,
+   "invalid": false,
+   "withheld": null,
+   "field": false,
+   "internal": false,
+   "noise": null
+  },
+  {
+   "name": "model:Body 1:T14",
+   "label": {
+    "key": null,
+    "text": "Body 1:T14",
+    "source": "core",
+    "from": "g4viz.label_of"
+   },
+   "quantity": "T14",
+   "body": "Body 1",
+   "kind": "state",
+   "unit": null,
+   "waiting": 0,
+   "held_from_s": null,
+   "invalid": false,
+   "withheld": null,
+   "field": false,
+   "internal": false,
+   "noise": null
+  },
+  {
+   "name": "model:Body 1:T15",
+   "label": {
+    "key": null,
+    "text": "Body 1:T15",
+    "source": "core",
+    "from": "g4viz.label_of"
+   },
+   "quantity": "T15",
+   "body": "Body 1",
+   "kind": "state",
+   "unit": null,
+   "waiting": 0,
+   "held_from_s": null,
+   "invalid": false,
+   "withheld": null,
+   "field": false,
+   "internal": false,
+   "noise": null
+  },
+  {
+   "name": "model:Body 1:T16",
+   "label": {
+    "key": null,
+    "text": "Body 1:T16",
+    "source": "core",
+    "from": "g4viz.label_of"
+   },
+   "quantity": "T16",
+   "body": "Body 1",
+   "kind": "state",
+   "unit": null,
+   "waiting": 0,
+   "held_from_s": null,
+   "invalid": false,
+   "withheld": null,
+   "field": false,
+   "internal": false,
+   "noise": null
+  },
+  {
+   "name": "model:Body 1:T17",
+   "label": {
+    "key": null,
+    "text": "Body 1:T17",
+    "source": "core",
+    "from": "g4viz.label_of"
+   },
+   "quantity": "T17",
+   "body": "Body 1",
+   "kind": "state",
+   "unit": null,
+   "waiting": 0,
+   "held_from_s": null,
+   "invalid": false,
+   "withheld": null,
+   "field": false,
+   "internal": false,
+   "noise": null
+  },
+  {
+   "name": "model:Body 1:T18",
+   "label": {
+    "key": null,
+    "text": "Body 1:T18",
+    "source": "core",
+    "from": "g4viz.label_of"
+   },
+   "quantity": "T18",
+   "body": "Body 1",
+   "kind": "state",
+   "unit": null,
+   "waiting": 0,
+   "held_from_s": null,
+   "invalid": false,
+   "withheld": null,
+   "field": false,
+   "internal": false,
+   "noise": null
+  },
+  {
+   "name": "model:Body 1:T19",
+   "label": {
+    "key": null,
+    "text": "Body 1:T19",
+    "source": "core",
+    "from": "g4viz.label_of"
+   },
+   "quantity": "T19",
+   "body": "Body 1",
+   "kind": "state",
+   "unit": null,
+   "waiting": 0,
+   "held_from_s": null,
+   "invalid": false,
+   "withheld": null,
+   "field": false,
+   "internal": false,
+   "noise": null
+  },
+  {
+   "name": "model:Body 1:T20",
+   "label": {
+    "key": null,
+    "text": "Body 1:T20",
+    "source": "core",
+    "from": "g4viz.label_of"
+   },
+   "quantity": "T20",
+   "body": "Body 1",
+   "kind": "state",
+   "unit": null,
+   "waiting": 0,
+   "held_from_s": null,
+   "invalid": false,
+   "withheld": null,
+   "field": false,
+   "internal": false,
+   "noise": null
+  }
+ ]
+}

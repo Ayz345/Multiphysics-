@@ -1,0 +1,1110 @@
+/*
+ * Package "model": C0-C4. Monochrome; colour is data only (the refusal red of
+ * --fail for the study's own gaps). Text on glass sits on local scrims.
+ */
+
+/* ================================================================ layout */
+
+.mdl {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.mdl-col {
+  position: absolute;
+  left: var(--content-left);
+  top: 64px;
+  bottom: 100px;
+  width: var(--card-q);
+  display: flex;
+  align-items: center;
+  pointer-events: none;
+}
+.mdl-slide {
+  width: 100%;
+  max-height: 100%;
+  display: flex;
+}
+.mdl-card {
+  display: flex;
+  flex-direction: column;
+  max-height: 100%;
+  pointer-events: auto;
+}
+.mdl-card.card-narrow {
+  width: var(--card-a);
+}
+.mdl-card:focus,
+.mdl-card:focus-visible {
+  outline: none;
+}
+.mdl-body {
+  flex: 0 1 auto;
+  min-height: 0;
+  margin: 0 -6px;
+  padding: 0 6px 2px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.mdl-gap {
+  margin-top: 18px;
+}
+.mdl-quiet {
+  margin: 16px 0 0;
+  font-size: var(--fs-why);
+  line-height: 1.5;
+  color: var(--text-2);
+}
+.mdl-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 20px;
+  margin: -4px 0 18px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.mdl-where,
+.mdl-answered {
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--flat-2);
+  color: var(--text-1);
+}
+.mdl-answered {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--hairline-strong);
+  color: var(--text-2);
+}
+/* every model card's heading is the question size the other stations use; only a catalogue's
+   long C1 question (size "s" there) steps down, so the card fits 1280 x 800 */
+.mdl-card .question-m,
+.mdl-card .question-s {
+  font-size: var(--fs-question-s);
+}
+.mdl-c1 .mdl-card .question-s {
+  font-size: var(--fs-question-long);
+}
+.mdl-c1 .card-header .question {
+  max-width: 30ch;
+}
+
+/* ================================================================ C0: the model is being built */
+
+.mdl-wires {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: 49; /* under the sentence bar (50+), over the stage and the screen */
+  pointer-events: none;
+  overflow: visible;
+}
+.mdl-wires path {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.3);
+  stroke-width: 1;
+  transition:
+    stroke 260ms var(--ease-out),
+    stroke-width 260ms var(--ease-out);
+}
+.mdl-wires path.is-lit {
+  stroke: rgba(255, 255, 255, 0.72);
+  stroke-width: 1.25;
+}
+/* under the system being built (station B's witness stands about 3/4 across), clear of the card */
+.mdl-build-line {
+  position: absolute;
+  left: 76%;
+  bottom: 118px;
+  transform: translateX(-50%);
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+/* ================================================================ C1 */
+
+.mdl-value {
+  margin-top: 22px;
+}
+.mdl-limit {
+  margin: 14px 2px 0;
+  font-size: var(--fs-why);
+  line-height: 1.5;
+  color: var(--text-2);
+}
+.mdl-limit-k,
+.mdl-k {
+  color: var(--text-1);
+}
+.mdl-more {
+  margin-top: 8px;
+  padding: 8px 14px;
+  border-radius: 10px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.mdl-more:hover,
+.mdl-more:focus-visible {
+  color: var(--text-1);
+  background: var(--flat-1);
+}
+.mdl-field,
+.mdl-objective {
+  margin-top: 20px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: linear-gradient(var(--flat-1), var(--flat-1)), var(--text-scrim);
+}
+.mdl-field-k {
+  margin: 0 0 6px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.mdl-field-text {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--text-1);
+}
+.mdl-c1 .option-list {
+  margin-top: 20px;
+}
+.mdl-c1 .option-row {
+  min-height: var(--row-h);
+}
+
+/* the zeros: one list; a line opens into its question */
+.mdl-zeros {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 22px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.mdl-zero {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 52px;
+  padding: 10px 14px;
+  border-radius: var(--r-small);
+  background: linear-gradient(var(--flat-1), var(--flat-1)), var(--text-scrim);
+  color: var(--text-1);
+  text-align: left;
+  transition: background-color var(--dur-react) var(--ease-out);
+}
+.mdl-zero:hover,
+.mdl-zeros li.is-open .mdl-zero {
+  background: linear-gradient(var(--flat-2), var(--flat-2)), var(--text-scrim);
+}
+.mdl-zero:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.7);
+  outline-offset: 2px;
+}
+.mdl-zero-q {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--fs-body);
+}
+.mdl-zero-s {
+  flex: none;
+  max-width: 46%;
+  font-size: 12.5px;
+  color: var(--text-2);
+  text-align: right;
+}
+.mdl-zero-s.is-assumed {
+  color: var(--text-1);
+}
+.mdl-zero-open {
+  overflow: hidden;
+  padding: 4px 6px 10px;
+}
+.mdl-zero-open .why {
+  margin-top: 12px;
+}
+
+/* ================================================================ stage labels (C3) */
+
+.mdl-label {
+  pointer-events: none;
+}
+.mdl-label-in {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  animation: mdl-label-in 420ms var(--ease-out) both;
+}
+.mdl-pill {
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(8, 8, 11, 0.8);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2);
+  font-size: 11px;
+  line-height: 1.25;
+  color: var(--text-1);
+  white-space: nowrap;
+}
+@keyframes mdl-label-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+:root[data-reduce-motion="true"] .mdl-label-in {
+  animation-duration: 150ms;
+  animation-delay: 0ms !important;
+}
+.mdl-fly {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 40;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(8, 8, 11, 0.8);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2);
+  font-size: 11px;
+  color: var(--text-1);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* ================================================================ C2 */
+
+.mdl-c2-body {
+  margin-top: 6px;
+}
+.mdl-entries {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 18px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.mdl-entries > li {
+  border-radius: var(--r-small);
+  background: linear-gradient(var(--flat-1), var(--flat-1)), var(--text-scrim);
+}
+.mdl-entry {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 14px;
+  border-radius: var(--r-small);
+  color: var(--text-1);
+  text-align: left;
+}
+.mdl-entry:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.7);
+}
+.mdl-entries > li.is-open .option-key {
+  background: #fff;
+  border-color: #fff;
+  color: #050506;
+}
+.mdl-entry-w {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--fs-body);
+}
+.mdl-entry-s {
+  flex: none;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+.mdl-editor {
+  padding: 4px 16px 14px;
+}
+.mdl-kinds {
+  margin: 4px 0 14px;
+}
+.mdl-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 12px;
+}
+.mdl-pair .nu-field {
+  grid-template-columns: 1fr;
+  gap: 6px;
+}
+.mdl-remove {
+  margin-top: 10px;
+  height: 32px;
+  padding: 0 10px;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+
+/* two-ended slider: two range inputs on one track */
+.mdl-range {
+  position: relative;
+  height: 46px;
+  margin: 8px 4px 0;
+}
+.mdl-range-track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 14px;
+  height: 2px;
+  border-radius: 1px;
+  background: rgba(255, 255, 255, 0.16);
+}
+.mdl-range-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: #fff;
+}
+.mdl-thumb {
+  position: absolute;
+  left: -2px;
+  right: -2px;
+  top: 4px;
+  width: calc(100% + 4px);
+  height: 22px;
+  margin: 0;
+  background: none;
+  pointer-events: none;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.mdl-thumb::-webkit-slider-runnable-track {
+  height: 22px;
+  background: none;
+}
+.mdl-thumb::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 3px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.12);
+  cursor: grab;
+  pointer-events: auto;
+}
+.mdl-thumb:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.45);
+}
+.mdl-thumb:focus {
+  outline: none;
+}
+.mdl-range-ends {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--text-2);
+}
+.mdl-steps {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 14px;
+}
+.mdl-stepper {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.mdl-step-b {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+}
+.mdl-step-n {
+  width: 52px;
+  height: 32px;
+  border-radius: 10px;
+  border: 1px solid var(--hairline-strong);
+  background: rgba(0, 0, 0, 0.38);
+  color: var(--text-1);
+  font-size: 14px;
+  text-align: center;
+}
+.mdl-steps-runs {
+  margin-left: auto;
+  font-size: 13px;
+  color: var(--text-1);
+}
+.mdl-levels .mdl-field-k {
+  margin-top: 6px;
+}
+.mdl-level-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+.mdl-level-list .chip {
+  gap: 4px;
+  padding-right: 4px;
+}
+.mdl-x {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  color: var(--text-2);
+}
+.mdl-x:hover,
+.mdl-x:focus-visible {
+  color: var(--text-1);
+  background: var(--flat-2);
+}
+.mdl-level-add .nu-field {
+  grid-template-columns: 1fr;
+  gap: 6px;
+}
+.mdl-bell {
+  display: block;
+  width: 100%;
+  height: 64px;
+  margin-top: 4px;
+}
+.mdl-bell-axis {
+  stroke: rgba(255, 255, 255, 0.2);
+  stroke-width: 1;
+}
+.mdl-bell-area {
+  fill: rgba(255, 255, 255, 0.12);
+  stroke: rgba(255, 255, 255, 0.85);
+  stroke-width: 1.2;
+}
+.mdl-bell-mean {
+  stroke: rgba(255, 255, 255, 0.35);
+  stroke-dasharray: 2 3;
+}
+.mdl-bell-t {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  fill: var(--text-2);
+}
+.mdl-picker {
+  margin-top: 18px;
+}
+.mdl-picker .option-list {
+  margin-top: 4px;
+}
+.mdl-target .option-aside {
+  font-size: 12.5px;
+}
+.mdl-foot {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--hairline);
+}
+.mdl-runs {
+  font-size: 22px;
+  font-weight: 400;
+  color: var(--text-1);
+}
+.mdl-foot-note {
+  font-size: 12px;
+  color: var(--text-2);
+}
+.mdl-corr {
+  margin: 0 0 18px;
+}
+.mdl-corr-name {
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: var(--text-1);
+}
+.mdl-corr-row {
+  display: grid;
+  grid-template-columns: 110px 1fr;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.mdl-corr-row select,
+.mdl-corr-n {
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid var(--hairline-strong);
+  background: var(--surface-solid);
+  color: var(--text-1);
+  font-size: 13px;
+}
+.mdl-written {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--text-2);
+  word-break: break-word;
+}
+.mdl-written li + li {
+  margin-top: 6px;
+}
+
+/* ================================================================ C3 */
+
+.mdl-read-body {
+  margin-top: 18px;
+}
+.mdl-part + .mdl-part {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--hairline);
+}
+.mdl-part-name {
+  margin: 0 0 10px;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: var(--text-2);
+}
+.mdl-domain {
+  padding: 10px 14px 12px;
+  border-radius: var(--r-small);
+  background: linear-gradient(var(--flat-1), var(--flat-1)), var(--text-scrim);
+}
+.mdl-domain + .mdl-domain {
+  margin-top: 6px;
+}
+.mdl-domain-what {
+  margin: 0;
+  font-size: var(--fs-body);
+  line-height: 1.45;
+}
+.mdl-domain-ph {
+  font-weight: 500;
+}
+.mdl-domain-by {
+  color: var(--text-2);
+}
+.mdl-domain-why {
+  margin: 5px 0 0;
+  font-size: var(--fs-why);
+  line-height: 1.5;
+  color: var(--text-2);
+}
+.mdl-q {
+  font-size: 11.5px;
+}
+.mdl-domain-tags {
+  margin: 8px 0 0;
+}
+.mdl-c3-foot {
+  padding-top: 14px;
+}
+.mdl-link {
+  padding: 4px 0;
+  font-size: 13.5px;
+  color: var(--text-1);
+  text-decoration: underline;
+  text-decoration-color: rgba(255, 255, 255, 0.35);
+  text-underline-offset: 4px;
+}
+.mdl-link:hover,
+.mdl-link:focus-visible {
+  text-decoration-color: #fff;
+}
+.mdl-const {
+  margin: 12px 0 0;
+  padding: 10px 12px 6px;
+  border-radius: 12px;
+  background: rgba(6, 6, 9, 0.66);
+}
+.mdl-const-d {
+  margin: 0 0 6px;
+  font-size: 12.5px;
+  color: var(--text-1);
+}
+.mdl-const-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mdl-const-list li:first-child {
+  border-top: 0;
+}
+.mdl-const-list li {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 10px;
+  align-items: baseline;
+  padding: 6px 0;
+  border-top: 1px solid var(--hairline);
+  font-size: 12.5px;
+}
+.mdl-const-mat li {
+  grid-template-columns: 110px 1fr;
+}
+.mdl-const-n {
+  color: #c8c8ce;
+}
+.mdl-const-v {
+  color: var(--text-1);
+}
+.mdl-u {
+  color: var(--text-2);
+}
+.mdl-const-s {
+  font-size: 11px;
+  color: var(--text-2);
+}
+.mdl-const-s.is-yours {
+  color: var(--text-1);
+}
+
+/* ================================================================ C4 */
+
+/* one calm card on the left, like every question; the stage breathes on the right */
+.mdl-c4-card {
+  gap: 0;
+}
+.mdl-c4-k {
+  margin: 0 0 10px;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+.mdl-c4-lead {
+  margin: 0;
+  text-wrap: balance;
+}
+.mdl-c4-goals {
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--text-1);
+}
+.mdl-c4-goals li + li {
+  margin-top: 4px;
+}
+.mdl-c4-limit {
+  color: var(--text-2);
+}
+.mdl-c4-context {
+  margin: 6px 0 0;
+  font-size: var(--fs-why);
+  line-height: 1.5;
+  color: var(--text-2);
+}
+.mdl-c4-cost {
+  margin: 22px 0 0;
+  font-size: 20px;
+  font-weight: 400;
+  letter-spacing: -0.01em;
+  line-height: 1.35;
+  color: var(--text-1);
+}
+.mdl-c4-not {
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid var(--hairline);
+}
+.mdl-c4-h {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-1);
+}
+.mdl-c4-line {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+.mdl-c4-lines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+.mdl-c4-lines li {
+  display: flex;
+  gap: 10px;
+}
+.mdl-c4-lines li + li {
+  margin-top: 4px;
+}
+.mdl-c4-lines li::before {
+  content: "";
+  flex: none;
+  width: 4px;
+  height: 4px;
+  margin-top: 9px;
+  border-radius: 50%;
+  background: var(--text-3);
+}
+.mdl-c4-lines li.is-open {
+  color: var(--text-1);
+}
+.mdl-c4-lines li.is-open::before {
+  background: var(--text-1);
+}
+.mdl-c4-more {
+  margin-top: 10px;
+}
+.mdl-lines {
+  margin: 0;
+  padding: 0 0 0 14px;
+  color: var(--text-1);
+}
+.mdl-lines li + li {
+  margin-top: 4px;
+}
+.mdl-pieces {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mdl-pieces li {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  padding: 6px 0;
+  border-top: 1px solid var(--hairline);
+}
+.mdl-pieces li:first-child {
+  border-top: 0;
+}
+.mdl-dlimit + .mdl-dlimit {
+  margin-top: 12px;
+}
+.mdl-dlimit p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+}
+.mdl-dlimit-what {
+  color: var(--text-2);
+}
+.mdl-dlimit-text {
+  margin-top: 4px !important;
+  color: var(--text-1);
+}
+/* the card's words scroll inside it when a big study has many lines; the lead stays */
+.mdl-c4-body {
+  margin-top: 0;
+}
+/* when it cannot run: the service's sentence and its reasons, first in the card, where Run would be */
+.mdl-verdict {
+  margin-top: 18px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: linear-gradient(var(--flat-1), var(--flat-1)), var(--text-scrim);
+}
+.mdl-switch {
+  margin: 10px 0 4px;
+}
+.mdl-switch .mdl-c4-context {
+  margin-top: 8px;
+}
+.mdl-verdict-t {
+  margin: 0 0 8px;
+  font-size: 15px;
+  color: var(--text-1);
+}
+.mdl-reasons,
+.mdl-gaps {
+  margin: 0 0 6px;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+.mdl-reasons li + li,
+.mdl-gaps li + li {
+  margin-top: 4px;
+}
+.mdl-gaps li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 14px;
+}
+.mdl-gap-t {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  color: var(--fail);
+}
+.mdl-gap-t::before {
+  content: "";
+  flex: none;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  transform: translateY(-2px);
+}
+
+/* ================================================================ the Detail drawer's sections of this package */
+
+/* the drawer is glass over a bright stage: this package's sections carry their own dark scrim */
+.mdl-dsec {
+  margin-top: 8px;
+  padding: 14px 14px 10px;
+  border: 0;
+  border-radius: 14px;
+  background: rgba(6, 6, 9, 0.72);
+}
+.mdl-dsec .facts-title,
+.mdl-dsec .facts-empty {
+  color: #c8c8ce;
+}
+.mdl-dsec .mdl-const {
+  padding: 8px 0 4px;
+  background: none;
+}
+.mdl-corr-row select {
+  width: 100%;
+  min-width: 0;
+}
+.mdl-pill-name {
+  padding: 0 4px 1px;
+  font-size: 10.5px;
+  color: #d4d4d8;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.9);
+  white-space: nowrap;
+}
+
+/* quiet lines and unavailable rows sit on their own scrim: the stage can be bright behind the glass */
+.mdl-card .mdl-quiet {
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--text-scrim);
+  color: #b4b4bb;
+}
+.mdl .option-row.is-disabled {
+  background: var(--text-scrim);
+}
+.mdl .option-row.is-disabled .option-label {
+  color: #8b8b93;
+}
+.mdl .option-row.is-disabled .option-reason {
+  color: #b4b4bb;
+}
+
+/* ---------------------------------------------------------------- adopt: the transition as a function, gloss, Expert doors */
+.mdl-transition-line {
+  position: fixed;
+  z-index: 49;
+}
+.mdl-transition.is-leaving .mdl-transition-line,
+.mdl-wires.is-leaving {
+  opacity: 0;
+  transition: opacity 280ms var(--ease-out);
+}
+.mdl-gloss {
+  margin: -6px 0 10px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.mdl-zero-gloss {
+  color: var(--text-2);
+  font-weight: 400;
+}
+.mdl-why-absent {
+  color: var(--text-2);
+}
+.mdl-derived {
+  margin: 0 0 10px;
+}
+.mdl-expert-door {
+  margin-left: 10px;
+}
+.mdl-c3-foot {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.mdl-edit-k {
+  margin: 0 0 4px;
+  font-size: 15px;
+  color: var(--text-1);
+}
+.mdl-edit .mdl-quiet {
+  margin: 0 0 12px;
+}
+.mdl-edit-list {
+  max-height: 340px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.tag-now {
+  color: var(--text-1);
+  background: var(--flat-3);
+}
+.mdl-const-edit {
+  gap: 10px;
+}
+.mdl-param {
+  display: grid;
+  gap: 4px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--flat-1);
+}
+.mdl-param-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+.mdl-param-in {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.mdl-param-in .text-input {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  font-size: 13px;
+}
+.mdl-param-seg {
+  flex-wrap: wrap;
+  width: max-content;
+  max-width: 100%;
+}
+.mdl-param-note {
+  margin: 0;
+  font-size: 11px;
+  color: var(--text-2);
+}
+.mdl-param-help {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-2);
+}
+.mdl-param .refusal {
+  margin: 2px 0 0;
+}
+.mdl-const-list.mdl-const-edit {
+  display: grid;
+  gap: 8px;
+}
+.mdl-const-list.mdl-const-edit li.mdl-param {
+  grid-template-columns: 1fr;
+  gap: 4px;
+  padding: 8px 10px;
+  border-top: 0;
+}
+.mdl-gloss {
+  margin: 4px 0 14px;
+}
+
+/* ================================================================ C1: the reason, item by item (why_items) */
+.mdl-why-line {
+  display: block;
+}
+.mdl-why-line + .mdl-why-line {
+  margin-top: 2px;
+}
+.mdl-why-k {
+  color: var(--text-1);
+}
+
+/* ================================================================ C1.form: said, not asked; calm */
+/* its title is the service's whole sentence: it takes the card's width, so it keeps to two lines */
+.mdl-c1 .mdl-card.is-form .card-header .question {
+  max-width: none;
+}
+.mdl-form-said {
+  margin-top: 12px;
+  padding: 12px 14px 12px;
+}
+.mdl-form-said + .option-list {
+  margin-top: 14px;
+}
+.mdl-form-pair {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+.mdl-form-fig {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 6px 12px 6px 6px;
+  border-radius: 10px;
+  background: var(--flat-2);
+  color: var(--text-1);
+  font-size: 12px;
+}
+.mdl-form-fig figcaption {
+  max-width: 16ch;
+  line-height: 1.35;
+}
+.mdl-form-fig.is-asked {
+  color: var(--text-2);
+}
+.mdl-form-fig.is-asked .q-draw {
+  opacity: 0.6;
+}
+.mdl-form-arrow {
+  flex: none;
+  color: var(--text-2);
+}
+.mdl-form-why {
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text-2);
+}
+
+/* the kicker, and for an example opened here the way to walk it from its first question */
+.mdl-c4-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 16px;
+  margin-bottom: 10px;
+}
+.mdl-c4-top .mdl-c4-k {
+  margin: 0;
+}
+.mdl-c4-walk {
+  font-size: 12.5px;
+}
+
+/* the resolver's own reason, quoted in the drawer */
+.mdl-quote {
+  margin: 4px 0 0;
+  padding-left: 10px;
+  border-left: 1px solid var(--hairline);
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--text-1);
+}

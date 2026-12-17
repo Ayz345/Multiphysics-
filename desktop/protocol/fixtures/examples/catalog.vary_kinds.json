@@ -1,0 +1,60 @@
+{
+ "request": {
+  "jsonrpc": "2.0",
+  "id": 39,
+  "method": "catalog.vary_kinds"
+ },
+ "response": {
+  "jsonrpc": "2.0",
+  "id": 39,
+  "result": {
+   "kinds": [
+    {
+     "id": "range",
+     "label": {
+      "key": null,
+      "text": "Sweep a range",
+      "source": "core",
+      "from": "g4study.Vary.KINDS"
+     }
+    },
+    {
+     "id": "list",
+     "label": {
+      "key": null,
+      "text": "Try these values",
+      "source": "core",
+      "from": "g4study.Vary.KINDS"
+     }
+    },
+    {
+     "id": "normal",
+     "label": {
+      "key": null,
+      "text": "Normal distribution",
+      "source": "core",
+      "from": "g4study.Vary.KINDS"
+     }
+    },
+    {
+     "id": "uniform",
+     "label": {
+      "key": null,
+      "text": "Uniform between bounds",
+      "source": "core",
+      "from": "g4study.Vary.KINDS"
+     }
+    },
+    {
+     "id": "free",
+     "label": {
+      "key": null,
+      "text": "Let a fit move it",
+      "source": "core",
+      "from": "g4study.Vary.KINDS"
+     }
+    }
+   ]
+  }
+ }
+}

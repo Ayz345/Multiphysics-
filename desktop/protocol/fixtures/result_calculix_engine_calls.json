@@ -1,0 +1,136 @@
+{
+ "calls": {
+  "calls": [
+   {
+    "folder": "C:\\Multiphysics\\desktop\\service\\.tmp\\capture\\runs\\20261130-174843-calculix-elastic-thermal-cube-verificati\\work\\calculix_pjzpu2mo",
+    "name": "calculix_pjzpu2mo",
+    "files": [
+     "job.12d",
+     "job.cvg",
+     "job.dat",
+     "job.frd",
+     "job.inp",
+     "job.sta",
+     "request.json",
+     "response.json",
+     "response.vtkhdf",
+     "solver.log",
+     "worker.log"
+    ],
+    "time": "2026-11-30T17:48:48+03:00",
+    "engine": "calculix",
+    "usage": "per_step",
+    "text_files": [
+     {
+      "file": "job.cvg",
+      "bytes": 278
+     },
+     {
+      "file": "job.dat",
+      "bytes": 2480
+     },
+     {
+      "file": "job.inp",
+      "bytes": 699
+     },
+     {
+      "file": "job.sta",
+      "bytes": 173
+     },
+     {
+      "file": "request.json",
+      "bytes": 2235
+     },
+     {
+      "file": "response.json",
+      "bytes": 1327
+     },
+     {
+      "file": "solver.log",
+      "bytes": 5788
+     },
+     {
+      "file": "worker.log",
+      "bytes": 0
+     }
+    ]
+   }
+  ],
+  "note": {
+   "key": "result.engine_calls_note",
+   "text": "Each engine call leaves a folder under engine_runs/ (or the run's work/ folder, for a run this service started); with the process fence fully on, no engine is called.",
+   "source": "app"
+  },
+  "count_words": {
+   "key": "result.engine_calls.count.one",
+   "text": "1 solver call",
+   "source": "app",
+   "args": {
+    "count": 1
+   },
+   "plural": {
+    "of": "result.engine_calls.count",
+    "count": 1
+   }
+  },
+  "read_with": "result.engine_call_file {folder, call, file}"
+ },
+ "content": {
+  "calculix_pjzpu2mo/job.cvg": {
+   "file": "C:\\Multiphysics\\desktop\\service\\.tmp\\capture\\runs\\20261130-174843-calculix-elastic-thermal-cube-verificati\\work\\calculix_pjzpu2mo\\job.cvg",
+   "bytes": 278,
+   "returned": 278,
+   "truncated": false,
+   "text": "SUMMARY OF C0NVERGENCE INFORMATION\r\n  STEP   INC  ATT   ITER     CONT.   RESID.        CORR.      RESID.      CORR.\r\n                              EL.    FORCE         DISP       FLUX        TEMP.\r\n                              (#)     (%)           (%)        (%)         (%)\r\n"
+  },
+  "calculix_pjzpu2mo/job.dat": {
+   "file": "C:\\Multiphysics\\desktop\\service\\.tmp\\capture\\runs\\20261130-174843-calculix-elastic-thermal-cube-verificati\\work\\calculix_pjzpu2mo\\job.dat",
+   "bytes": 2480,
+   "returned": 2480,
+   "truncated": false,
+   "text": "\r\n                        S T E P       1\r\n\r\n\r\n                                INCREMENT     1\r\n\r\n\r\n displacements (vx,vy,vz) for set ALL and time  0.1000000E+01\r\n\r\n         1  0.000000E+00  0.000000E+00  0.000000E+00\r\n         2  1.000000E-03  0.000000E+00  0.000000E+00\r\n         3  1.000000E-03 -1.931400E-04  0.000000E+00\r\n         4  0.000000E+00 -1.931400E-04  0.000000E+00\r\n         5  0.000000E+00  0.000000E+00 -1.931400E-04\r\n         6  1.000000E-03  0.000000E+00 -1.931400E-04\r\n         7  1.000000E-03 -1.931400E-04 -1.931400E-04\r\n         8  0.000000E+00 -1.931400E-04 -1.931400E-04\r\n\r\n stresses (elem, integ.pnt.,sxx,syy,szz,sxy,sxz,syz) for set BODY and time  0.1000000E+01\r\n\r\n         1   1  1.927380E+08 -6.258488E-07  4.470348E-07  4.761628E-08 -1.180829E-07  2.791299E-08\r\n         1   2  1.927380E+08 -6.556511E-07 -5.066395E-07  4.761628E-08 -1.197248E-07  4.214315E-08\r\n         1   3  1.927380E+08 -9.387732E-07 -2.682209E-07  1.778769E-07 -7.826584E-08  3.070429E-07\r\n         1   4  1.927380E+08 -8.046627E-07 -8.344650E-07  1.778769E-07 -7.826584E-08  2.528589E-07\r\n         1   5  1.927380E+08  3.576279E-07  8.642673E-07  2.243986E-08 -4.394928E-07 -1.718565E-07\r\n         1   6  1.927380E+08  8.940697E-08 -1.937151E-07  2.243986E-08 -4.411348E-07 -5.035285E-08\r\n         1   7  1.927380E+08  4.470348E-08  1.490116E-07  8.428629E-08 -2.922655E-07  1.072735E-07\r\n         1   8  1.927380E+08 -5.960464E-08 -5.215406E-07  8.428629E-08 -2.922655E-07  1.603629E-07\r\n\r\n strains (elem, integ.pnt.,exx,eyy,ezz,exy,exz,eyz) for set BODY and time  0.1000000E+01\r\n\r\n         1   1  1.000000E-03 -1.931400E-04 -1.931400E-04  2.947675E-19 -7.309894E-19  1.727947E-19\r\n         1   2  1.000000E-03 -1.931400E-04 -1.931400E-04  2.947675E-19 -7.411538E-19  2.608861E-19\r\n         1   3  1.000000E-03 -1.931400E-04 -1.931400E-04  1.101143E-18 -4.845028E-19  1.900742E-18\r\n         1   4  1.000000E-03 -1.931400E-04 -1.931400E-04  1.101143E-18 -4.845028E-19  1.565317E-18\r\n         1   5  1.000000E-03 -1.931400E-04 -1.931400E-04  1.389134E-19 -2.720670E-18 -1.063873E-18\r\n         1   6  1.000000E-03 -1.931400E-04 -1.931400E-04  1.389134E-19 -2.730834E-18 -3.117081E-19\r\n         1   7  1.000000E-03 -1.931400E-04 -1.931400E-04  5.217723E-19 -1.809262E-18  6.640738E-19\r\n         1   8  1.000000E-03 -1.931400E-04 -1.931400E-04  5.217723E-19 -1.809262E-18  9.927226E-19\r\n\r\n volume (element, volume) for set BODY and time  0.1000000E+01\r\n\r\n         1  1.000000E+00\r\n"
+  },
+  "calculix_pjzpu2mo/job.inp": {
+   "file": "C:\\Multiphysics\\desktop\\service\\.tmp\\capture\\runs\\20261130-174843-calculix-elastic-thermal-cube-verificati\\work\\calculix_pjzpu2mo\\job.inp",
+   "bytes": 699,
+   "returned": 699,
+   "truncated": false,
+   "text": "*HEADING\r\nOne cubic metre elastic block, SI units. Prescribed axial strain 0.001.\r\n*NODE, NSET=ALL\r\n1,0,0,0\r\n2,1,0,0\r\n3,1,1,0\r\n4,0,1,0\r\n5,0,0,1\r\n6,1,0,1\r\n7,1,1,1\r\n8,0,1,1\r\n*ELEMENT, TYPE=C3D8, ELSET=BODY\r\n1,1,2,3,4,5,6,7,8\r\n*MATERIAL, NAME=STEEL\r\n*ELASTIC\r\n210000000000,0.3\r\n*EXPANSION, ZERO=293.15\r\n0.000012\r\n*SOLID SECTION, ELSET=BODY, MATERIAL=STEEL\r\n*INITIAL CONDITIONS, TYPE=TEMPERATURE\r\nALL,293.15\r\n*BOUNDARY\r\n1,1,3\r\n2,2,3\r\n3,3,3\r\n4,1,1\r\n4,3,3\r\n5,1,2\r\n6,2,2\r\n8,1,1\r\n*STEP\r\n*STATIC\r\n*BOUNDARY\r\n2,1,1,0.001\r\n3,1,1,0.001\r\n6,1,1,0.001\r\n7,1,1,0.001\r\n*TEMPERATURE\r\nALL,300\r\n*NODE PRINT, NSET=ALL\r\nU\r\n*EL PRINT, ELSET=BODY\r\nS,E\r\n*NODE FILE\r\nU\r\n*EL FILE\r\nE, S\r\n*EL PRINT, ELSET=BODY\r\nEVOL\r\n*END STEP\r\n"
+  },
+  "calculix_pjzpu2mo/job.sta": {
+   "file": "C:\\Multiphysics\\desktop\\service\\.tmp\\capture\\runs\\20261130-174843-calculix-elastic-thermal-cube-verificati\\work\\calculix_pjzpu2mo\\job.sta",
+   "bytes": 173,
+   "returned": 173,
+   "truncated": false,
+   "text": "SUMMARY OF JOB INFORMATION\r\n  STEP      INC     ATT  ITRS     TOT TIME     STEP TIME      INC TIME\r\n     1          1     1     1  0.100000E+01  0.100000E+01  0.100000E+01\r\n"
+  },
+  "calculix_pjzpu2mo/request.json": {
+   "file": "C:\\Multiphysics\\desktop\\service\\.tmp\\capture\\runs\\20261130-174843-calculix-elastic-thermal-cube-verificati\\work\\calculix_pjzpu2mo\\request.json",
+   "bytes": 2235,
+   "returned": 2235,
+   "truncated": false,
+   "text": "{\"engine\": \"calculix\", \"options\": {\"python\": \"C:\\\\Users\\\\person\\\\AppData\\\\Local\\\\Programs\\\\Python\\\\Python313\\\\python.exe\", \"config\": \"\", \"workdir\": \"C:\\\\Multiphysics\\\\desktop\\\\service\\\\.tmp\\\\capture\\\\runs\\\\20261130-174843-calculix-elastic-thermal-cube-verificati\\\\work\", \"timeout\": 600.0, \"case\": \"C:\\\\Multiphysics\\\\examples\\\\engines\\\\calculix.inp\", \"executable\": \"C:\\\\Multiphysics\\\\tools\\\\solvers\\\\calculix\\\\ccx_static.exe\", \"fixed_geometry\": true, \"where\": [\"Body\"], \"origin\": {\"Body\": [0.5, 0.5, 0.5]}, \"outputs\": {\"stress_vm\": {\"Body\": {\"set\": \"BODY\", \"scale\": 1}}, \"stress\": {\"Body\": {\"set\": \"BODY\", \"scale\": 1}}, \"strain\": {\"Body\": {\"set\": \"BODY\", \"scale\": 1}}, \"displacement\": {\"Body\": {\"set\": \"BODY\", \"scale\": 1}}}, \"note\": \"Every output comes back as a field on the deck's mesh. Which number of it a study wants - the largest, the mean, the value at a place - is named on the study's goal, not here.\"}, \"request\": {\"protocol\": \"g4exchange/1\", \"usage\": \"per_step\", \"t0\": 0.0, \"t1\": 1.0, \"wants\": [{\"quantity\": \"stress_vm\", \"region\": \"Body\"}, {\"quantity\": \"strain\", \"region\": \"Body\"}, {\"quantity\": \"displacement\", \"region\": \"Body\"}], \"regions\": [{\"name\": \"Body\", \"volume_m3\": 1.0, \"mass_kg\": 7850.0, \"density\": 7.85, \"temperature\": 300.0, \"composition\": {\"Iron\": 1.0}, \"elements\": {\"Fe\": 1.0}, \"material\": {\"name\": \"Body\", \"density\": 7.85, \"elements\": [{\"symbol\": \"Fe\", \"natoms\": 1, \"isotopes\": []}]}, \"phase\": \"solid\"}], \"geometry\": {\"project_name\": \"MySimulation\", \"world\": {\"half_x\": 1.0, \"half_y\": 1.0, \"half_z\": 1.0, \"unit\": \"m\", \"material\": \"G4_AIR\"}, \"custom_materials\": [], \"volumes\": [{\"name\": \"Body\", \"shape\": \"box\", \"unit\": \"m\", \"params\": {\"half_x\": 0.5, \"half_y\": 0.5, \"half_z\": 0.5}, \"material\": \"G4_Fe\", \"mother\": \"World\", \"pos\": {\"x\": 0.5, \"y\": 0.5, \"z\": 0.5}, \"pos_unit\": \"m\"}], \"source\": {\"particle\": \"e-\", \"energy\": 6.0, \"energy_unit\": \"MeV\", \"pos\": {\"x\": 0.0, \"y\": 0.0, \"z\": -10.0}, \"pos_unit\": \"cm\", \"dir\": {\"x\": 0.0, \"y\": 0.0, \"z\": 1.0}}, \"physics_list\": \"FTFP_BERT\", \"n_events\": 1000, \"run_control\": {\"mode\": \"fixed\", \"target_particle\": \"pi0\", \"max_events\": 100000, \"count_particles\": [], \"kill_particles\": []}}, \"inputs\": {\"temperature\": {\"Body\": 300.0}}, \"fields\": {}, \"state\": {}, \"params\": {}}}"
+  },
+  "calculix_pjzpu2mo/response.json": {
+   "file": "C:\\Multiphysics\\desktop\\service\\.tmp\\capture\\runs\\20261130-174843-calculix-elastic-thermal-cube-verificati\\work\\calculix_pjzpu2mo\\response.json",
+   "bytes": 1327,
+   "returned": 1327,
+   "truncated": false,
+   "text": "{\"values\": {}, \"meshes\": {\"Body:BODY\": {\"geometry\": \"Body\", \"frame\": \"body\", \"support\": \"body\", \"cell_type\": \"hexahedron\", \"name\": \"CalculiX C3D8, 1 elements of BODY\", \"$block\": \"block0\", \"$cells\": true, \"$measures\": true}}, \"mesh_fields\": {\"stress_vm\": {\"Body\": {\"mesh\": \"Body:BODY\", \"values\": {\"$array\": \"block0/PointData/f0_stress_vm\", \"$count\": 8}, \"kind\": \"local\", \"location\": \"point\", \"components\": 1, \"body\": \"Body\"}}, \"strain\": {\"Body\": {\"mesh\": \"Body:BODY\", \"values\": {\"$array\": \"block0/PointData/f1_strain\", \"$count\": 8}, \"kind\": \"local\", \"location\": \"point\", \"components\": 1, \"body\": \"Body\"}}, \"displacement\": {\"Body\": {\"mesh\": \"Body:BODY\", \"values\": {\"$array\": \"block0/PointData/f2_displacement\", \"$count\": 8}, \"kind\": \"local\", \"location\": \"point\", \"components\": 1, \"body\": \"Body\"}}}, \"provenance\": {\"solver\": \"CalculiX Version 2.23\", \"case\": \"calculix.inp\", \"fields\": \"nodal: extrapolated from integration points and averaged by CalculiX, six figures\"}, \"log\": [\"CalculiX on the deck's own mesh; every answer is a field at its nodes, and nothing is reduced here\", \"Body: 8 nodes, 1 hexahedron cells of BODY\"], \"sidecar\": {\"file\": \"response.vtkhdf\", \"sha256\": \"53641ebf8e6b1739f0828b5dde8ccd0273743f7bd1bf75242f55600e81e2a57f\", \"format\": \"VTKHDF PartitionedDataSetCollection, g4wire/1\"}, \"protocol\": \"g4exchange/1\"}"
+  },
+  "calculix_pjzpu2mo/solver.log": {
+   "file": "C:\\Multiphysics\\desktop\\service\\.tmp\\capture\\runs\\20261130-174843-calculix-elastic-thermal-cube-verificati\\work\\calculix_pjzpu2mo\\solver.log",
+   "bytes": 5788,
+   "returned": 4096,
+   "truncated": true,
+   "text": "\r\n************************************************************\r\n\r\nCalculiX Version 2.23, Copyright(C) 1998-2025 Guido Dhondt\r\nCalculiX comes with ABSOLUTELY NO WARRANTY. This is free\r\nsoftware, and you are welcome to redistribute it under\r\ncertain conditions, see gpl.htm\r\n\r\n************************************************************\r\n\r\nYou are using an executable made on Fri Oct 24 20:12:25     2025\r\n\r\n  The numbers below are estimated upper bounds\r\n\r\n  number of:\r\n\r\n   nodes:            8\r\n   elements:            1\r\n   one-dimensional elements:            0\r\n   two-dimensional elements:            0\r\n   integration points per element:            8\r\n   degrees of freedom per node:            3\r\n   layers per element:            1\r\n\r\n   distributed facial loads:            0\r\n   distributed volumetric loads:            0\r\n   concentrated loads:            0\r\n   single point constraints:           16\r\n   multiple point constraints:            1\r\n   terms in all multiple point constraints:            1\r\n   tie constraints:            0\r\n   dependent nodes tied by cyclic constraints:            0\r\n   dependent nodes in pre-tension constraints:            0\r\n\r\n   sets:            2\r\n   terms in all sets:           17\r\n\r\n   materials:            1\r\n   constants per material and temperature:            2\r\n   temperature points per material:            1\r\n   plastic data points per material:            0\r\n\r\n   orientations:            0\r\n   amplitudes:            3\r\n   data points in all amplitudes:            3\r\n   print requests:            4\r\n   transformations:            0\r\n   property cards:            0\r\n\r\n\r\n STEP            1\r\n\r\n Static analysis was selected\r\n\r\n Decascading the MPC's\r\n\r\n Determining the structure of the matrix:\r\n Using up to 1 cpu(s) for setting up the structure of the matrix.\r\n number of equations\r\n 8\r\n number of nonzero lower triangular matrix elements\r\n 28\r\n\r\n Using up to 1 cpu(s) for the stress calculation.\r\n\r\n Using up to 1 cpu(s) for the symmetric stiffness/mass contributions.\r\n\r\nNot reusing csc.\r\nIPARM_MIXED=1\r\nglobDouble=0\r\n+-------------------------------------------------+\r\n+     PaStiX : Parallel Sparse matriX package     +\r\n+-------------------------------------------------+\r\n  Version:                                   6.4.0\r\n  Schedulers:\r\n    sequential:                            Enabled\r\n    thread static:                         Started\r\n    thread dynamic:                       Disabled\r\n    PaRSEC:                               Disabled\r\n    StarPU:                               Disabled\r\n  Number of MPI processes:                       1\r\n  Number of threads per process:                 1\r\n  Number of GPUs:                                0\r\n  MPI communication support:              PastixMpiNone\r\n  Distribution level:                     2D( 128)\r\n  Blocking size (min/max):             1024 / 2048\r\n  Computational models\r\n    CPU:              AMD Opteron 6180 - Intel MKL\r\n    GPU:             Nvidia K40 GK1108L - CUDA 8.0\r\n  Low rank parameters:\r\n    Strategy                        No compression\r\n\r\n  Matrix type:  General\r\n  Arithmetic:   Double\r\n  Format:       CSC\r\n  N:            8\r\n  nnz:          64\r\n\r\n+-------------------------------------------------+\r\n  Ordering subtask :\r\n    Ordering method is: Scotch\r\n    Time to compute ordering              2.629757e-04 s\r\n+-------------------------------------------------+\r\n  Symbolic factorization subtask:\r\n    Symbol factorization using: Fax Direct\r\n    Number of nonzeroes in L structure          28\r\n    Fill-in of L                          0.437500\r\n    Time to compute symbol matrix         1.692772e-05 s\r\n+-------------------------------------------------+\r\n  Reordering subtask:\r\n    Split level                                  0\r\n    Stoping criterion                           -1\r\n    Time for reordering                   1.192093e-05 s\r\n+-------------------------------------------------+\r\n  Mapping/Scheduling subtask:\r\n    Number of non-zeroes in blocked L           56\r\n    Fill-in                               0.875000\r\n    N"
+  },
+  "calculix_pjzpu2mo/worker.log": {
+   "file": "C:\\Multiphysics\\desktop\\service\\.tmp\\capture\\runs\\20261130-174843-calculix-elastic-thermal-cube-verificati\\work\\calculix_pjzpu2mo\\worker.log",
+   "bytes": 0,
+   "returned": 0,
+   "truncated": false,
+   "text": ""
+  }
+ }
+}

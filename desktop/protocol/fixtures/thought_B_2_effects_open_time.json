@@ -1,0 +1,1851 @@
+{
+ "_from": "service/tools/capture_thought.py (the running service, in process; pinned by tests/test_thought.py)",
+ "_story": "B",
+ "_state": "Effects, 'how in time' open on the pulse: its curve and totals",
+ "request": {
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "thought.card",
+  "params": {
+   "card": "effects",
+   "open": {
+    "row": "effect:e1",
+    "section": "time"
+   }
+  }
+ },
+ "result": {
+  "card": {
+   "id": "effects",
+   "title": {
+    "key": "thought.effects.title",
+    "text": "What happens to it?",
+    "source": "app"
+   },
+   "note": {
+    "key": "thought.effects.note",
+    "text": "Whatever acts on it from outside goes here: how much, where, and how in time.",
+    "source": "app"
+   },
+   "assumptions": [
+    {
+     "id": "insulated_neighbours",
+     "text": {
+      "key": "effects.assume.insulated_neighbours.other",
+      "text": "Bariyer AB, Bariyer BC are taken as losing no heat to the surroundings; heat leaves them only into the parts they touch.",
+      "source": "app",
+      "args": {
+       "parts": [
+        "Bariyer AB",
+        "Bariyer BC"
+       ],
+       "count": 2
+      },
+      "plural": {
+       "of": "effects.assume.insulated_neighbours",
+       "count": 2
+      }
+     },
+     "about": {
+      "kind": "heat_loss",
+      "parts": [
+       "Bariyer AB",
+       "Bariyer BC"
+      ]
+     }
+    }
+   ],
+   "rows": [
+    {
+     "id": "effect:e1",
+     "kind": "effect",
+     "name": {
+      "key": "effect.kind.heating",
+      "text": "Heating",
+      "source": "app"
+     },
+     "line": {
+      "key": "effect.line.heating",
+      "text": "500 W",
+      "source": "app",
+      "args": {
+       "amount": 500,
+       "amount_unit": "W"
+      },
+      "shown": {
+       "amount": "500"
+      }
+     },
+     "pills": [
+      {
+       "id": "where",
+       "text": {
+        "key": "effect.where.whole",
+        "text": "The whole of Hücre B",
+        "source": "app",
+        "args": {
+         "part": "Hücre B"
+        }
+       },
+       "opens": "where",
+       "tone": "plain"
+      },
+      {
+       "id": "time",
+       "text": {
+        "key": "time.pulse.line",
+        "text": "Pulse, 60 to 180 s",
+        "source": "app",
+        "args": {
+         "from": 60,
+         "from_unit": "s",
+         "to": 180,
+         "to_unit": "s"
+        },
+        "shown": {
+         "from": "60",
+         "to": "180"
+        }
+       },
+       "opens": "time",
+       "tone": "chosen"
+      }
+     ],
+     "status": "ok",
+     "refusal": null,
+     "highlight": {
+      "parts": [
+       "Hücre B"
+      ],
+      "face": null
+     },
+     "can_remove": true,
+     "form": {
+      "sections": [
+       {
+        "id": "amount",
+        "label": {
+         "key": "effect.section.amount",
+         "text": "How much",
+         "source": "app"
+        },
+        "fields": [
+         {
+          "id": "power",
+          "label": {
+           "key": "effect.amount.heating",
+           "text": "Heating power",
+           "source": "app"
+          },
+          "kind": "number_unit",
+          "value": 500,
+          "unit": "W",
+          "units": [
+           "W",
+           "kW"
+          ],
+          "default": null,
+          "required": true,
+          "assumed": false,
+          "from": "you",
+          "hint": {
+           "key": "effect.note.heat_load",
+           "text": "A heater, a process next to it, anything the model is not asked to work out itself.",
+           "source": "app"
+          },
+          "help": null,
+          "minimum": null,
+          "maximum": null,
+          "choices": null,
+          "typical": [
+           {
+            "label": {
+             "key": "effect.typical.heat_load.small",
+             "text": "A small heater, 100 W",
+             "source": "app",
+             "args": {
+              "value": 100,
+              "value_unit": "W"
+             },
+             "shown": {
+              "value": "100"
+             }
+            },
+            "value": 100.0,
+            "unit": "W"
+           },
+           {
+            "label": {
+             "key": "effect.typical.heat_load.kilowatt",
+             "text": "One kilowatt, 1 kW",
+             "source": "app",
+             "args": {
+              "value": 1,
+              "value_unit": "kW"
+             },
+             "shown": {
+              "value": "1"
+             }
+            },
+            "value": 1000.0,
+            "unit": "W"
+           }
+          ],
+          "source": "stated"
+         }
+        ],
+        "info": [
+         {
+          "key": "effect.amount.per_part",
+          "text": "The amount goes into each part named, not shared between them.",
+          "source": "app"
+         }
+        ]
+       },
+       {
+        "id": "where",
+        "label": {
+         "key": "effect.section.where",
+         "text": "Where",
+         "source": "app"
+        },
+        "fields": [
+         {
+          "id": "parts",
+          "label": {
+           "key": "effect.where.part",
+           "text": "Part",
+           "source": "app"
+          },
+          "kind": "parts",
+          "value": [
+           "Hücre B"
+          ],
+          "unit": null,
+          "units": [],
+          "default": null,
+          "required": false,
+          "assumed": false,
+          "from": "you",
+          "hint": null,
+          "help": null,
+          "minimum": null,
+          "maximum": null,
+          "choices": [
+           {
+            "id": "Hücre A",
+            "label": {
+             "key": null,
+             "text": "Hücre A",
+             "source": "study"
+            }
+           },
+           {
+            "id": "Bariyer AB",
+            "label": {
+             "key": null,
+             "text": "Bariyer AB",
+             "source": "study"
+            }
+           },
+           {
+            "id": "Hücre B",
+            "label": {
+             "key": null,
+             "text": "Hücre B",
+             "source": "study"
+            }
+           },
+           {
+            "id": "Bariyer BC",
+            "label": {
+             "key": null,
+             "text": "Bariyer BC",
+             "source": "study"
+            }
+           },
+           {
+            "id": "Hücre C",
+            "label": {
+             "key": null,
+             "text": "Hücre C",
+             "source": "study"
+            }
+           }
+          ],
+          "single": false,
+          "every": {
+           "key": "effect.where.every",
+           "text": "Every part",
+           "source": "app"
+          },
+          "source": "stated"
+         }
+        ],
+        "info": [],
+        "choices": [
+         {
+          "id": "whole",
+          "label": {
+           "key": "effect.where.choice.whole",
+           "text": "The whole part",
+           "source": "app"
+          },
+          "chosen": true
+         }
+        ]
+       },
+       {
+        "id": "time",
+        "label": {
+         "key": "effect.section.time",
+         "text": "How in time",
+         "source": "app"
+        },
+        "fields": [
+         {
+          "id": "start",
+          "label": {
+           "key": "time.field.start",
+           "text": "Starts",
+           "source": "app"
+          },
+          "kind": "number_unit",
+          "value": 60,
+          "unit": "s",
+          "units": [
+           "s",
+           "min",
+           "h",
+           "day"
+          ],
+          "default": null,
+          "required": true,
+          "assumed": false,
+          "from": "you",
+          "hint": null,
+          "help": null,
+          "minimum": 0,
+          "maximum": null,
+          "choices": null,
+          "source": "stated"
+         },
+         {
+          "id": "lasts",
+          "label": {
+           "key": "time.field.lasts",
+           "text": "Lasts",
+           "source": "app"
+          },
+          "kind": "number_unit",
+          "value": 120,
+          "unit": "s",
+          "units": [
+           "s",
+           "min",
+           "h",
+           "day"
+          ],
+          "default": null,
+          "required": true,
+          "assumed": false,
+          "from": "you",
+          "hint": null,
+          "help": null,
+          "minimum": 0,
+          "maximum": null,
+          "choices": null,
+          "source": "stated"
+         },
+         {
+          "id": "outside",
+          "label": {
+           "key": "time.field.outside",
+           "text": "Before and after",
+           "source": "app"
+          },
+          "kind": "number_unit",
+          "value": 0,
+          "unit": "W",
+          "units": [
+           "W"
+          ],
+          "default": 0,
+          "required": false,
+          "assumed": false,
+          "from": "you",
+          "hint": null,
+          "help": null,
+          "minimum": null,
+          "maximum": null,
+          "choices": null,
+          "source": "stated"
+         }
+        ],
+        "choices": [
+         {
+          "id": "constant",
+          "label": {
+           "key": "time.constant",
+           "text": "Constant",
+           "source": "app"
+          },
+          "chosen": false,
+          "more": false
+         },
+         {
+          "id": "pulse",
+          "label": {
+           "key": "time.pulse",
+           "text": "Pulse",
+           "source": "app"
+          },
+          "chosen": true,
+          "more": false
+         },
+         {
+          "id": "ramp",
+          "label": {
+           "key": "time.ramp",
+           "text": "Ramp",
+           "source": "app"
+          },
+          "chosen": false,
+          "more": false
+         },
+         {
+          "id": "step",
+          "label": {
+           "key": "time.step",
+           "text": "Step",
+           "source": "app"
+          },
+          "chosen": false,
+          "more": false
+         },
+         {
+          "id": "table",
+          "label": {
+           "key": "time.table",
+           "text": "Table",
+           "source": "app"
+          },
+          "chosen": false,
+          "more": false
+         },
+         {
+          "id": "repeat",
+          "label": {
+           "key": "time.repeat",
+           "text": "Repeating pulse",
+           "source": "app"
+          },
+          "chosen": false,
+          "more": true
+         },
+         {
+          "id": "decay",
+          "label": {
+           "key": "time.decay",
+           "text": "Decay",
+           "source": "app"
+          },
+          "chosen": false,
+          "more": true
+         }
+        ],
+        "info": [],
+        "curve": {
+         "t_s": [
+          0.0,
+          4.5,
+          9.0,
+          13.5,
+          18.0,
+          22.5,
+          27.0,
+          31.5,
+          36.0,
+          40.5,
+          45.0,
+          49.5,
+          54.0,
+          58.5,
+          59.9999982,
+          60.0,
+          63.0,
+          67.5,
+          72.0,
+          76.5,
+          81.0,
+          85.5,
+          90.0,
+          94.5,
+          99.0,
+          103.5,
+          108.0,
+          112.5,
+          117.0,
+          121.5,
+          126.0,
+          130.5,
+          135.0,
+          139.5,
+          144.0,
+          148.5,
+          153.0,
+          157.5,
+          162.0,
+          166.5,
+          171.0,
+          175.5,
+          179.9999982,
+          180.0,
+          184.5,
+          189.0,
+          193.5,
+          198.0,
+          202.5,
+          207.0,
+          211.5,
+          216.0,
+          220.5,
+          225.0,
+          229.5,
+          234.0,
+          238.5,
+          243.0,
+          247.5,
+          252.0,
+          256.5,
+          261.0,
+          265.5,
+          270.0,
+          274.5,
+          279.0,
+          283.5,
+          288.0,
+          292.5,
+          297.0,
+          301.5,
+          306.0,
+          310.5,
+          315.0,
+          319.5,
+          324.0,
+          328.5,
+          333.0,
+          337.5,
+          342.0,
+          346.5,
+          351.0,
+          355.5,
+          360.0,
+          364.5,
+          369.0,
+          373.5,
+          378.0,
+          382.5,
+          387.0,
+          391.5,
+          396.0,
+          400.5,
+          405.0,
+          409.5,
+          414.0,
+          418.5,
+          423.0,
+          427.5,
+          432.0,
+          436.5,
+          441.0,
+          445.5,
+          450.0,
+          454.5,
+          459.0,
+          463.5,
+          468.0,
+          472.5,
+          477.0,
+          481.5,
+          486.0,
+          490.5,
+          495.0,
+          499.5,
+          504.0,
+          508.5,
+          513.0,
+          517.5,
+          522.0,
+          526.5,
+          531.0,
+          535.5,
+          540.0,
+          544.5,
+          549.0,
+          553.5,
+          558.0,
+          562.5,
+          567.0,
+          571.5,
+          576.0,
+          580.5,
+          585.0,
+          589.5,
+          594.0,
+          598.5,
+          603.0,
+          607.5,
+          612.0,
+          616.5,
+          621.0,
+          625.5,
+          630.0,
+          634.5,
+          639.0,
+          643.5,
+          648.0,
+          652.5,
+          657.0,
+          661.5,
+          666.0,
+          670.5,
+          675.0,
+          679.5,
+          684.0,
+          688.5,
+          693.0,
+          697.5,
+          702.0,
+          706.5,
+          711.0,
+          715.5,
+          720.0,
+          724.5,
+          729.0,
+          733.5,
+          738.0,
+          742.5,
+          747.0,
+          751.5,
+          756.0,
+          760.5,
+          765.0,
+          769.5,
+          774.0,
+          778.5,
+          783.0,
+          787.5,
+          792.0,
+          796.5,
+          801.0,
+          805.5,
+          810.0,
+          814.5,
+          819.0,
+          823.5,
+          828.0,
+          832.5,
+          837.0,
+          841.5,
+          846.0,
+          850.5,
+          855.0,
+          859.5,
+          864.0,
+          868.5,
+          873.0,
+          877.5,
+          882.0,
+          886.5,
+          891.0,
+          895.5,
+          900.0,
+          904.5,
+          909.0,
+          913.5,
+          918.0,
+          922.5,
+          927.0,
+          931.5,
+          936.0,
+          940.5,
+          945.0,
+          949.5,
+          954.0,
+          958.5,
+          963.0,
+          967.5,
+          972.0,
+          976.5,
+          981.0,
+          985.5,
+          990.0,
+          994.5,
+          999.0,
+          1003.5,
+          1008.0,
+          1012.5,
+          1017.0,
+          1021.5,
+          1026.0,
+          1030.5,
+          1035.0,
+          1039.5,
+          1044.0,
+          1048.5,
+          1053.0,
+          1057.5,
+          1062.0,
+          1066.5,
+          1071.0,
+          1075.5,
+          1080.0,
+          1084.5,
+          1089.0,
+          1093.5,
+          1098.0,
+          1102.5,
+          1107.0,
+          1111.5,
+          1116.0,
+          1120.5,
+          1125.0,
+          1129.5,
+          1134.0,
+          1138.5,
+          1143.0,
+          1147.5,
+          1152.0,
+          1156.5,
+          1161.0,
+          1165.5,
+          1170.0,
+          1174.5,
+          1179.0,
+          1183.5,
+          1188.0,
+          1192.5,
+          1197.0,
+          1201.5,
+          1206.0,
+          1210.5,
+          1215.0,
+          1219.5,
+          1224.0,
+          1228.5,
+          1233.0,
+          1237.5,
+          1242.0,
+          1246.5,
+          1251.0,
+          1255.5,
+          1260.0,
+          1264.5,
+          1269.0,
+          1273.5,
+          1278.0,
+          1282.5,
+          1287.0,
+          1291.5,
+          1296.0,
+          1300.5,
+          1305.0,
+          1309.5,
+          1314.0,
+          1318.5,
+          1323.0,
+          1327.5,
+          1332.0,
+          1336.5,
+          1341.0,
+          1345.5,
+          1350.0,
+          1354.5,
+          1359.0,
+          1363.5,
+          1368.0,
+          1372.5,
+          1377.0,
+          1381.5,
+          1386.0,
+          1390.5,
+          1395.0,
+          1399.5,
+          1404.0,
+          1408.5,
+          1413.0,
+          1417.5,
+          1422.0,
+          1426.5,
+          1431.0,
+          1435.5,
+          1440.0,
+          1444.5,
+          1449.0,
+          1453.5,
+          1458.0,
+          1462.5,
+          1467.0,
+          1471.5,
+          1476.0,
+          1480.5,
+          1485.0,
+          1489.5,
+          1494.0,
+          1498.5,
+          1503.0,
+          1507.5,
+          1512.0,
+          1516.5,
+          1521.0,
+          1525.5,
+          1530.0,
+          1534.5,
+          1539.0,
+          1543.5,
+          1548.0,
+          1552.5,
+          1557.0,
+          1561.5,
+          1566.0,
+          1570.5,
+          1575.0,
+          1579.5,
+          1584.0,
+          1588.5,
+          1593.0,
+          1597.5,
+          1602.0,
+          1606.5,
+          1611.0,
+          1615.5,
+          1620.0,
+          1624.5,
+          1629.0,
+          1633.5,
+          1638.0,
+          1642.5,
+          1647.0,
+          1651.5,
+          1656.0,
+          1660.5,
+          1665.0,
+          1669.5,
+          1674.0,
+          1678.5,
+          1683.0,
+          1687.5,
+          1692.0,
+          1696.5,
+          1701.0,
+          1705.5,
+          1710.0,
+          1714.5,
+          1719.0,
+          1723.5,
+          1728.0,
+          1732.5,
+          1737.0,
+          1741.5,
+          1746.0,
+          1750.5,
+          1755.0,
+          1759.5,
+          1764.0,
+          1768.5,
+          1773.0,
+          1777.5,
+          1782.0,
+          1786.5,
+          1791.0,
+          1795.5,
+          1800.0
+         ],
+         "value": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          500.0,
+          500.0,
+          500.0,
+          500.0,
+          500.0,
+          500.0,
+          500.0,
+          500.0,
+          500.0,
+          500.0,
+          500.0,
+          500.0,
+          500.0,
+          500.0,
+          500.0,
+          500.0,
+          500.0,
+          500.0,
+          500.0,
+          500.0,
+          500.0,
+          500.0,
+          500.0,
+          500.0,
+          500.0,
+          500.0,
+          500.0,
+          500.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+         ],
+         "unit": "W",
+         "duration_s": 1800.0,
+         "edges_s": [
+          60.0,
+          180.0
+         ],
+         "from": "g4nuc.ProfileSource.value",
+         "t_unit": "min"
+        },
+        "totals": {
+         "total": {
+          "value": 60000.0,
+          "unit": "J"
+         },
+         "if_constant": {
+          "value": 900000.0,
+          "unit": "J"
+         },
+         "line": {
+          "key": "effects.total.energy",
+          "text": "Total 60 kJ. Constant, it would be 900 kJ in 30 min.",
+          "source": "app",
+          "args": {
+           "total": 60,
+           "total_unit": "kJ",
+           "constant": 900,
+           "constant_unit": "kJ",
+           "duration": 30,
+           "duration_unit": "min"
+          },
+          "shown": {
+           "total": "60",
+           "constant": "900",
+           "duration": "30"
+          }
+         }
+        },
+        "combined": []
+       }
+      ],
+      "focus": "time"
+     },
+     "effect": {
+      "id": "e1",
+      "kind": "heating",
+      "amounts": {
+       "power": {
+        "value": 500,
+        "unit": "W"
+       }
+      },
+      "where": {
+       "parts": [
+        "Hücre B"
+       ]
+      },
+      "time": {
+       "shape": "pulse",
+       "start": {
+        "value": 60,
+        "unit": "s"
+       },
+       "lasts": {
+        "value": 120,
+        "unit": "s"
+       },
+       "outside": {
+        "value": 0,
+        "unit": "W"
+       }
+      }
+     },
+     "editable": true,
+     "marks": {
+      "action": null,
+      "waiting": 0,
+      "proposed": 0,
+      "defaults": 0,
+      "estimates": 0,
+      "text": null
+     }
+    },
+    {
+     "id": "effect:e3",
+     "kind": "effect",
+     "name": {
+      "key": "effect.kind.heat_loss",
+      "text": "Heat loss to surroundings",
+      "source": "app"
+     },
+     "line": {
+      "key": "effect.line.heat_loss",
+      "text": "To surroundings at 25 °C, 12 W/m²K",
+      "source": "app",
+      "args": {
+       "t": 25,
+       "t_unit": "C",
+       "h": 12,
+       "h_unit": "W/m2/K"
+      },
+      "shown": {
+       "t": "25",
+       "h": "12"
+      }
+     },
+     "pills": [
+      {
+       "id": "where",
+       "text": {
+        "key": "effect.where.parts",
+        "text": "Hücre A, Hücre B, Hücre C",
+        "source": "app",
+        "args": {
+         "parts": [
+          "Hücre A",
+          "Hücre B",
+          "Hücre C"
+         ]
+        }
+       },
+       "opens": "where",
+       "tone": "plain"
+      },
+      {
+       "id": "time",
+       "text": {
+        "key": "time.constant",
+        "text": "Constant",
+        "source": "app"
+       },
+       "opens": null,
+       "tone": "muted"
+      }
+     ],
+     "status": "ok",
+     "refusal": null,
+     "highlight": {
+      "parts": [
+       "Hücre A",
+       "Hücre B",
+       "Hücre C"
+      ],
+      "face": null
+     },
+     "can_remove": true,
+     "form": null,
+     "effect": {
+      "id": "e3",
+      "kind": "heat_loss",
+      "amounts": {
+       "surroundings": {
+        "value": 25,
+        "unit": "C"
+       },
+       "h": {
+        "value": 12,
+        "unit": "W/m2/K"
+       }
+      },
+      "where": {
+       "parts": [
+        "Hücre A",
+        "Hücre B",
+        "Hücre C"
+       ]
+      },
+      "time": {
+       "shape": "constant"
+      }
+     },
+     "editable": true,
+     "marks": {
+      "action": null,
+      "waiting": 0,
+      "proposed": 0,
+      "defaults": 1,
+      "estimates": 0,
+      "text": null
+     }
+    }
+   ],
+   "add": [
+    {
+     "id": "effect:heating",
+     "kind": "heating",
+     "label": {
+      "key": "effect.kind.heating",
+      "text": "Heating",
+      "source": "app"
+     },
+     "group": "main",
+     "applies_to": [
+      "Hücre A",
+      "Bariyer AB",
+      "Hücre B",
+      "Bariyer BC",
+      "Hücre C"
+     ],
+     "available": true,
+     "why_not": null,
+     "time_shapes": true,
+     "faces": false
+    },
+    {
+     "id": "effect:heat_loss",
+     "kind": "heat_loss",
+     "label": {
+      "key": "effect.kind.heat_loss",
+      "text": "Heat loss to surroundings",
+      "source": "app"
+     },
+     "group": "main",
+     "applies_to": [
+      "Bariyer AB",
+      "Bariyer BC"
+     ],
+     "available": true,
+     "why_not": null,
+     "time_shapes": false,
+     "faces": true
+    },
+    {
+     "id": "effect:fluid_cooling",
+     "kind": "fluid_cooling",
+     "label": {
+      "key": "effect.kind.fluid_cooling",
+      "text": "Cooling by a fluid",
+      "source": "app"
+     },
+     "group": "main",
+     "applies_to": [
+      "Bariyer AB",
+      "Bariyer BC"
+     ],
+     "available": true,
+     "why_not": null,
+     "time_shapes": true,
+     "faces": true
+    },
+    {
+     "id": "effect:held",
+     "kind": "held",
+     "label": {
+      "key": "effect.kind.held",
+      "text": "Held at a fixed temperature",
+      "source": "app"
+     },
+     "group": "main",
+     "applies_to": [
+      "Hücre A",
+      "Bariyer AB",
+      "Hücre B",
+      "Bariyer BC",
+      "Hücre C"
+     ],
+     "available": true,
+     "why_not": null,
+     "time_shapes": false,
+     "faces": true
+    },
+    {
+     "id": "effect:mechanical",
+     "kind": "mechanical",
+     "label": {
+      "key": "effect.kind.mechanical",
+      "text": "Mechanical load",
+      "source": "app"
+     },
+     "group": "main",
+     "applies_to": [
+      "Hücre A",
+      "Bariyer AB",
+      "Hücre B",
+      "Bariyer BC",
+      "Hücre C"
+     ],
+     "available": true,
+     "why_not": null,
+     "time_shapes": false,
+     "faces": false
+    },
+    {
+     "id": "effect:pressure",
+     "kind": "pressure",
+     "label": {
+      "key": "effect.kind.pressure",
+      "text": "Ambient pressure",
+      "source": "app"
+     },
+     "group": "other",
+     "applies_to": [],
+     "available": false,
+     "why_not": {
+      "key": "effects.refusal.one_per_part",
+      "text": "One Ambient pressure per part: Bariyer AB, Bariyer BC, Hücre A, Hücre B, Hücre C already has one.",
+      "source": "app",
+      "args": {
+       "kind": "Ambient pressure",
+       "parts": "Bariyer AB, Bariyer BC, Hücre A, Hücre B, Hücre C",
+       "bodies": [
+        "Bariyer AB",
+        "Bariyer BC",
+        "Hücre A",
+        "Hücre B",
+        "Hücre C"
+       ]
+      }
+     },
+     "time_shapes": false,
+     "faces": false
+    },
+    {
+     "id": "effect:dose",
+     "kind": "dose",
+     "label": {
+      "key": "effect.kind.dose",
+      "text": "Radiation dose",
+      "source": "app"
+     },
+     "group": "other",
+     "applies_to": [
+      "Hücre A",
+      "Bariyer AB",
+      "Hücre B",
+      "Bariyer BC",
+      "Hücre C"
+     ],
+     "available": true,
+     "why_not": null,
+     "time_shapes": true,
+     "faces": false
+    },
+    {
+     "id": "effect:neutron_flux",
+     "kind": "neutron_flux",
+     "label": {
+      "key": "effect.kind.neutron_flux",
+      "text": "Neutron flux",
+      "source": "app"
+     },
+     "group": "other",
+     "applies_to": [
+      "Hücre A",
+      "Bariyer AB",
+      "Hücre B",
+      "Bariyer BC",
+      "Hücre C"
+     ],
+     "available": true,
+     "why_not": null,
+     "time_shapes": true,
+     "faces": false
+    },
+    {
+     "id": "effect:lattice_damage",
+     "kind": "lattice_damage",
+     "label": {
+      "key": "effect.kind.lattice_damage",
+      "text": "Lattice damage rate",
+      "source": "app"
+     },
+     "group": "other",
+     "applies_to": [
+      "Hücre A",
+      "Bariyer AB",
+      "Hücre B",
+      "Bariyer BC",
+      "Hücre C"
+     ],
+     "available": true,
+     "why_not": null,
+     "time_shapes": false,
+     "faces": false
+    },
+    {
+     "id": "effect:current",
+     "kind": "current",
+     "label": {
+      "key": "effect.kind.current",
+      "text": "Electric current",
+      "source": "app"
+     },
+     "group": "other",
+     "applies_to": [
+      "Hücre A",
+      "Bariyer AB",
+      "Hücre B",
+      "Bariyer BC",
+      "Hücre C"
+     ],
+     "available": true,
+     "why_not": null,
+     "time_shapes": true,
+     "faces": false
+    },
+    {
+     "id": "other",
+     "kind": null,
+     "label": {
+      "key": "effect.kind.other",
+      "text": "Other effects",
+      "source": "app"
+     },
+     "group": "toggle",
+     "available": true
+    }
+   ],
+   "complete": true,
+   "needs": null,
+   "open": {
+    "row": "effect:e1",
+    "section": "time"
+   },
+   "combined": []
+  },
+  "flow": {
+   "version": "thought/1",
+   "rail": [
+    {
+     "id": "system",
+     "label": {
+      "key": "rail.system",
+      "text": "System",
+      "source": "app"
+     },
+     "state": "done"
+    },
+    {
+     "id": "effects",
+     "label": {
+      "key": "rail.effects",
+      "text": "Effects",
+      "source": "app"
+     },
+     "state": "done"
+    },
+    {
+     "id": "question",
+     "label": {
+      "key": "rail.question",
+      "text": "Question",
+      "source": "app"
+     },
+     "state": "done"
+    },
+    {
+     "id": "model",
+     "label": {
+      "key": "rail.model",
+      "text": "Model",
+      "source": "app"
+     },
+     "state": "here"
+    },
+    {
+     "id": "answer",
+     "label": {
+      "key": "rail.answer",
+      "text": "Answer",
+      "source": "app"
+     },
+     "state": "later"
+    }
+   ],
+   "cards": [
+    {
+     "id": "system",
+     "title": {
+      "key": "thought.system.title",
+      "text": "What is it made of?",
+      "source": "app"
+     },
+     "label": {
+      "key": "rail.system",
+      "text": "System",
+      "source": "app"
+     },
+     "reached": true,
+     "complete": true,
+     "needs": null,
+     "pending": {
+      "proposed": 0,
+      "waiting": 0
+     }
+    },
+    {
+     "id": "effects",
+     "title": {
+      "key": "thought.effects.title",
+      "text": "What happens to it?",
+      "source": "app"
+     },
+     "label": {
+      "key": "rail.effects",
+      "text": "Effects",
+      "source": "app"
+     },
+     "reached": true,
+     "complete": true,
+     "needs": null,
+     "pending": {
+      "proposed": 0,
+      "waiting": 0
+     }
+    },
+    {
+     "id": "question",
+     "title": {
+      "key": "thought.question.title",
+      "text": "What do you want to find out?",
+      "source": "app"
+     },
+     "label": {
+      "key": "rail.question",
+      "text": "Question",
+      "source": "app"
+     },
+     "reached": true,
+     "complete": true,
+     "needs": null,
+     "pending": {
+      "proposed": 0,
+      "waiting": 0
+     }
+    },
+    {
+     "id": "model",
+     "title": {
+      "key": "thought.model.title",
+      "text": "This is how it will be computed",
+      "source": "app"
+     },
+     "label": {
+      "key": "rail.model",
+      "text": "Model",
+      "source": "app"
+     },
+     "reached": false,
+     "complete": false,
+     "needs": {
+      "key": "model.needs.resolve",
+      "text": "The model is worked out when you come here.",
+      "source": "app"
+     },
+     "pending": {
+      "proposed": 0,
+      "waiting": 0
+     }
+    }
+   ],
+   "current": "model",
+   "current_rule": {
+    "key": "thought.current.live",
+    "text": "The first card that still needs something.",
+    "source": "app"
+   },
+   "title": {
+    "key": null,
+    "text": "Does cell B run away, and does it drag its neighbours with…",
+    "source": "you"
+   },
+   "resolved": false,
+   "opened_as": "new",
+   "pending": {
+    "confirm": 0,
+    "confirm_fields": 0,
+    "waiting": 0
+   },
+   "file": {
+    "path": null,
+    "has_path": false,
+    "writable": false,
+    "not_writable_because": null,
+    "copy_of": null,
+    "opened_as_copy": false,
+    "copy_words": null
+   },
+   "said_on_load": []
+  }
+ }
+}

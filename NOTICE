@@ -31,6 +31,11 @@ Python libraries the app imports (each installed separately):
 - Used only by tests and helper scripts: VTK (BSD-3-Clause), uncertainties
   (BSD-3-Clause), Pillow (MIT-CMU) and vertices_to_h5m (MIT).
 
+The desktop app (desktop/) is built with npm and cargo from the lock files in
+desktop/app; its runtime libraries keep their own licenses (MIT, Apache-2.0
+OR MIT, 0BSD; the Geist fonts under the SIL Open Font License 1.1; some Rust
+crates under MPL-2.0). The repository holds none of them.
+
 Held in this repository:
 - The six FMU files (examples/engines/natural_loop/*.fmu and tests/fmu/*.fmu)
   carry OpenModelica's run-time system and other third-party code, as source

@@ -1,0 +1,74 @@
+{
+ "state": "story A's block from the person's words: size, material and shape stated (each read from its quote), the name proposed",
+ "request": {
+  "method": "assistant.apply",
+  "params": {
+   "tool": "part.add",
+   "text": "10 cm'lik bir küp, 316 paslanmaz çelik. İçinde sabit 100 W ısıtıcı var, çevresinden yalıtılmış. Bir günde ne kadar ısınır? 250 °C'yi geçmesin.",
+   "turn": "s1",
+   "input": {
+    "shape": "box",
+    "name": "Blok",
+    "size": {
+     "x": 10,
+     "y": 10,
+     "z": 10
+    },
+    "unit": "cm",
+    "material": {
+     "source": "library",
+     "name": "316 stainless steel"
+    },
+    "source": "stated",
+    "sources": {
+     "name": "proposed"
+    },
+    "quotes": {
+     "size": "10 cm'lik bir küp",
+     "material": "316 paslanmaz çelik",
+     "shape": "küp"
+    }
+   }
+  }
+ },
+ "result": {
+  "ok": true,
+  "tool": "part.add",
+  "refused": null,
+  "digest": {
+   "card": "system",
+   "complete": true,
+   "needs": null,
+   "rows": [
+    {
+     "id": "part:Blok",
+     "kind": "part",
+     "line": "Box, 10 × 10 × 10 cm, 316 stainless steel, 20 °C",
+     "status": "ok",
+     "mark": "proposed"
+    }
+   ],
+   "proposals": {
+    "to_confirm": 1,
+    "groups": [
+     "name"
+    ]
+   },
+   "waiting": 0
+  },
+  "marks": {
+   "part:Blok/density": "default",
+   "part:Blok/material": "stated",
+   "part:Blok/mother": "default",
+   "part:Blok/name": "proposed",
+   "part:Blok/position": "default",
+   "part:Blok/repeat": "default",
+   "part:Blok/shape": "stated",
+   "part:Blok/size": "stated",
+   "part:Blok/temperature": "default",
+   "part:Blok/turn": "default"
+  },
+  "dry_run": false,
+  "opened": "part:Blok"
+ }
+}

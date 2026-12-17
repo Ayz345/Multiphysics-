@@ -1,0 +1,332 @@
+{
+  "multiphysics_desktop": {
+    "version": 1,
+    "reached": {
+      "station": "question",
+      "card": "B7.rigor",
+      "at": "2026-11-30T23:21:48+03:00"
+    },
+    "shown_units": {
+      "duration": "h"
+    },
+    "draft": true,
+    "confirmed": [
+      "A1.sentence",
+      "A3.matter:Body 1",
+      "A4.fixed",
+      "A4.start_temperature",
+      "B1.type",
+      "B2.at:g1",
+      "B2.form:g1",
+      "B2.more",
+      "B2.quantity:new",
+      "B2.reduce:g1",
+      "B3.limit:g1",
+      "B4.duration",
+      "B5.loads",
+      "B6.have",
+      "B7.rigor"
+    ]
+  },
+  "format": "g4study",
+  "version": 2,
+  "title": "Steel block, how hot",
+  "study": {
+    "type": "transient",
+    "rigor": "design",
+    "samples": 100
+  },
+  "goals": [
+    {
+      "id": "g1",
+      "ask": "How hot does it get?",
+      "quantity": "temperature",
+      "where": [
+        "Body 1"
+      ]
+    }
+  ],
+  "have": [],
+  "loads": [
+    {
+      "load": "ambient_pressure",
+      "where": [],
+      "value": 101325.0,
+      "note": ""
+    },
+    {
+      "load": "heat_load",
+      "where": [],
+      "value": 100.0,
+      "note": ""
+    }
+  ],
+  "domains": [
+    {
+      "capability": "heat",
+      "method": "stack_1d",
+      "where": [
+        "Body 1"
+      ],
+      "params": {
+        "nodes": 20,
+        "left_temperature": 0.0,
+        "right_temperature": 0.0,
+        "geometry": "auto",
+        "k_of_T": "",
+        "cp_of_T": "",
+        "heat_remainder": "volume",
+        "contact_face": "auto",
+        "orientation": "",
+        "cooled_face": "none",
+        "gap_width": 0.0,
+        "gap_gas_conductivity": 0.0,
+        "gap_min_width": 0.0,
+        "gap_reference_temperature": null,
+        "gap_conductance": 0.0,
+        "reduction": "mean"
+      },
+      "why": "goal g1",
+      "pinned": true
+    }
+  ],
+  "engines": [],
+  "couplings": [
+    {
+      "quantity": "heat_source",
+      "from": "load:heat_load",
+      "to": "domain:heat",
+      "where": "Body 1",
+      "cadence": "constant",
+      "derived": true
+    },
+    {
+      "quantity": "conductivity",
+      "from": "system",
+      "to": "domain:heat",
+      "where": "Body 1",
+      "cadence": "material",
+      "derived": true
+    },
+    {
+      "quantity": "heat_capacity",
+      "from": "system",
+      "to": "domain:heat",
+      "where": "Body 1",
+      "cadence": "material",
+      "derived": true
+    }
+  ],
+  "vary": [],
+  "open": [],
+  "schedule": {
+    "integrator": "ros2",
+    "t_start": 0.0,
+    "t_end": 7200.0,
+    "dt": 60.0,
+    "output_every": 60.0,
+    "phases": []
+  },
+  "outputs": [
+    {
+      "goal": "g1",
+      "show": [
+        "number",
+        "over_time",
+        "through_part"
+      ]
+    }
+  ],
+  "model": {
+    "format": "g4system-spatial",
+    "version": 3,
+    "geometry": {
+      "project_name": "MySimulation",
+      "world": {
+        "half_x": 1.0,
+        "half_y": 1.0,
+        "half_z": 1.0,
+        "unit": "m",
+        "material": "G4_AIR"
+      },
+      "custom_materials": [],
+      "volumes": [
+        {
+          "name": "Body 1",
+          "shape": "box",
+          "params": {
+            "half_x": 5.0,
+            "half_y": 5.0,
+            "half_z": 5.0
+          },
+          "unit": "cm",
+          "material": "G4_Galactic",
+          "mother": "World",
+          "pos": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 1.0
+          },
+          "pos_unit": "cm",
+          "color": "0.5 0.5 0.5 0.5",
+          "sensitive": false
+        }
+      ],
+      "source": {
+        "particle": "e-",
+        "energy": 6.0,
+        "energy_unit": "MeV",
+        "pos": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": -10.0
+        },
+        "pos_unit": "cm",
+        "dir": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 1.0
+        }
+      },
+      "physics_list": "FTFP_BERT",
+      "n_events": 1000,
+      "run_control": {
+        "mode": "fixed",
+        "target_particle": "pi0",
+        "max_events": 100000,
+        "count_particles": [],
+        "kill_particles": []
+      }
+    },
+    "regions": {
+      "Body 1": {
+        "name": "Body 1",
+        "mixture": {
+          "components": [
+            [
+              "Iron",
+              0.6490093431911672
+            ],
+            [
+              "Chromium",
+              0.1823059629139172
+            ],
+            [
+              "Nickel",
+              0.11400314314670701
+            ],
+            [
+              "Molybdenum",
+              0.014528370854415655
+            ],
+            [
+              "Manganese",
+              0.020299205409460588
+            ],
+            [
+              "Silicon",
+              0.019853974484332307
+            ]
+          ],
+          "density": 8.0,
+          "conductivity": null,
+          "specific_heat": null,
+          "label": "316 stainless steel",
+          "properties": {
+            "conductivity": {
+              "value": 16.2,
+              "source": "measured for this material"
+            },
+            "specific_heat": {
+              "value": 500,
+              "source": "measured for this material"
+            },
+            "melting_point": {
+              "value": 1673,
+              "source": "measured for this material"
+            },
+            "expansion": {
+              "value": 1.6e-05,
+              "source": "measured for this material"
+            },
+            "youngs_modulus": {
+              "value": 193000000000.0,
+              "source": "measured for this material"
+            },
+            "poisson_ratio": {
+              "value": 0.27,
+              "source": "measured for this material"
+            },
+            "yield_strength": {
+              "value": 290000000.0,
+              "source": "measured for this material"
+            },
+            "resistivity": {
+              "value": 7.4e-07,
+              "source": "measured for this material"
+            },
+            "emissivity": {
+              "value": 0.35,
+              "source": "measured for this material"
+            },
+            "displacement_energy": {
+              "value": 40.0,
+              "source": "measured for this material"
+            }
+          }
+        },
+        "temperature": 293.15,
+        "fixed_temperature": false,
+        "chemistry": true,
+        "damage": false,
+        "displacement_energy": 40.0,
+        "cascade_efficiency": 0.3,
+        "defect_kinetics": false,
+        "sink_strength": 100000000000000.0,
+        "motions": [],
+        "notes": ""
+      }
+    },
+    "reactions": "# Reactions between the molecules in your regions, one elementary step per line.\n# Species must appear in some region's mixture, or be listed as transient below.\n#\n#   OH + OH -> H2O2          ; k=5.5e9\n#   H2O2 -> 2 OH             ; A=1e14 Ea=200\n",
+    "g_values": {},
+    "diffusivity": {},
+    "transients": [],
+    "conduction": true,
+    "diffusion": true,
+    "beam": {
+      "mode": "off",
+      "dose_rate": 0.0,
+      "region_doses": {},
+      "niel_fraction": 0.0,
+      "events_per_step": 1000,
+      "rate": 1000000000.0,
+      "energy_MeV": 6.0,
+      "particle": "",
+      "geant4_dir": "",
+      "workdir": ""
+    },
+    "solver": {
+      "integrator": "ros2",
+      "t_start": 0.0,
+      "t_end": 3600.0,
+      "dt": 60.0,
+      "rtol": 1e-06,
+      "atol": 1e-15
+    },
+    "molecules": {
+      "Glass": {
+        "name": "Glass",
+        "formula": "SiO2",
+        "density": 2.2,
+        "phase": "solid",
+        "bond_energy": 0.0,
+        "g_value": 0.0,
+        "description": "",
+        "counts": {
+          "Si": 1.0,
+          "O": 2.0
+        }
+      }
+    }
+  }
+}

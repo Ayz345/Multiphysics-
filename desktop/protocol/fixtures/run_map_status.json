@@ -1,0 +1,143 @@
+{
+ "schema": "mpservice.run_status",
+ "version": 1,
+ "state": "done",
+ "pid": 45880,
+ "started": "2026-11-30T23:21:52.617+03:00",
+ "heartbeat": "2026-11-30T23:21:54.215+03:00",
+ "title": "Steel block, how hot",
+ "study_type": "map",
+ "runs_done": 2,
+ "runs_total": 2,
+ "runs_expected": {
+  "core_run_count": 2,
+  "exact": true,
+  "trials": 2,
+  "at_most": null,
+  "extra_model_runs": 0,
+  "from": "g4studytypes._map",
+  "runs": 2,
+  "runs_at_most": null,
+  "total": 2,
+  "total_is": "exact",
+  "differs_from_core": false
+ },
+ "fence": true,
+ "fence_mode": "all",
+ "ask": "How hot does it get?",
+ "runs_total_is": "exact",
+ "runs_counted_by_core": 2,
+ "workdir": "C:\\Multiphysics\\desktop\\service\\.tmp\\capture\\runs\\20261130-232152-steel-block-how-hot\\work",
+ "workdir_overrides": [],
+ "last_run": "heat_load=100",
+ "last_run_ok": true,
+ "finished": "2026-11-30T23:21:54.198+03:00",
+ "saved": "C:\\Multiphysics\\desktop\\service\\.tmp\\capture\\runs\\20261130-232152-steel-block-how-hot\\saved",
+ "saved_label": "heat_load=100",
+ "saved_runs": [
+  {
+   "index": 0,
+   "label": "heat_load=50",
+   "folder": "C:\\Multiphysics\\desktop\\service\\.tmp\\capture\\runs\\20261130-232152-steel-block-how-hot\\saved_runs\\000",
+   "headline": false
+  },
+  {
+   "index": 1,
+   "label": "heat_load=100",
+   "folder": "C:\\Multiphysics\\desktop\\service\\.tmp\\capture\\runs\\20261130-232152-steel-block-how-hot\\saved_runs\\001",
+   "headline": true
+  }
+ ],
+ "headline_rule": "highest",
+ "summary": [
+  "2 runs over heat_load.",
+  "temperature ranged 383.15 (heat_load=50) to 473.15 (heat_load=100)."
+ ],
+ "headline": {
+  "goal": "g1",
+  "describe": {
+   "key": null,
+   "text": "temperature [K] in Body 1 - temperature must stay below 373.15 K",
+   "source": "core",
+   "from": "g4study.Goal.describe"
+  },
+  "value": 473.15000000000003,
+  "unit": "K",
+  "passed": false,
+  "body": "Body 1"
+ },
+ "spark": {
+  "t": [
+   0.0,
+   60.0,
+   600.0,
+   660.0,
+   1260.0,
+   1320.0,
+   1920.0,
+   1980.0,
+   2580.0,
+   2640.0,
+   3240.0,
+   3300.0,
+   3840.0,
+   3900.0,
+   4500.0,
+   4560.0,
+   5160.0,
+   5220.0,
+   5820.0,
+   5880.0,
+   6480.0,
+   6540.0,
+   7140.0,
+   7200.0
+  ],
+  "v": [
+   293.15000000000003,
+   294.65000000000003,
+   308.15000000000003,
+   309.65000000000003,
+   324.65000000000003,
+   326.15,
+   341.15,
+   342.65,
+   357.65,
+   359.15,
+   374.15,
+   375.65,
+   389.15000000000003,
+   390.65000000000003,
+   405.65000000000003,
+   407.15000000000003,
+   422.15000000000003,
+   423.65000000000003,
+   438.65000000000003,
+   440.15000000000003,
+   455.15,
+   456.65,
+   471.65000000000003,
+   473.15000000000003
+  ],
+  "unit": "K",
+  "body": "Body 1",
+  "signal": "model.temperature@Body 1",
+  "limit": 373.15
+ },
+ "folder": "C:\\Multiphysics\\desktop\\service\\.tmp\\capture\\runs\\20261130-232152-steel-block-how-hot",
+ "cancel_requested": false,
+ "disk": {
+  "path": "C:\\Multiphysics\\desktop\\service\\.tmp\\capture\\runs\\20261130-232152-steel-block-how-hot",
+  "free_bytes": 69503221760,
+  "total_bytes": 998977794048,
+  "drive": "C:"
+ },
+ "phase": {
+  "id": "done",
+  "label": {
+   "key": "run.phase.done",
+   "text": "Finished",
+   "source": "app"
+  }
+ }
+}

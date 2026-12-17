@@ -1,0 +1,4058 @@
+{
+ "_about": "Every thought-card key, generated from service/mpservice/thought_texts.py by service/tools/make_thought_keys.py: the English template (texts.TEXTS, text.table) and the Turkish one for app/src/i18n/tr/service.ts. A Turkish template never hangs a suffix on a {name}.",
+ "count": 1013,
+ "keys": {
+  "C4.runs.instant": {
+   "en": "{count} runs; each finishes at once.",
+   "tr": "{count} koşu; her biri anında biter."
+  },
+  "C4.runs.instant.one": {
+   "en": "One run; it finishes at once.",
+   "tr": "Tek koşu; anında biter."
+  },
+  "C4.runs.instant.other": {
+   "en": "{count} runs; each finishes at once.",
+   "tr": "{count} koşu; her biri anında biter."
+  },
+  "add.goal": {
+   "en": "Goal",
+   "tr": "Hedef"
+  },
+  "add.layered": {
+   "en": "Layered part",
+   "tr": "Katmanlı parça"
+  },
+  "add.part": {
+   "en": "Part",
+   "tr": "Parça"
+  },
+  "add.part_file": {
+   "en": "Part from a file (STEP, BREP)",
+   "tr": "Dosyadan parça (STEP, BREP)"
+  },
+  "applies.always": {
+   "en": "any part",
+   "tr": "her parça"
+  },
+  "applies.closed_gas_reactor": {
+   "en": "a closed vessel of reacting gas",
+   "tr": "kapalı bir tepkimeli gaz kabı"
+  },
+  "applies.fissile": {
+   "en": "a part with fissile matter",
+   "tr": "bölünebilir madde içeren bir parça"
+  },
+  "applies.fluid": {
+   "en": "a fluid part",
+   "tr": "akışkan bir parça"
+  },
+  "applies.has_matter": {
+   "en": "a part with a material",
+   "tr": "malzemesi olan bir parça"
+  },
+  "applies.is_mesh": {
+   "en": "a part given as a mesh",
+   "tr": "ağ olarak verilmiş bir parça"
+  },
+  "applies.liquid": {
+   "en": "a liquid part",
+   "tr": "sıvı bir parça"
+  },
+  "applies.metal": {
+   "en": "a metal part",
+   "tr": "metal bir parça"
+  },
+  "applies.solid": {
+   "en": "a solid part",
+   "tr": "katı bir parça"
+  },
+  "applies.touches_something": {
+   "en": "a part that touches another",
+   "tr": "başka bir parçaya değen bir parça"
+  },
+  "assistant.apply.ask.refused": {
+   "en": "None of the fields asked for can be asked.",
+   "tr": "Sorulan alanların hiçbiri sorulamıyor."
+  },
+  "assistant.apply.call.bad": {
+   "en": "assistant.apply takes a tool name, its input as an object and the person's words as text.",
+   "tr": "assistant.apply bir araç adı, nesne olarak girdisi ve kişinin sözlerini metin olarak alır."
+  },
+  "assistant.apply.catalogue.differs": {
+   "en": "{field}: the catalogue's value ({ref}) is not this one.",
+   "tr": "{field}: katalogun değeri ({ref}) bu değil."
+  },
+  "assistant.apply.catalogue.none": {
+   "en": "{field}: no catalogue entry holds this value: the person says it.",
+   "tr": "{field}: bu değeri tutan bir katalog kaydı yok: kişi söyler."
+  },
+  "assistant.apply.catalogue.unknown": {
+   "en": "{field}: no catalogue entry {ref}.",
+   "tr": "{field}: katalogda böyle bir kayıt yok: {ref}."
+  },
+  "assistant.apply.id.unknown": {
+   "en": "{field}: {value} is not in the catalogue.",
+   "tr": "{field}: {value} katalogda yok."
+  },
+  "assistant.apply.material.ask": {
+   "en": "{field}: the person's words do not name exactly this library material ({why}): ask the person.",
+   "tr": "{field}: kişinin sözleri tam olarak bu kütüphane maddesini söylemiyor ({why}): kişiye sor."
+  },
+  "assistant.apply.param.enum": {
+   "en": "{field}: {value} is not one of the ids the study offers now.",
+   "tr": "{field}: {value}, çalışmanın şu an sunduğu kimliklerden biri değil."
+  },
+  "assistant.apply.param.missing": {
+   "en": "This tool needs {field}.",
+   "tr": "Bu araç şunu ister: {field}."
+  },
+  "assistant.apply.param.type": {
+   "en": "{field}: not the kind of value it takes ({expected}).",
+   "tr": "{field}: aldığı türde bir değer değil ({expected})."
+  },
+  "assistant.apply.param.unit": {
+   "en": "{field}: a number goes with its unit ({expected}).",
+   "tr": "{field}: bir sayı birimiyle verilir ({expected})."
+  },
+  "assistant.apply.param.unknown": {
+   "en": "{field}: not something this tool takes.",
+   "tr": "{field}: bu araç bunu almaz."
+  },
+  "assistant.apply.proposed.not_allowed": {
+   "en": "{field}: this is asked, never proposed ({why}): ask the person.",
+   "tr": "{field}: bu sorulur, önerilmez ({why}): kişiye sor."
+  },
+  "assistant.apply.remove.confirm": {
+   "en": "Removing a part is shown first (dry_run) and done by the person.",
+   "tr": "Bir parçayı kaldırmak önce gösterilir (dry_run), kaldırmayı kişi yapar."
+  },
+  "assistant.apply.source.missing": {
+   "en": "{field}: a value needs its source: stated, catalogue or proposed.",
+   "tr": "{field}: her değerin bir kaynağı olur: söylendi, katalog ya da öneri."
+  },
+  "assistant.apply.stated.core_reader": {
+   "en": "{field}: \"{quote}\" could not be checked against what the person wrote: ask the person.",
+   "tr": "{field}: \"{quote}\" kişinin yazdıklarıyla doğrulanamadı: kişiye sor."
+  },
+  "assistant.apply.stated.differs": {
+   "en": "{field}: \"{quote}\" does not say this value ({why}).",
+   "tr": "{field}: \"{quote}\" bu değeri söylemiyor ({why})."
+  },
+  "assistant.apply.stated.no_quote": {
+   "en": "{field}: a stated value needs the person's exact words it reads from.",
+   "tr": "{field}: söylenen bir değer, okunduğu sözleri ister: kişinin tam sözleri."
+  },
+  "assistant.apply.stated.not_quoted": {
+   "en": "{field}: these words are not in what the person wrote: \"{quote}\".",
+   "tr": "{field}: bu sözler kişinin yazdıklarında yok: \"{quote}\"."
+  },
+  "assistant.apply.stated.unread": {
+   "en": "{field}: no number with its unit reads from \"{quote}\" ({why}): ask the person.",
+   "tr": "{field}: \"{quote}\" içinden birimiyle bir sayı okunmuyor ({why}): kişiye sor."
+  },
+  "assistant.apply.tool.unknown": {
+   "en": "{tool} is not one of the assistant's tools.",
+   "tr": "{tool}: yardımcının araçlarından biri değil."
+  },
+  "assistant.apply.turn.unknown": {
+   "en": "There is no turn {turn} to work in.",
+   "tr": "Çalışılacak böyle bir tur yok: {turn}."
+  },
+  "assistant.ask.no_field": {
+   "en": "A question names the fields it asks for.",
+   "tr": "Bir soru sorduğu alanları söyler."
+  },
+  "assistant.ask.unknown_field": {
+   "en": "There is no field {field} to ask for.",
+   "tr": "Sorulacak {field} adlı bir alan yok."
+  },
+  "assistant.mark.proposed": {
+   "en": "{count} proposed",
+   "tr": "{count} öneri"
+  },
+  "assistant.mark.proposed.field": {
+   "en": "{field} proposed",
+   "tr": "{field} önerildi"
+  },
+  "assistant.mark.proposed.one": {
+   "en": "{count} proposed",
+   "tr": "{count} öneri"
+  },
+  "assistant.mark.proposed.other": {
+   "en": "{count} proposed",
+   "tr": "{count} öneri"
+  },
+  "assistant.mark.proposed.value": {
+   "en": "{value} {value_unit} proposed",
+   "tr": "{value} {value_unit} önerildi"
+  },
+  "assistant.mark.proposed.word": {
+   "en": "{value} proposed",
+   "tr": "{value} önerildi"
+  },
+  "assistant.mark.waiting": {
+   "en": "waiting",
+   "tr": "bekliyor"
+  },
+  "assistant.never.sentence": {
+   "en": "The question is written on the card itself.",
+   "tr": "Soru doğrudan kartta yazılır."
+  },
+  "assistant.no_snapshot": {
+   "en": "There is no snapshot {id} to go back to.",
+   "tr": "Geri dönülecek {id} anlık kopyası yok."
+  },
+  "assistant.row.waiting": {
+   "en": "{count} values wait for your answer.",
+   "tr": "{count} değer cevabını bekliyor."
+  },
+  "assistant.row.waiting.one": {
+   "en": "A value waits for your answer.",
+   "tr": "Bir değer cevabını bekliyor."
+  },
+  "assistant.row.waiting.other": {
+   "en": "{count} values wait for your answer.",
+   "tr": "{count} değer cevabını bekliyor."
+  },
+  "assistant.search.kind": {
+   "en": "{kind} is not something to search: a material, a substance, a quantity, an effect, a phenomenon or a study kind.",
+   "tr": "{kind} aranacak bir şey değil: madde, saf madde, büyüklük, etki, olay ya da çalışma türü."
+  },
+  "assistant.source.unknown": {
+   "en": "{source} is not a source: stated, catalogue or proposed.",
+   "tr": "{source} bir kaynak değil: söylendi, katalog ya da öneri."
+  },
+  "assistant.turn.applied": {
+   "en": "{items}",
+   "tr": "{items}"
+  },
+  "assistant.turn.effects": {
+   "en": "{count} effects",
+   "tr": "{count} etki"
+  },
+  "assistant.turn.effects.one": {
+   "en": "1 effect",
+   "tr": "1 etki"
+  },
+  "assistant.turn.effects.other": {
+   "en": "{count} effects",
+   "tr": "{count} etki"
+  },
+  "assistant.turn.goals": {
+   "en": "{count} goals",
+   "tr": "{count} hedef"
+  },
+  "assistant.turn.goals.one": {
+   "en": "1 goal",
+   "tr": "1 hedef"
+  },
+  "assistant.turn.goals.other": {
+   "en": "{count} goals",
+   "tr": "{count} hedef"
+  },
+  "assistant.turn.nothing": {
+   "en": "Nothing changed",
+   "tr": "Hiçbir şey değişmedi"
+  },
+  "assistant.turn.parts": {
+   "en": "{count} parts",
+   "tr": "{count} parça"
+  },
+  "assistant.turn.parts.one": {
+   "en": "1 part",
+   "tr": "1 parça"
+  },
+  "assistant.turn.parts.other": {
+   "en": "{count} parts",
+   "tr": "{count} parça"
+  },
+  "assistant.turn.proposals": {
+   "en": "{count} proposals wait",
+   "tr": "{count} öneri bekliyor"
+  },
+  "assistant.turn.proposals.one": {
+   "en": "1 proposal waits",
+   "tr": "1 öneri bekliyor"
+  },
+  "assistant.turn.proposals.other": {
+   "en": "{count} proposals wait",
+   "tr": "{count} öneri bekliyor"
+  },
+  "assistant.turn.waiting": {
+   "en": "{count} answers wait",
+   "tr": "{count} cevap bekleniyor"
+  },
+  "assistant.turn.waiting.one": {
+   "en": "1 answer waits",
+   "tr": "1 cevap bekleniyor"
+  },
+  "assistant.turn.waiting.other": {
+   "en": "{count} answers wait",
+   "tr": "{count} cevap bekleniyor"
+  },
+  "assistant.verdict.proposals": {
+   "en": "{count} proposals wait for your confirmation.",
+   "tr": "{count} öneri onayını bekliyor."
+  },
+  "assistant.verdict.proposals.one": {
+   "en": "1 proposal waits for your confirmation.",
+   "tr": "1 öneri onayını bekliyor."
+  },
+  "assistant.verdict.proposals.other": {
+   "en": "{count} proposals wait for your confirmation.",
+   "tr": "{count} öneri onayını bekliyor."
+  },
+  "assistant.verdict.waiting": {
+   "en": "{count} values you were asked for are not given yet; it runs once they are.",
+   "tr": "Sorulan {count} değer henüz verilmedi; verilince koşar."
+  },
+  "assistant.verdict.waiting.one": {
+   "en": "A value you were asked for is not given yet; it runs once it is.",
+   "tr": "Sorulan bir değer henüz verilmedi; verilince koşar."
+  },
+  "assistant.verdict.waiting.other": {
+   "en": "{count} values you were asked for are not given yet; it runs once they are.",
+   "tr": "Sorulan {count} değer henüz verilmedi; verilince koşar."
+  },
+  "axis.radius": {
+   "en": "the radius",
+   "tr": "yarıçap"
+  },
+  "axis.x": {
+   "en": "x",
+   "tr": "x"
+  },
+  "axis.y": {
+   "en": "y",
+   "tr": "y"
+  },
+  "axis.z": {
+   "en": "z",
+   "tr": "z"
+  },
+  "checkup.contract.missing": {
+   "en": "{count} things the model leaves open or below your rigor: see the list.",
+   "tr": "Modelin açık bıraktığı ya da titizliğinin altında kalan {count} şey: listeye bak."
+  },
+  "checkup.contract.missing.one": {
+   "en": "One thing the model leaves open or below your rigor: see it.",
+   "tr": "Modelin açık bıraktığı ya da titizliğinin altında kalan bir şey: ona bak."
+  },
+  "checkup.contract.missing.other": {
+   "en": "{count} things the model leaves open or below your rigor: see the list.",
+   "tr": "Modelin açık bıraktığı ya da titizliğinin altında kalan {count} şey: listeye bak."
+  },
+  "checkup.default.contacts": {
+   "en": "{count} contacts are taken as perfect: no resistance was given.",
+   "tr": "{count} temas kusursuz sayılıyor: direnç verilmedi."
+  },
+  "checkup.default.contacts.one": {
+   "en": "A contact is taken as perfect: no resistance was given.",
+   "tr": "Bir temas kusursuz sayılıyor: direnç verilmedi."
+  },
+  "checkup.default.contacts.other": {
+   "en": "{count} contacts are taken as perfect: no resistance was given.",
+   "tr": "{count} temas kusursuz sayılıyor: direnç verilmedi."
+  },
+  "checkup.default.cp": {
+   "en": "The coolant's heat capacity is water's value ({cp} {cp_unit}), taken because nothing else was said.",
+   "tr": "Soğutucunun ısı kapasitesi suyun değeri ({cp} {cp_unit}); başka bir şey söylenmediği için alındı."
+  },
+  "checkup.default.duration": {
+   "en": "The duration is the default ({duration} {duration_unit}).",
+   "tr": "Süre varsayılan ({duration} {duration_unit})."
+  },
+  "checkup.default.size": {
+   "en": "{part}: its size is the default.",
+   "tr": "{part}: ölçüsü varsayılan."
+  },
+  "checkup.default.temperature": {
+   "en": "{parts}: the start temperature is the default (20 °C).",
+   "tr": "{parts}: başlangıç sıcaklığı varsayılan (20 °C)."
+  },
+  "checkup.estimates": {
+   "en": "{material} is not a library material ({parts}): its properties are estimated.",
+   "tr": "{material} kütüphanede yok ({parts}): özellikleri tahminle bulunuyor."
+  },
+  "checkup.geometry.lost_contact": {
+   "en": "{part} leans on {against}, but no contact is found between them.",
+   "tr": "{part}, {against} üzerine yaslı ama aralarında temas bulunmuyor."
+  },
+  "checkup.geometry.near": {
+   "en": "{a} and {b} almost touch ({gap} {gap_unit} apart) but do not: no heat crosses between them.",
+   "tr": "{a} ile {b} neredeyse değiyor (aralarında {gap} {gap_unit}) ama değmiyor: aralarında ısı geçmez."
+  },
+  "checkup.geometry.overlap": {
+   "en": "{a} and {b} overlap.",
+   "tr": "{a} ile {b} iç içe geçiyor."
+  },
+  "checkup.limit.at_start": {
+   "en": "The limit ({sense} {limit} {limit_unit}) is already crossed at the start ({start} {start_unit}): check its direction.",
+   "tr": "Sınır ({sense} {limit} {limit_unit}) başlangıçta ({start} {start_unit}) zaten aşılmış: yönüne bak."
+  },
+  "checkup.line": {
+   "en": "{count} findings: {blocks} stop the run, {confirm} wait for your confirmation.",
+   "tr": "{count} bulgu: {blocks} tanesi koşuyu durduruyor, {confirm} tanesi onayını bekliyor."
+  },
+  "checkup.proposal": {
+   "en": "{field} was proposed on {count} rows.",
+   "tr": "{field} {count} satırda önerildi."
+  },
+  "checkup.proposal.one": {
+   "en": "{field} was proposed.",
+   "tr": "{field} önerildi."
+  },
+  "checkup.proposal.other": {
+   "en": "{field} was proposed on {count} rows.",
+   "tr": "{field} {count} satırda önerildi."
+  },
+  "checkup.proposal.value": {
+   "en": "{field} {value} {value_unit} was proposed on {count} rows ({rows}).",
+   "tr": "{field} {value} {value_unit}, {count} satırda önerildi ({rows})."
+  },
+  "checkup.proposal.value.one": {
+   "en": "{field} {value} {value_unit} was proposed for {rows}.",
+   "tr": "{field} {value} {value_unit} önerildi ({rows})."
+  },
+  "checkup.proposal.value.other": {
+   "en": "{field} {value} {value_unit} was proposed on {count} rows ({rows}).",
+   "tr": "{field} {value} {value_unit}, {count} satırda önerildi ({rows})."
+  },
+  "checkup.proposal.word": {
+   "en": "{field} {value} was proposed on {count} rows ({rows}).",
+   "tr": "{field} {value}, {count} satırda önerildi ({rows})."
+  },
+  "checkup.proposal.word.one": {
+   "en": "{field} {value} was proposed for {rows}.",
+   "tr": "{field} {value} önerildi ({rows})."
+  },
+  "checkup.proposal.word.other": {
+   "en": "{field} {value} was proposed on {count} rows ({rows}).",
+   "tr": "{field} {value}, {count} satırda önerildi ({rows})."
+  },
+  "checkup.row.effect": {
+   "en": "{effect} on {parts}",
+   "tr": "{parts} üzerinde {effect}"
+  },
+  "checkup.waiting": {
+   "en": "{row}: {field} waits for your answer.",
+   "tr": "{row}: {field} cevabını bekliyor."
+  },
+  "contact.field.resistance": {
+   "en": "Resistance (empty: perfect contact)",
+   "tr": "Direnç (boş: mükemmel temas)"
+  },
+  "contact.line.carried": {
+   "en": "{a} and {b}, {area} {area_unit}, resistance {resistance} {resistance_unit}, carried by {by} (for all its contacts)",
+   "tr": "{a} ile {b}, {area} {area_unit}, direnç {resistance} {resistance_unit}, {by} taşıyor (bütün temasları için)"
+  },
+  "contact.line.follows": {
+   "en": "{a} and {b}, {area} {area_unit}, resistance {resistance} {resistance_unit}: {by} carries it for all its contacts, so it acts here too",
+   "tr": "{a} ile {b}, {area} {area_unit}, direnç {resistance} {resistance_unit}: {by} bunu bütün temasları için taşıyor, bu yüzden burada da etkili"
+  },
+  "contact.line.none": {
+   "en": "{a} and {b}, {area} {area_unit}, perfect contact",
+   "tr": "{a} ile {b}, {area} {area_unit}, mükemmel temas"
+  },
+  "contact.line.resistance": {
+   "en": "{a} and {b}, {area} {area_unit}, resistance {resistance} {resistance_unit}",
+   "tr": "{a} ile {b}, {area} {area_unit}, direnç {resistance} {resistance_unit}"
+  },
+  "contact.none_between": {
+   "en": "{a} and {b} do not touch.",
+   "tr": "{a} ile {b} birbirine değmiyor."
+  },
+  "contact.part.none": {
+   "en": "{part} touches no other part.",
+   "tr": "{part} başka bir parçaya değmiyor."
+  },
+  "contact.per_part.field": {
+   "en": "{part}, every contact",
+   "tr": "{part}, bütün temasları"
+  },
+  "contact.per_part.info": {
+   "en": "A part's resistance acts on every contact it has. Set it here to give all of them one value at once.",
+   "tr": "Bir parçanın direnci bütün temaslarında etkilidir. Hepsine birden tek değer vermek için burada ver."
+  },
+  "contact.per_part.label": {
+   "en": "Per part",
+   "tr": "Parça başına"
+  },
+  "contact.resistance.also": {
+   "en": "{a} and {b} now take {resistance} {resistance_unit} too: {by} carries one resistance for all its contacts.",
+   "tr": "{a} ile {b} artık {resistance} {resistance_unit} alıyor: {by} bütün temasları için tek direnç taşıyor."
+  },
+  "contact.resistance.also_none": {
+   "en": "{a} and {b} are now in perfect contact again.",
+   "tr": "{a} ile {b} yeniden mükemmel temasta."
+  },
+  "contact.resistance.cannot_differ": {
+   "en": "Not taken: the contact {a} / {b} would get two different resistances, one from each side, and a part takes one resistance for all its contacts. Give the value per part instead (Per part, below).",
+   "tr": "Alınmadı: {a} / {b} teması her iki taraftan iki farklı direnç alırdı; bir parça bütün temasları için tek direnç alır. Değeri parça başına ver (aşağıda, Parça başına)."
+  },
+  "contact.resistance.help": {
+   "en": "Empty is perfect contact. A resistance is the temperature step across the joint per W/m² crossing it.",
+   "tr": "Boş bırakmak mükemmel temas demektir. Direnç, eklemden geçen her W/m² başına eklemdeki sıcaklık sıçramasıdır."
+  },
+  "contact.resistance.needs_material": {
+   "en": "Give {parts} a material first: a contact resistance acts only between parts that carry heat.",
+   "tr": "Önce {parts} için bir malzeme seç: temas direnci yalnız ısı taşıyan parçalar arasında etki eder."
+  },
+  "contact.resistance.no_axis": {
+   "en": "A contact resistance is solved only through the thickness, and these parts have no direction for that: {parts}.",
+   "tr": "Temas direnci yalnız kalınlık boyunca çözümde hesaplanır; şu parçaların bunun için bir doğrultusu yok: {parts}."
+  },
+  "contact.resistance.none": {
+   "en": "perfect contact (no resistance)",
+   "tr": "mükemmel temas (direnç yok)"
+  },
+  "contact.resistance.not_above_zero": {
+   "en": "A resistance must be above 0; leave it empty for perfect contact.",
+   "tr": "Direnç 0'dan büyük olmalı; mükemmel temas için boş bırak."
+  },
+  "contact.resistance.one_per_part": {
+   "en": "A part takes one resistance for all its contacts: two different values meeting at one part are kept from the other side, or refused.",
+   "tr": "Bir parça bütün temasları için tek bir direnç alır: bir parçada buluşan iki farklı değer öbür taraftan verilir ya da reddedilir."
+  },
+  "contact.resistance.profile_only": {
+   "en": "A resistance is solved only through the thickness: setting one solves every part through its thickness instead of as one temperature.",
+   "tr": "Direnç yalnız kalınlık boyunca çözümde hesaplanır: bir direnç vermek, bütün parçaları tek sıcaklık yerine kalınlık boyunca çözer."
+  },
+  "contact.resistance.shared": {
+   "en": "{part} takes one contact resistance for all its contacts ({contacts}); give them the same value, or set it from the other side.",
+   "tr": "{part} bütün temasları için tek bir temas direnci alır ({contacts}); hepsine aynı değeri ver ya da öbür taraftan ver."
+  },
+  "contact.stated.apart": {
+   "en": "{a} and {b} share a face in their file ({area} {area_unit}), but as they are placed now they do not touch there, so the solve refuses that shared face. Put them back where the file has them.",
+   "tr": "{a} ile {b} dosyalarında bir yüzü paylaşıyor ({area} {area_unit}), ama şu anki yerlerinde orada birbirine değmiyorlar; bu yüzden çözüm o ortak yüzü reddeder. Onları dosyadaki yerlerine geri koy."
+  },
+  "contacts.line": {
+   "en": "{count} faces touch; no resistance between them",
+   "tr": "{count} yüz birbirine değiyor; aralarında direnç yok"
+  },
+  "contacts.line.one": {
+   "en": "{count} face touches; no resistance",
+   "tr": "{count} yüz değiyor; direnç yok"
+  },
+  "contacts.line.other": {
+   "en": "{count} faces touch; no resistance between them",
+   "tr": "{count} yüz birbirine değiyor; aralarında direnç yok"
+  },
+  "contacts.line.some": {
+   "en": "{count} faces touch; {stated} with a resistance",
+   "tr": "{count} yüz değiyor; {stated} tanesinde direnç var"
+  },
+  "contacts.name": {
+   "en": "Contacts",
+   "tr": "Temaslar"
+  },
+  "contacts.none": {
+   "en": "No parts touch",
+   "tr": "Hiçbir parça birbirine değmiyor"
+  },
+  "effect.amount.cp": {
+   "en": "Fluid's specific heat",
+   "tr": "Akışkanın özgül ısısı"
+  },
+  "effect.amount.cp.water": {
+   "en": "Water's value, taken unless you say otherwise.",
+   "tr": "Suyun değeri; başka bir şey söylemezsen alınır."
+  },
+  "effect.amount.current": {
+   "en": "Current",
+   "tr": "Akım"
+  },
+  "effect.amount.dose": {
+   "en": "Dose rate",
+   "tr": "Doz hızı"
+  },
+  "effect.amount.flow": {
+   "en": "Flow rate",
+   "tr": "Debi"
+  },
+  "effect.amount.h": {
+   "en": "How strongly it exchanges heat (film coefficient)",
+   "tr": "Isı alışverişi ne kadar güçlü (film katsayısı)"
+  },
+  "effect.amount.heating": {
+   "en": "Heating power",
+   "tr": "Isıtma gücü"
+  },
+  "effect.amount.held": {
+   "en": "Held at",
+   "tr": "Sabit sıcaklık"
+  },
+  "effect.amount.inlet": {
+   "en": "Inlet temperature",
+   "tr": "Giriş sıcaklığı"
+  },
+  "effect.amount.lattice_damage": {
+   "en": "Displacement dose rate",
+   "tr": "Yer değiştirme doz hızı"
+  },
+  "effect.amount.mechanical": {
+   "en": "How much",
+   "tr": "Ne kadar"
+  },
+  "effect.amount.mechanical.sub": {
+   "en": "Kind of load",
+   "tr": "Yükün türü"
+  },
+  "effect.amount.neutron_flux": {
+   "en": "Neutron flux",
+   "tr": "Nötron akısı"
+  },
+  "effect.amount.per_part": {
+   "en": "The amount goes into each part named, not shared between them.",
+   "tr": "Miktar adı geçen her parçaya ayrı ayrı verilir, aralarında bölünmez."
+  },
+  "effect.amount.pressure": {
+   "en": "Pressure",
+   "tr": "Basınç"
+  },
+  "effect.amount.surroundings": {
+   "en": "Surroundings at",
+   "tr": "Çevre sıcaklığı"
+  },
+  "effect.kind.as_stated": {
+   "en": "As the file states it",
+   "tr": "Dosyanın yazdığı gibi"
+  },
+  "effect.kind.current": {
+   "en": "Electric current",
+   "tr": "Elektrik akımı"
+  },
+  "effect.kind.dose": {
+   "en": "Radiation dose",
+   "tr": "Radyasyon dozu"
+  },
+  "effect.kind.fluid_cooling": {
+   "en": "Cooling by a fluid",
+   "tr": "Akışkanla soğutma"
+  },
+  "effect.kind.heat_loss": {
+   "en": "Heat loss to surroundings",
+   "tr": "Çevreye ısı kaybı"
+  },
+  "effect.kind.heating": {
+   "en": "Heating",
+   "tr": "Isıtma"
+  },
+  "effect.kind.held": {
+   "en": "Held at a fixed temperature",
+   "tr": "Sabit sıcaklıkta tut"
+  },
+  "effect.kind.lattice_damage": {
+   "en": "Lattice damage rate",
+   "tr": "Örgü hasar hızı"
+  },
+  "effect.kind.mechanical": {
+   "en": "Mechanical load",
+   "tr": "Mekanik yük"
+  },
+  "effect.kind.neutron_flux": {
+   "en": "Neutron flux",
+   "tr": "Nötron akısı"
+  },
+  "effect.kind.other": {
+   "en": "Other effects",
+   "tr": "Diğer etkiler"
+  },
+  "effect.kind.pressure": {
+   "en": "Ambient pressure",
+   "tr": "Ortam basıncı"
+  },
+  "effect.line.amount": {
+   "en": "{amount} {amount_unit}",
+   "tr": "{amount} {amount_unit}"
+  },
+  "effect.line.fluid_cooling": {
+   "en": "Fluid at {t} {t_unit}, {flow} {flow_unit}",
+   "tr": "{t} {t_unit} akışkan, {flow} {flow_unit}"
+  },
+  "effect.line.heat_loss": {
+   "en": "To surroundings at {t} {t_unit}, {h} {h_unit}",
+   "tr": "{t} {t_unit} çevreye, {h} {h_unit}"
+  },
+  "effect.line.heating": {
+   "en": "{amount} {amount_unit}",
+   "tr": "{amount} {amount_unit}"
+  },
+  "effect.line.held": {
+   "en": "Held at {t} {t_unit}",
+   "tr": "{t} {t_unit} sabit"
+  },
+  "effect.mechanical.force": {
+   "en": "Force",
+   "tr": "Kuvvet"
+  },
+  "effect.mechanical.strain_rate": {
+   "en": "Strain rate",
+   "tr": "Çekme hızı"
+  },
+  "effect.mechanical.stress": {
+   "en": "Stress",
+   "tr": "Gerilme"
+  },
+  "effect.note.ambient_pressure": {
+   "en": "One atmosphere, unless it is inside a vessel or outside one.",
+   "tr": "Bir kabın içinde ya da dışında değilse bir atmosfer."
+  },
+  "effect.note.applied_stress": {
+   "en": "A mechanical load from outside: pressure on a wall, the weight it carries, a bolt's preload.",
+   "tr": "Dışarıdan gelen mekanik yük: bir duvara basınç, taşıdığı ağırlık, bir cıvatanın ön yükü."
+  },
+  "effect.note.dose_rate": {
+   "en": "Energy left per kilogram each second. Give it when the radiation's path is not to be worked out.",
+   "tr": "Her saniye kilogram başına bırakılan enerji. Işınımın yolu hesaplanmayacaksa ver."
+  },
+  "effect.note.heat_load": {
+   "en": "A heater, a process next to it, anything the model is not asked to work out itself.",
+   "tr": "Bir ısıtıcı, yanındaki bir süreç; modelden kendisinin hesaplaması istenmeyen her şey."
+  },
+  "effect.note.niel_rate": {
+   "en": "Only the part that knocks atoms out of place: never the same number as the dose rate, and usually a small share of it.",
+   "tr": "Yalnız atomları yerinden oynatan kısım: doz hızıyla asla aynı sayı değildir, çoğu zaman onun küçük bir payıdır."
+  },
+  "effect.note.strain_rate": {
+   "en": "For a test piece pulled at a fixed rate, not one under a fixed load.",
+   "tr": "Sabit hızla çekilen bir deney parçası için; sabit yük altındaki için değil."
+  },
+  "effect.section.amount": {
+   "en": "How much",
+   "tr": "Ne kadar"
+  },
+  "effect.section.channel": {
+   "en": "Work it out from the channel",
+   "tr": "Kanaldan hesapla"
+  },
+  "effect.section.time": {
+   "en": "How in time",
+   "tr": "Zamanla nasıl"
+  },
+  "effect.section.where": {
+   "en": "Where",
+   "tr": "Nerede"
+  },
+  "effect.typical.ambient_pressure.bwr": {
+   "en": "Boiling water reactor, {value} {value_unit}",
+   "tr": "Kaynar su reaktörü, {value} {value_unit}"
+  },
+  "effect.typical.ambient_pressure.cylinder": {
+   "en": "Gas cylinder, {value} {value_unit}",
+   "tr": "Gaz tüpü, {value} {value_unit}"
+  },
+  "effect.typical.ambient_pressure.pwr": {
+   "en": "Pressurised water reactor, primary loop, {value} {value_unit}",
+   "tr": "Basınçlı su reaktörü, birincil devre, {value} {value_unit}"
+  },
+  "effect.typical.ambient_pressure.sea_level": {
+   "en": "Sea level, {value} {value_unit}",
+   "tr": "Deniz seviyesi, {value} {value_unit}"
+  },
+  "effect.typical.ambient_pressure.vacuum": {
+   "en": "Vacuum, {value} {value_unit}",
+   "tr": "Vakum, {value} {value_unit}"
+  },
+  "effect.typical.applied_stress.half_yield": {
+   "en": "Half of a typical steel's yield, {value} {value_unit}",
+   "tr": "Tipik bir çeliğin akma dayanımının yarısı, {value} {value_unit}"
+  },
+  "effect.typical.applied_stress.round": {
+   "en": "{value} {value_unit}",
+   "tr": "{value} {value_unit}"
+  },
+  "effect.typical.dose_rate.gamma_cell": {
+   "en": "A strong gamma cell, {value} {value_unit}",
+   "tr": "Güçlü bir gama hücresi, {value} {value_unit}"
+  },
+  "effect.typical.dose_rate.in_reactor": {
+   "en": "Inside a reactor, {value} {value_unit}",
+   "tr": "Reaktörün içi, {value} {value_unit}"
+  },
+  "effect.typical.heat_load.kilowatt": {
+   "en": "One kilowatt, {value} {value_unit}",
+   "tr": "Bir kilovat, {value} {value_unit}"
+  },
+  "effect.typical.heat_load.small": {
+   "en": "A small heater, {value} {value_unit}",
+   "tr": "Küçük bir ısıtıcı, {value} {value_unit}"
+  },
+  "effect.typical.neutron_flux.power": {
+   "en": "Power reactor, fast, {value} {value_unit}",
+   "tr": "Güç reaktörü, hızlı, {value} {value_unit}"
+  },
+  "effect.typical.neutron_flux.research": {
+   "en": "Research reactor, thermal, {value} {value_unit}",
+   "tr": "Araştırma reaktörü, termal, {value} {value_unit}"
+  },
+  "effect.where.choice.face": {
+   "en": "One face",
+   "tr": "Bir yüzü"
+  },
+  "effect.where.choice.whole": {
+   "en": "The whole part",
+   "tr": "Parçanın tamamı"
+  },
+  "effect.where.choose": {
+   "en": "Which part?",
+   "tr": "Hangi parça?"
+  },
+  "effect.where.every": {
+   "en": "Every part",
+   "tr": "Her parça"
+  },
+  "effect.where.face": {
+   "en": "The {face} of {part}",
+   "tr": "{part}, {face}"
+  },
+  "effect.where.part": {
+   "en": "Part",
+   "tr": "Parça"
+  },
+  "effect.where.parts": {
+   "en": "{parts}",
+   "tr": "{parts}"
+  },
+  "effect.where.whole": {
+   "en": "The whole of {part}",
+   "tr": "{part} (tamamı)"
+  },
+  "effects.amount.each": {
+   "en": "{amount} {amount_unit} in each of {parts}",
+   "tr": "{parts}: her birinde {amount} {amount_unit}"
+  },
+  "effects.assume.insulated": {
+   "en": "{parts} are taken as insulated from their surroundings: no heat leaves them, so they can only warm up.",
+   "tr": "Çevresinden yalıtılmış sayılanlar: {parts}. Isı kaybetmezler, o yüzden yalnız ısınırlar."
+  },
+  "effects.assume.insulated.one": {
+   "en": "{parts} is taken as insulated from its surroundings: no heat leaves it, so it can only warm up.",
+   "tr": "Çevresinden yalıtılmış sayılan: {parts}. Isı kaybetmez, o yüzden yalnız ısınır."
+  },
+  "effects.assume.insulated.other": {
+   "en": "{parts} are taken as insulated from their surroundings: no heat leaves them, so they can only warm up.",
+   "tr": "Çevresinden yalıtılmış sayılanlar: {parts}. Isı kaybetmezler, o yüzden yalnız ısınırlar."
+  },
+  "effects.assume.insulated_neighbours": {
+   "en": "{parts} are taken as losing no heat to the surroundings; heat leaves them only into the parts they touch.",
+   "tr": "Çevreye ısı kaybetmiyor sayılanlar: {parts}. Isı onlardan yalnız değdikleri parçalara geçer."
+  },
+  "effects.assume.insulated_neighbours.one": {
+   "en": "{parts} is taken as losing no heat to the surroundings; heat leaves it only into the parts it touches.",
+   "tr": "Çevreye ısı kaybetmiyor sayılan: {parts}. Isı ondan yalnız değdiği parçalara geçer."
+  },
+  "effects.assume.insulated_neighbours.other": {
+   "en": "{parts} are taken as losing no heat to the surroundings; heat leaves them only into the parts they touch.",
+   "tr": "Çevreye ısı kaybetmiyor sayılanlar: {parts}. Isı onlardan yalnız değdikleri parçalara geçer."
+  },
+  "effects.assume.not_heated": {
+   "en": "Nothing heats {parts}.",
+   "tr": "Isıtılmayan: {parts}."
+  },
+  "effects.assume.nothing": {
+   "en": "Nothing acts on it: it is not heated, it is insulated from its surroundings, and it stands in {pressure} {pressure_unit}.",
+   "tr": "Hiçbir şey etkilemiyor: ısıtılmıyor, çevresinden yalıtılmış, {pressure} {pressure_unit} ortamda duruyor."
+  },
+  "effects.assume.pressure": {
+   "en": "It stands in {pressure} {pressure_unit}.",
+   "tr": "{pressure} {pressure_unit} ortamda duruyor."
+  },
+  "effects.combined.line": {
+   "en": "{part} receives its {count} {effect} sources as one sum: up to {peak} {peak_unit}, {total} {total_unit} in {duration} {duration_unit}.",
+   "tr": "{part} {count} {effect} kaynağını tek bir toplam olarak alır: en çok {peak} {peak_unit}, {duration} {duration_unit} içinde {total} {total_unit}."
+  },
+  "effects.combined.line.no_clock": {
+   "en": "{part} receives its {count} {effect} sources as one sum.",
+   "tr": "{part} {count} {effect} kaynağını tek bir toplam olarak alır."
+  },
+  "effects.dropped": {
+   "en": "{kind} on {part} went with the part.",
+   "tr": "{part} için {kind}, parçayla birlikte gitti."
+  },
+  "effects.face.loss_by_area": {
+   "en": "Heat leaves through this face's area ({area} {area_unit}), taken at {part}'s one temperature, not at the surface.",
+   "tr": "Isı bu yüzün alanından ({area} {area_unit}) çıkar; parçanın ({part}) tek sıcaklığı alınır, yüzeydeki değil."
+  },
+  "effects.face.loss_not_on_profile": {
+   "en": "A face condition solves every part through its thickness, where a heat loss to the surroundings is not available; take the heat loss off first.",
+   "tr": "Bir yüz koşulu bütün parçaları kalınlık boyunca çözer; orada çevreye ısı kaybı yok. Önce ısı kaybını kaldır."
+  },
+  "effects.face.needs_mesh": {
+   "en": "{part} has no direction to be solved through its thickness (it touches no neighbour along one line): a condition on one face of it needs the 3-D mesh level, on the Model card.",
+   "tr": "{part} için kalınlık boyunca çözülecek bir doğrultu yok (tek bir doğrultuda komşusuna değmiyor): bir yüzündeki koşul, Model kartındaki üç boyutlu ağ düzeyini ister."
+  },
+  "effects.face.not_on_axis": {
+   "en": "{part} can be solved through its thickness only along {axis}, the line on which it touches its neighbours; this face is across that line.",
+   "tr": "{part} kalınlığı boyunca yalnız {axis} doğrultusunda çözülebilir, komşularına değdiği doğrultu bu; bu yüz o doğrultunun yanında kalıyor."
+  },
+  "effects.face.others_no_axis": {
+   "en": "A face condition solves every part through its thickness, and these have no direction for that: {parts}.",
+   "tr": "Bir yüz koşulu bütün parçaları kalınlık boyunca çözer; şu parçaların bunun için bir doğrultusu yok: {parts}."
+  },
+  "effects.face.requires.profile": {
+   "en": "Cooling or holding one face solves every part through its thickness instead of as one temperature: {part} along {axis}. You will see it on the Model card.",
+   "tr": "Bir yüzü soğutmak ya da sabit tutmak, bütün parçaları tek sıcaklık yerine kalınlık boyunca çözer: {part}, {axis} doğrultusunda. Model kartında görürsün."
+  },
+  "effects.face.touches": {
+   "en": "This face touches {other}.",
+   "tr": "Bu yüz şu parçaya değiyor: {other}."
+  },
+  "effects.fluid.needs_h": {
+   "en": "Say how strongly it exchanges heat (a film coefficient), or describe the channel so it can be worked out from the flow.",
+   "tr": "Isı alışverişinin ne kadar güçlü olduğunu (film katsayısı) söyle, ya da debiden hesaplanabilmesi için kanalı tarif et."
+  },
+  "effects.from_model.name": {
+   "en": "From the model",
+   "tr": "Modelden"
+  },
+  "effects.heated_by_solver": {
+   "en": "{parts}: heated by {solver}, which the model works out. See the Model card.",
+   "tr": "{parts}: {solver} tarafından ısıtılıyor; bunu model hesaplıyor. Model kartına bak."
+  },
+  "effects.held.for_solver": {
+   "en": "The file holds {parts} at {t} {t_unit} for {solver}, which works out its temperature. See the Model card.",
+   "tr": "Dosya {parts} parçasını {solver} için {t} {t_unit} değerinde tutuyor; sıcaklığını {solver} hesaplıyor. Model kartına bak."
+  },
+  "effects.kind.applies_nowhere": {
+   "en": "Nothing in your system takes this.",
+   "tr": "Sistemindeki hiçbir parça bunu almıyor."
+  },
+  "effects.loss.not_on_mesh": {
+   "en": "Heat loss to the surroundings is not carried to a part solved on a 3-D mesh: {parts}.",
+   "tr": "3 boyutlu ağda çözülen parçaya çevreye ısı kaybı taşınmıyor: {parts}."
+  },
+  "effects.loss.not_on_profile": {
+   "en": "While the parts are solved through the thickness, a heat loss to the surroundings cannot be given; only with one temperature per part.",
+   "tr": "Parçalar kalınlık boyunca çözülürken çevreye ısı kaybı verilemez; yalnız parça başına tek sıcaklıkla verilebilir."
+  },
+  "effects.loss.not_on_profile.offer": {
+   "en": "Not here: while the parts are solved through the thickness (a held or cooled face, a contact resistance), a heat loss to still surroundings is not available. What is computed on a face is a fluid cooling with its flow: Cooling by a fluid, on that face.",
+   "tr": "Burada değil: parçalar kalınlık boyunca çözülürken (sabit tutulan ya da soğutulan bir yüz, bir temas direnci) durgun bir çevreye ısı kaybı kullanılamaz. Bir yüzde hesaplanan, debisiyle birlikte bir akışkanla soğutmadır: o yüzde Akışkanla soğutma."
+  },
+  "effects.needs.amount": {
+   "en": "Say how much.",
+   "tr": "Ne kadar olduğunu söyle."
+  },
+  "effects.needs.flow": {
+   "en": "Say the flow rate.",
+   "tr": "Debiyi söyle."
+  },
+  "effects.needs.h": {
+   "en": "Say how strongly it exchanges heat (a film coefficient).",
+   "tr": "Isı alışverişinin ne kadar güçlü olduğunu söyle (film katsayısı)."
+  },
+  "effects.needs.inlet": {
+   "en": "Say the fluid's inlet temperature.",
+   "tr": "Akışkanın giriş sıcaklığını söyle."
+  },
+  "effects.needs.surroundings": {
+   "en": "Say the surroundings' temperature.",
+   "tr": "Çevrenin sıcaklığını söyle."
+  },
+  "effects.needs.time": {
+   "en": "{shape}: give {missing}.",
+   "tr": "{shape}: şunları ver: {missing}."
+  },
+  "effects.needs.where": {
+   "en": "Say which part.",
+   "tr": "Hangi parça olduğunu söyle."
+  },
+  "effects.profile.tube_end": {
+   "en": "{other} meets {tube} {where}. A face held or cooled, or a contact resistance, solves every part through its thickness, and a tube solved that way has no cell at its end, so the solve would refuse it. With this condition, only the finite-element solve carries heat across there.",
+   "tr": "{other}, {tube} ile şurada buluşuyor: {where}. Tutulan ya da soğutulan bir yüz veya bir temas direnci her parçayı kalınlık boyunca çözdürür; böyle çözülen bir tüpün ucunda hücre yoktur, bu yüzden çözüm bunu reddeder. Bu koşulla oradan ısıyı yalnız sonlu elemanlar çözümü geçirir."
+  },
+  "effects.read_only": {
+   "en": "This comes from the model, not from what you stated: change it on the Model card.",
+   "tr": "Bu, senin yazdığından değil modelden geliyor: Model kartında değiştir."
+  },
+  "effects.refusal.face": {
+   "en": "{part} has no face {face}.",
+   "tr": "{part} parçasında {face} diye bir yüz yok."
+  },
+  "effects.refusal.kind": {
+   "en": "{kind} is not an effect here.",
+   "tr": "{kind} burada bir etki değil."
+  },
+  "effects.refusal.loss_and_fluid": {
+   "en": "{parts}: a heat loss and a fluid cooling over the whole part would both act on the same free faces ({area} {area_unit}), and the heat would leave twice. Put the heat loss on chosen faces (the fluid then takes the rest), or keep one of the two.",
+   "tr": "{parts}: bütün parça üzerinde bir ısı kaybı ve bir akışkanla soğutma aynı serbest yüzlere ({area} {area_unit}) etki eder ve ısı iki kez çıkar. Isı kaybını seçtiğin yüzlere koy (akışkan geri kalanı alır) ya da ikisinden birini tut."
+  },
+  "effects.refusal.no_faces": {
+   "en": "{kind} acts on the whole part, not on one face.",
+   "tr": "{kind} bir yüze değil, parçanın tamamına etki eder."
+  },
+  "effects.refusal.not_combinable": {
+   "en": "{kind} on {parts}: a repeating pulse or a decay cannot be added to another source on the same part.",
+   "tr": "{parts} için {kind}: tekrarlayan darbe ya da sönüm, aynı parçadaki başka bir kaynakla toplanamaz."
+  },
+  "effects.refusal.one_per_part": {
+   "en": "One {kind} per part: {parts} already has one.",
+   "tr": "Parça başına bir tane {kind}: {parts} için zaten var."
+  },
+  "effects.refusal.shape": {
+   "en": "{shape} is not a shape in time here.",
+   "tr": "{shape} burada bir zaman biçimi değil."
+  },
+  "effects.time.engine_misses": {
+   "en": "It lasts {lasts} {lasts_unit}, less than the step of {step} {step_unit}: the 3-D mesh solver of {parts} samples it once per step and would not see it.",
+   "tr": "{lasts} {lasts_unit} sürüyor, {step} {step_unit} adımdan kısa: {parts} için üç boyutlu ağ çözücüsü onu adım başına bir kez örnekler ve görmeyebilir."
+  },
+  "effects.total.charge": {
+   "en": "Charge {total} {total_unit}. Constant, it would be {constant} {constant_unit} in {duration} {duration_unit}.",
+   "tr": "Yük {total} {total_unit}. Hep aynı olsaydı {duration} {duration_unit} içinde {constant} {constant_unit} ederdi."
+  },
+  "effects.total.charge.constant": {
+   "en": "Charge {total} {total_unit} in {duration} {duration_unit}.",
+   "tr": "{duration} {duration_unit} içinde yük {total} {total_unit}."
+  },
+  "effects.total.dose": {
+   "en": "Total dose {total} {total_unit}. Constant, it would be {constant} {constant_unit} in {duration} {duration_unit}.",
+   "tr": "Toplam doz {total} {total_unit}. Hep aynı olsaydı {duration} {duration_unit} içinde {constant} {constant_unit} ederdi."
+  },
+  "effects.total.dose.constant": {
+   "en": "Total dose {total} {total_unit} in {duration} {duration_unit}.",
+   "tr": "{duration} {duration_unit} içinde toplam doz {total} {total_unit}."
+  },
+  "effects.total.energy": {
+   "en": "Total {total} {total_unit}. Constant, it would be {constant} {constant_unit} in {duration} {duration_unit}.",
+   "tr": "Toplam {total} {total_unit}. Hep aynı olsaydı {duration} {duration_unit} içinde {constant} {constant_unit} ederdi."
+  },
+  "effects.total.energy.constant": {
+   "en": "Total {total} {total_unit} in {duration} {duration_unit}.",
+   "tr": "{duration} {duration_unit} içinde toplam {total} {total_unit}."
+  },
+  "effects.total.fluence": {
+   "en": "Fluence {total} {total_unit}. Constant, it would be {constant} {constant_unit} in {duration} {duration_unit}.",
+   "tr": "Akı toplamı {total} {total_unit}. Hep aynı olsaydı {duration} {duration_unit} içinde {constant} {constant_unit} ederdi."
+  },
+  "effects.total.fluence.constant": {
+   "en": "Fluence {total} {total_unit} in {duration} {duration_unit}.",
+   "tr": "{duration} {duration_unit} içinde akı toplamı {total} {total_unit}."
+  },
+  "effects.total.mass": {
+   "en": "Mass {total} {total_unit}. Constant, it would be {constant} {constant_unit} in {duration} {duration_unit}.",
+   "tr": "Kütle {total} {total_unit}. Hep aynı olsaydı {duration} {duration_unit} içinde {constant} {constant_unit} ederdi."
+  },
+  "effects.total.mass.constant": {
+   "en": "Mass {total} {total_unit} in {duration} {duration_unit}.",
+   "tr": "{duration} {duration_unit} içinde kütle {total} {total_unit}."
+  },
+  "face.end+": {
+   "en": "top end",
+   "tr": "üst uç"
+  },
+  "face.end-": {
+   "en": "bottom end",
+   "tr": "alt uç"
+  },
+  "face.inner": {
+   "en": "inner face",
+   "tr": "iç yüz"
+  },
+  "face.outer": {
+   "en": "outer face",
+   "tr": "dış yüz"
+  },
+  "face.x+": {
+   "en": "right face",
+   "tr": "sağ yüz"
+  },
+  "face.x-": {
+   "en": "left face",
+   "tr": "sol yüz"
+  },
+  "face.y+": {
+   "en": "back face",
+   "tr": "arka yüz"
+  },
+  "face.y-": {
+   "en": "front face",
+   "tr": "ön yüz"
+  },
+  "face.z+": {
+   "en": "top face",
+   "tr": "üst yüz"
+  },
+  "face.z-": {
+   "en": "bottom face",
+   "tr": "alt yüz"
+  },
+  "goal.all_data": {
+   "en": "Every run keeps all the data it computes; this only orders the answer.",
+   "tr": "Her koşu hesapladığı bütün veriyi saklar; bu yalnız cevabın sırasını belirler."
+  },
+  "goal.field.form": {
+   "en": "Show it as",
+   "tr": "Görünüm"
+  },
+  "goal.field.limit": {
+   "en": "Limit",
+   "tr": "Sınır"
+  },
+  "goal.field.quantity": {
+   "en": "What",
+   "tr": "Büyüklük"
+  },
+  "goal.field.when": {
+   "en": "When",
+   "tr": "Ne zaman"
+  },
+  "goal.field.where": {
+   "en": "Where",
+   "tr": "Nerede"
+  },
+  "goal.field.which": {
+   "en": "Which value",
+   "tr": "Hangi değer"
+  },
+  "goal.form.everything": {
+   "en": "everything",
+   "tr": "her şey"
+  },
+  "goal.form.no_clock": {
+   "en": "This kind of study has no clock: there is no curve over time.",
+   "tr": "Bu çalışma türünde saat yok: zamanla bir eğri olmaz."
+  },
+  "goal.form.number": {
+   "en": "a number",
+   "tr": "sayı"
+  },
+  "goal.form.over_time": {
+   "en": "how it moves in time",
+   "tr": "zamanla seyri"
+  },
+  "goal.form.per_run": {
+   "en": "Over several runs the answer leads with one number per run; each run's curve or spread is in that run's data.",
+   "tr": "Birkaç koşuda cevap her koşu için bir sayıyla başlar; her koşunun eğrisi ya da dağılımı o koşunun verisindedir."
+  },
+  "goal.form.pill.everything": {
+   "en": "Everything",
+   "tr": "Her şey"
+  },
+  "goal.form.pill.many": {
+   "en": "Number, curve and spread",
+   "tr": "Sayı, eğri ve dağılım"
+  },
+  "goal.form.pill.number": {
+   "en": "Number",
+   "tr": "Sayı"
+  },
+  "goal.form.pill.number_over_time": {
+   "en": "Number and curve",
+   "tr": "Sayı ve eğri"
+  },
+  "goal.form.pill.number_through_part": {
+   "en": "Number and spread",
+   "tr": "Sayı ve dağılım"
+  },
+  "goal.form.pill.over_time": {
+   "en": "Curve",
+   "tr": "Eğri"
+  },
+  "goal.form.pill.over_time_through_part": {
+   "en": "Curve and spread",
+   "tr": "Eğri ve dağılım"
+  },
+  "goal.form.pill.through_part": {
+   "en": "Spread",
+   "tr": "Dağılım"
+  },
+  "goal.form.through_part": {
+   "en": "how it spreads through the part",
+   "tr": "parça içinde dağılımı"
+  },
+  "goal.limit.choice.catalogue": {
+   "en": "A criterion from the catalogue",
+   "tr": "Katalogdan bir ölçüt"
+  },
+  "goal.limit.choice.not_above": {
+   "en": "Must stay under",
+   "tr": "Altında kalmalı"
+  },
+  "goal.limit.choice.not_below": {
+   "en": "Must stay above",
+   "tr": "Üstünde kalmalı"
+  },
+  "goal.limit.criterion": {
+   "en": "judged by {criterion}",
+   "tr": "ölçüt: {criterion}"
+  },
+  "goal.limit.none": {
+   "en": "No limit",
+   "tr": "Sınır yok"
+  },
+  "goal.limit.not_above": {
+   "en": "at most {value} {value_unit}",
+   "tr": "en çok {value} {value_unit}"
+  },
+  "goal.limit.not_below": {
+   "en": "at least {value} {value_unit}",
+   "tr": "en az {value} {value_unit}"
+  },
+  "goal.limit.note": {
+   "en": "A limit does not change the calculation: the answer says whether it was kept, and if not, when and in which part it was passed.",
+   "tr": "Sınır hesabı değiştirmez: cevap sınırın korunup korunmadığını, korunmadıysa ne zaman ve hangi parçada aşıldığını söyler."
+  },
+  "goal.limit.target": {
+   "en": "For this kind of study the limit is the target the search aims at.",
+   "tr": "Bu tür çalışmada sınır, aramanın hedefidir."
+  },
+  "goal.limit.target_needed": {
+   "en": "This kind of study searches for a limit: give one.",
+   "tr": "Bu tür çalışma bir sınırı arar: bir sınır ver."
+  },
+  "goal.line": {
+   "en": "{quantity} in {where}, {which} · {limit}",
+   "tr": "{where} içinde {which} {quantity} · {limit}"
+  },
+  "goal.line.plain": {
+   "en": "{quantity} in {where} · {limit}",
+   "tr": "{where} içinde {quantity} · {limit}"
+  },
+  "goal.name": {
+   "en": "Goal {n}",
+   "tr": "{n}. Hedef"
+  },
+  "goal.proposed": {
+   "en": "Proposed from what you described: change it or remove it.",
+   "tr": "Anlattıklarından önerildi: değiştir ya da kaldır."
+  },
+  "goal.quantity.rule.effects": {
+   "en": "Suggested first: what the effects on the Effects card change (heating, cooling: temperature), then the catalogue's own order.",
+   "tr": "Önce: Etkiler kartındaki etkilerin değiştirdiği (ısıtma, soğutma: sıcaklık), sonra kataloğun kendi sırası."
+  },
+  "goal.split": {
+   "en": "Goal {n} was over {parts}, which hold one value each: it is now one goal per part, each with its own number.",
+   "tr": "{n}. hedef {parts} üzerindeydi; bunların her biri tek bir değer taşıyor: artık her parça için ayrı bir hedef var, her birinin kendi sayısıyla."
+  },
+  "goal.when.end": {
+   "en": "at the end",
+   "tr": "sonunda"
+  },
+  "goal.when.peak": {
+   "en": "its peak over the run",
+   "tr": "koşu boyunca en yüksek"
+  },
+  "goal.when.unknown": {
+   "en": "{when} is not a moment here: its peak, or the end.",
+   "tr": "{when} burada bir an değil: en yüksek ya da son."
+  },
+  "goal.where.anywhere": {
+   "en": "anywhere",
+   "tr": "her yerde"
+  },
+  "goal.which.fraction_above": {
+   "en": "share above a value",
+   "tr": "bir değerin üstündeki pay"
+  },
+  "goal.which.max": {
+   "en": "highest",
+   "tr": "en yüksek"
+  },
+  "goal.which.mean": {
+   "en": "average",
+   "tr": "ortalama"
+  },
+  "goal.which.min": {
+   "en": "lowest",
+   "tr": "en düşük"
+  },
+  "goal.which.none": {
+   "en": "its one value",
+   "tr": "tek değeri"
+  },
+  "goal.which.one_value": {
+   "en": "Heat is solved here as one temperature per part: the part has one value, so there is nothing to take the highest of.",
+   "tr": "Isı burada parça başına tek sıcaklık olarak çözülüyor: parçanın tek bir değeri var, en yükseğini alacak bir şey yok."
+  },
+  "goal.which.probe": {
+   "en": "at a point",
+   "tr": "bir noktada"
+  },
+  "goal.which.sum": {
+   "en": "total",
+   "tr": "toplam"
+  },
+  "goal.which.surface_mean": {
+   "en": "average over a face",
+   "tr": "bir yüzün ortalaması"
+  },
+  "goal.which.volume_above": {
+   "en": "volume above a value",
+   "tr": "bir değerin üstündeki hacim"
+  },
+  "goal.which.volume_mean": {
+   "en": "average by volume",
+   "tr": "hacimce ortalama"
+  },
+  "have.measurement_unreadable": {
+   "en": "The measurements in {file} could not be read.",
+   "tr": "{file} içindeki ölçümler okunamadı."
+  },
+  "matter.mix.unknown_substance": {
+   "en": "{name} is not a substance of the library and does not read as a formula (element symbols are capitalised: C, LiCoO2). Pick it from the list.",
+   "tr": "{name} kütüphanede bir madde değil ve formül olarak da okunmuyor (element simgeleri büyük harfle yazılır: C, LiCoO2). Listeden seç."
+  },
+  "model.add": {
+   "en": "Something else also happens",
+   "tr": "Başka bir şey de oluyor"
+  },
+  "model.add.combustion.no_species": {
+   "en": "No part here holds a species it could burn: give a part a material made of named species first.",
+   "tr": "Burada yakabileceği bir türü taşıyan parça yok: önce bir parçaya adlı türlerden oluşan bir malzeme ver."
+  },
+  "model.add.combustion.note": {
+   "en": "On a solid part it holds only where its fuel is in that part.",
+   "tr": "Katı bir parçada yalnız yakıtı o parçanın içinde olduğunda geçerlidir."
+  },
+  "model.add.fuel": {
+   "en": "{part}: the fuel must be a species of this part ({species}); otherwise its rate is silently zero.",
+   "tr": "{part}: yakıt bu parçanın bir türü olmalı ({species}); yoksa hızı sessizce sıfır olur."
+  },
+  "model.add.fuel.help": {
+   "en": "What burns: one of the species the chosen parts are made of. Each choice says which parts hold it; it must be in every part it burns in.",
+   "tr": "Yanan şey: seçilen parçaların yapıldığı türlerden biri. Her seçenek onu hangi parçaların taşıdığını söyler; yandığı her parçada bulunmalı."
+  },
+  "model.add.fuel.label": {
+   "en": "Fuel",
+   "tr": "Yakıt"
+  },
+  "model.add.fuel.missing": {
+   "en": "Name the fuel: one of {species}.",
+   "tr": "Yakıtı seç: şunlardan biri: {species}."
+  },
+  "model.add.not_here": {
+   "en": "This is not offered here.",
+   "tr": "Bu burada sunulmuyor."
+  },
+  "model.add.nowhere": {
+   "en": "Nothing here matches what it applies to ({rule}).",
+   "tr": "Buradaki hiçbir şey uygulandığı koşula ({rule}) uymuyor."
+  },
+  "model.add.parts": {
+   "en": "Not offered for these parts: {parts}.",
+   "tr": "Şu parçalar için sunulmuyor: {parts}."
+  },
+  "model.add.unknown": {
+   "en": "{capability} is not something the catalogue holds.",
+   "tr": "{capability} katalogda yok."
+  },
+  "model.add.which_parts": {
+   "en": "In which parts?",
+   "tr": "Hangi parçalarda?"
+  },
+  "model.assume.zero.dose_rate": {
+   "en": "{body} gets no radiation dose: none was stated.",
+   "tr": "{body} üzerine ışınım dozu verilmiyor: hiçbiri söylenmedi."
+  },
+  "model.cadence": {
+   "en": "{cadence}",
+   "tr": "{cadence}"
+  },
+  "model.cadence.constant": {
+   "en": "once, before the clock starts",
+   "tr": "bir kez, saat başlamadan"
+  },
+  "model.cadence.macro": {
+   "en": "every step, held across it",
+   "tr": "her adım, adım boyunca sabit"
+  },
+  "model.cadence.material": {
+   "en": "from the material",
+   "tr": "maddeden"
+  },
+  "model.cadence.substep": {
+   "en": "every substep",
+   "tr": "her alt adım"
+  },
+  "model.connect": {
+   "en": "Connect a solver",
+   "tr": "Çözücü bağla"
+  },
+  "model.connect.field.engine": {
+   "en": "Stands in for",
+   "tr": "Yerine durduğu"
+  },
+  "model.connect.field.formulas": {
+   "en": "A formula for each thing it gives",
+   "tr": "Verdiği her şey için bir formül"
+  },
+  "model.connect.field.needs": {
+   "en": "What it reads from the model",
+   "tr": "Modelden ne okur"
+  },
+  "model.connect.field.parts": {
+   "en": "On which parts",
+   "tr": "Hangi parçalarda"
+  },
+  "model.connect.field.path": {
+   "en": "Table file",
+   "tr": "Tablo dosyası"
+  },
+  "model.connect.field.produces": {
+   "en": "What it gives",
+   "tr": "Ne verir"
+  },
+  "model.connect.field.usage": {
+   "en": "When it gives its answer",
+   "tr": "Cevabını ne zaman verir"
+  },
+  "model.connect.formula": {
+   "en": "Your own formula in place of a solver",
+   "tr": "Bir çözücü yerine kendi formülün"
+  },
+  "model.connect.formula.help": {
+   "en": "Stands in for the program: what it gives, as a formula of what it reads. Shown in the results as your statement.",
+   "tr": "Programın yerine durur: verdiğini, okuduğunun bir formülü olarak. Sonuçlarda senin beyanın olarak gösterilir."
+  },
+  "model.connect.formulas": {
+   "en": "Give one formula for each thing it gives.",
+   "tr": "Verdiği her şey için bir formül ver."
+  },
+  "model.connect.formulas.help": {
+   "en": "Plain arithmetic of t (the time, in seconds), of what it reads (temperature, or temperature_<part> for one part), and of a part's mass_kg, volume_m3, density and temperature.",
+   "tr": "Şunların düz aritmetiği: t (zaman, saniye), okuduğu şeyler (temperature ya da tek parça için temperature_<parça>) ve bir parçanın mass_kg, volume_m3, density ve temperature değerleri."
+  },
+  "model.connect.kind": {
+   "en": "{kind}: a formula or a table.",
+   "tr": "{kind}: bir formül ya da bir tablo."
+  },
+  "model.connect.meshfem": {
+   "en": "A level of the heat row: open it there, on one part.",
+   "tr": "Isı satırının bir düzeyi: orada, tek bir parçada aç."
+  },
+  "model.connect.not_exercised": {
+   "en": "Not offered: not tested this way yet.",
+   "tr": "Sunulmuyor: bu şekilde henüz sınanmadı."
+  },
+  "model.connect.path.help": {
+   "en": "A JSON file holding, under values, each quantity it gives and under that each part with its number: the same shape the program itself gives back.",
+   "tr": "values altında verdiği her niceliği, onun altında da her parçayı sayısıyla tutan bir JSON dosyası: programın kendisinin verdiği biçimle aynı."
+  },
+  "model.connect.produces": {
+   "en": "{engine} gives only {allowed} that way.",
+   "tr": "{engine} bu şekilde yalnız şunları verir: {allowed}."
+  },
+  "model.connect.table": {
+   "en": "A stored table in place of a solver",
+   "tr": "Bir çözücü yerine kayıtlı bir tablo"
+  },
+  "model.connect.table.help": {
+   "en": "Reads the program's earlier answers from a file; the program is not started.",
+   "tr": "Programın önceki cevaplarını bir dosyadan okur; program başlatılmaz."
+  },
+  "model.connect.table_missing": {
+   "en": "There is no table at {path}.",
+   "tr": "{path} konumunda bir tablo yok."
+  },
+  "model.connect.unknown": {
+   "en": "{engine} is not a solver the catalogue holds.",
+   "tr": "{engine} katalogdaki bir çözücü değil."
+  },
+  "model.connect.usage": {
+   "en": "{engine} is used only {modes} here.",
+   "tr": "{engine} burada yalnız şöyle kullanılır: {modes}."
+  },
+  "model.connect.yours": {
+   "en": "Your own statement: the results show it as yours.",
+   "tr": "Senin beyanın: sonuçlarda senin beyanın olarak gösterilir."
+  },
+  "model.contract.answer": {
+   "en": "{quantity} in {where}: {how}, {forms}",
+   "tr": "{where} içinde {quantity}: {how}, {forms}"
+  },
+  "model.contract.answer.plain": {
+   "en": "{quantity} in {where}: {forms}",
+   "tr": "{where} içinde {quantity}: {forms}"
+  },
+  "model.contract.answers": {
+   "en": "What it will answer",
+   "tr": "Cevaplayacağı"
+  },
+  "model.contract.condition": {
+   "en": "{load}: {value} {value_unit} in {where}",
+   "tr": "{load}: {where} içinde {value} {value_unit}"
+  },
+  "model.contract.cost": {
+   "en": "What it costs",
+   "tr": "Maliyeti"
+  },
+  "model.contract.form.everything": {
+   "en": "everything",
+   "tr": "her şey"
+  },
+  "model.contract.form.number": {
+   "en": "one number",
+   "tr": "tek sayı"
+  },
+  "model.contract.form.over_time": {
+   "en": "over time",
+   "tr": "zamanla"
+  },
+  "model.contract.form.through_part": {
+   "en": "through the part",
+   "tr": "parça içinde"
+  },
+  "model.contract.rests_on": {
+   "en": "What it rests on",
+   "tr": "Dayandığı"
+  },
+  "model.contract.where.every": {
+   "en": "every part",
+   "tr": "her parça"
+  },
+  "model.contract.will_not_say": {
+   "en": "What it will not say",
+   "tr": "Söylemeyeceği"
+  },
+  "model.cost": {
+   "en": "{cost}",
+   "tr": "{cost}"
+  },
+  "model.cost.free": {
+   "en": "at once",
+   "tr": "anında"
+  },
+  "model.cost.hours": {
+   "en": "hours",
+   "tr": "saatler"
+  },
+  "model.cost.minutes": {
+   "en": "minutes",
+   "tr": "dakikalar"
+  },
+  "model.cost.seconds": {
+   "en": "seconds",
+   "tr": "saniyeler"
+  },
+  "model.engine.cantera": {
+   "en": "Cantera",
+   "tr": "Cantera"
+  },
+  "model.engine.cfd": {
+   "en": "OpenFOAM",
+   "tr": "OpenFOAM"
+  },
+  "model.engine.fem": {
+   "en": "CalculiX",
+   "tr": "CalculiX"
+  },
+  "model.engine.geant4": {
+   "en": "Geant4",
+   "tr": "Geant4"
+  },
+  "model.engine.meshfem": {
+   "en": "meshfem",
+   "tr": "meshfem"
+  },
+  "model.engine.openmc": {
+   "en": "OpenMC",
+   "tr": "OpenMC"
+  },
+  "model.engine.setting.backend": {
+   "en": "Finite-element library",
+   "tr": "Sonlu eleman kütüphanesi"
+  },
+  "model.engine.setting.boundary": {
+   "en": "Its boundary conditions",
+   "tr": "Sınır koşulları"
+  },
+  "model.engine.setting.carry_state": {
+   "en": "Carries its state from step to step",
+   "tr": "Durumunu adımdan adıma taşır"
+  },
+  "model.engine.setting.cells": {
+   "en": "Cells along the part",
+   "tr": "Parça boyunca hücre sayısı"
+  },
+  "model.engine.setting.conductivity": {
+   "en": "Conductivity used",
+   "tr": "Kullanılan iletkenlik"
+  },
+  "model.engine.setting.config": {
+   "en": "Its own case file",
+   "tr": "Kendi durum dosyası"
+  },
+  "model.engine.setting.config.help": {
+   "en": "The program's case as the example ships it: geometry, materials and run settings of its own.",
+   "tr": "Programın örnekle gelen durumu: kendi geometrisi, malzemeleri ve koşu ayarları."
+  },
+  "model.engine.setting.map": {
+   "en": "How its answer is carried onto the parts",
+   "tr": "Cevabı parçalara nasıl taşınır"
+  },
+  "model.engine.setting.mesh_size": {
+   "en": "Mesh size",
+   "tr": "Ağ boyutu"
+  },
+  "model.engine.setting.shapes": {
+   "en": "Shapes of what it gives",
+   "tr": "Verdiklerinin biçimleri"
+  },
+  "model.engine.setting.specific_heat": {
+   "en": "Specific heat used",
+   "tr": "Kullanılan özgül ısı"
+  },
+  "model.engine.setting.transient": {
+   "en": "Follows time",
+   "tr": "Zamanı izler"
+  },
+  "model.engine.setting.volume_tolerance": {
+   "en": "Volume tolerance (relative)",
+   "tr": "Hacim toleransı (bağıl)"
+  },
+  "model.engine.setting.workdir": {
+   "en": "Folder for its runs",
+   "tr": "Koşularının klasörü"
+  },
+  "model.engine.thermo": {
+   "en": "CALPHAD",
+   "tr": "CALPHAD"
+  },
+  "model.field.parts": {
+   "en": "Parts",
+   "tr": "Parçalar"
+  },
+  "model.lead.assumed": {
+   "en": "{name} {value} {value_unit}, assumed (the catalogue's default).",
+   "tr": "{name} {value} {value_unit} varsayıldı (kataloğun varsayılanı)."
+  },
+  "model.lead.assumed.word": {
+   "en": "{name}: {value}, assumed (the catalogue's default).",
+   "tr": "{name}: {value} varsayıldı (kataloğun varsayılanı)."
+  },
+  "model.lead.battery_ageing.empirical_fade.Ea": {
+   "en": "Activation energy",
+   "tr": "Aktivasyon enerjisi"
+  },
+  "model.lead.battery_ageing.empirical_fade.calendar_B0": {
+   "en": "Calendar fade rate",
+   "tr": "Takvim yaşlanma hızı"
+  },
+  "model.lead.battery_ageing.empirical_fade.capacity_Ah": {
+   "en": "Rated capacity",
+   "tr": "Anma kapasitesi"
+  },
+  "model.lead.battery_ageing.empirical_fade.cycle_fade_per_cycle": {
+   "en": "Fade per full cycle",
+   "tr": "Tam çevrim başına kayıp"
+  },
+  "model.lead.biological_response.linear_quadratic.alpha": {
+   "en": "Alpha, the linear term",
+   "tr": "Alfa, doğrusal terim"
+  },
+  "model.lead.biological_response.linear_quadratic.beta": {
+   "en": "Beta, the quadratic term",
+   "tr": "Beta, ikinci derece terim"
+  },
+  "model.lead.biological_response.linear_quadratic.repair_half_life": {
+   "en": "Repair half-life",
+   "tr": "Onarım yarı ömrü"
+  },
+  "model.lead.combustion.global_rate.A": {
+   "en": "Pre-exponential factor",
+   "tr": "Üs öncesi çarpan"
+  },
+  "model.lead.combustion.global_rate.Ea": {
+   "en": "Activation energy",
+   "tr": "Aktivasyon enerjisi"
+  },
+  "model.lead.combustion.global_rate.fuel": {
+   "en": "Fuel",
+   "tr": "Yakıt"
+  },
+  "model.lead.combustion.global_rate.heat_of_reaction": {
+   "en": "Heat of reaction",
+   "tr": "Tepkime ısısı"
+  },
+  "model.lead.contact.line": {
+   "en": "{a} and {b}: {g} {g_unit} ({area} {area_unit} shared, conduction length {d} {d_unit})",
+   "tr": "{a} ile {b}: {g} {g_unit} ({area} {area_unit} ortak, iletim uzunluğu {d} {d_unit})"
+  },
+  "model.lead.contacts.from": {
+   "en": "The shared area divided by the two parts' resistances in turn, each half the conduction length over its conductivity. The conduction length is the mean of the two parts' volume over outer area. It follows the parts' materials and sizes; the conductivities are taken at each part's temperature during the run.",
+   "tr": "Ortak alan, iki parçanın sırayla dirençlerine bölünür; her biri iletim uzunluğunun yarısının iletkenliğe bölümüdür. İletim uzunluğu, iki parçanın hacim bölü dış alanının ortalamasıdır. Parçaların malzemesine ve boyutlarına bağlıdır; iletkenlikler koşu boyunca her parçanın sıcaklığında alınır."
+  },
+  "model.lead.corrosion.electrochemical.Q": {
+   "en": "Activation energy",
+   "tr": "Aktivasyon enerjisi"
+  },
+  "model.lead.corrosion.electrochemical.i0": {
+   "en": "Exchange current density",
+   "tr": "Değişim akım yoğunluğu"
+  },
+  "model.lead.corrosion.electrochemical.overpotential": {
+   "en": "Overpotential",
+   "tr": "Aşırı gerilim"
+  },
+  "model.lead.corrosion.electrochemical.oxidant_concentration": {
+   "en": "Oxidant concentration",
+   "tr": "Yükseltgen derişimi"
+  },
+  "model.lead.corrosion.parabolic.Q": {
+   "en": "Activation energy",
+   "tr": "Aktivasyon enerjisi"
+  },
+  "model.lead.corrosion.parabolic.k_linear": {
+   "en": "Linear rate prefactor",
+   "tr": "Doğrusal hız ön çarpanı"
+  },
+  "model.lead.corrosion.parabolic.kp0": {
+   "en": "Parabolic rate prefactor",
+   "tr": "Parabolik hız ön çarpanı"
+  },
+  "model.lead.crack_growth.paris.C": {
+   "en": "Paris coefficient",
+   "tr": "Paris katsayısı"
+  },
+  "model.lead.crack_growth.paris.Y": {
+   "en": "Geometry factor",
+   "tr": "Geometri çarpanı"
+  },
+  "model.lead.crack_growth.paris.a0": {
+   "en": "Starting flaw size",
+   "tr": "Başlangıç kusur boyu"
+  },
+  "model.lead.crack_growth.paris.m": {
+   "en": "Paris exponent",
+   "tr": "Paris üssü"
+  },
+  "model.lead.creep.larson_miller.C": {
+   "en": "Larson-Miller constant",
+   "tr": "Larson-Miller sabiti"
+  },
+  "model.lead.creep.larson_miller.lmp_a": {
+   "en": "Larson-Miller intercept",
+   "tr": "Larson-Miller kesişimi"
+  },
+  "model.lead.creep.larson_miller.lmp_b": {
+   "en": "Larson-Miller slope",
+   "tr": "Larson-Miller eğimi"
+  },
+  "model.lead.creep.norton.A": {
+   "en": "Norton coefficient",
+   "tr": "Norton katsayısı"
+  },
+  "model.lead.creep.norton.Q": {
+   "en": "Activation energy",
+   "tr": "Aktivasyon enerjisi"
+  },
+  "model.lead.creep.norton.n": {
+   "en": "Stress exponent",
+   "tr": "Gerilme üssü"
+  },
+  "model.lead.fatigue.miner.b": {
+   "en": "Basquin exponent",
+   "tr": "Basquin üssü"
+  },
+  "model.lead.fatigue.miner.cycles_per_second": {
+   "en": "Cycles per second",
+   "tr": "Saniyedeki çevrim"
+  },
+  "model.lead.fatigue.miner.sigma_f": {
+   "en": "Fatigue strength coefficient",
+   "tr": "Yorulma dayanım katsayısı"
+  },
+  "model.lead.fatigue.miner.stress_amplitude": {
+   "en": "Stress amplitude",
+   "tr": "Gerilme genliği"
+  },
+  "model.lead.from_material": {
+   "en": "From each part's material: change it on the System card.",
+   "tr": "Her parçanın maddesinden: Sistem kartında değiştir."
+  },
+  "model.lead.gas_release.booth.D0": {
+   "en": "Diffusivity prefactor",
+   "tr": "Yayınım ön çarpanı"
+  },
+  "model.lead.gas_release.booth.Q": {
+   "en": "Activation energy",
+   "tr": "Aktivasyon enerjisi"
+  },
+  "model.lead.gas_release.booth.grain_radius": {
+   "en": "Grain radius",
+   "tr": "Tane yarıçapı"
+  },
+  "model.lead.gas_release.booth.production_rate": {
+   "en": "Production rate",
+   "tr": "Üretim hızı"
+  },
+  "model.lead.grain_growth.power_law.Q": {
+   "en": "Activation energy",
+   "tr": "Aktivasyon enerjisi"
+  },
+  "model.lead.grain_growth.power_law.d0": {
+   "en": "Starting grain size",
+   "tr": "Başlangıç tane boyu"
+  },
+  "model.lead.grain_growth.power_law.k0": {
+   "en": "Rate prefactor",
+   "tr": "Hız ön çarpanı"
+  },
+  "model.lead.grain_growth.power_law.n": {
+   "en": "Growth exponent",
+   "tr": "Büyüme üssü"
+  },
+  "model.lead.heat.lumped.contacts": {
+   "en": "How heat passes between touching parts",
+   "tr": "Isı, değen parçalar arasında nasıl geçer"
+  },
+  "model.lead.heat.stack_1d.gap_conductance": {
+   "en": "Contact conductance",
+   "tr": "Temas iletkenliği"
+  },
+  "model.lead.heat.stack_1d.nodes": {
+   "en": "Nodes through the thickness",
+   "tr": "Kalınlık boyunca düğüm sayısı"
+  },
+  "model.lead.joule_heating.resistive.alpha_resistivity": {
+   "en": "Temperature coefficient of resistivity",
+   "tr": "Özdirencin sıcaklık katsayısı"
+  },
+  "model.lead.joule_heating.resistive.length": {
+   "en": "Current path length",
+   "tr": "Akım yolu uzunluğu"
+  },
+  "model.lead.joule_heating.resistive.resistivity": {
+   "en": "Resistivity",
+   "tr": "Özdirenç"
+  },
+  "model.lead.joule_heating.resistive.section_area": {
+   "en": "Cross-section area",
+   "tr": "Kesit alanı"
+  },
+  "model.lead.lattice_damage.niel_dpa.displacement_energy": {
+   "en": "Displacement threshold energy",
+   "tr": "Yer değiştirme eşik enerjisi"
+  },
+  "model.lead.lattice_damage.niel_dpa.initial_dpa": {
+   "en": "Starting damage",
+   "tr": "Başlangıç hasarı"
+  },
+  "model.lead.material.conductivity": {
+   "en": "Thermal conductivity",
+   "tr": "Isıl iletkenlik"
+  },
+  "model.lead.material.density": {
+   "en": "Density",
+   "tr": "Yoğunluk"
+  },
+  "model.lead.material.expansion": {
+   "en": "Thermal expansion",
+   "tr": "Isıl genleşme"
+  },
+  "model.lead.material.specific_heat": {
+   "en": "Specific heat",
+   "tr": "Özgül ısı"
+  },
+  "model.lead.material.youngs_modulus": {
+   "en": "Stiffness (Young's modulus)",
+   "tr": "Sertlik (Young modülü)"
+  },
+  "model.lead.missing": {
+   "en": "{name}: not given yet.",
+   "tr": "{name}: henüz verilmedi."
+  },
+  "model.lead.neutronics.point_kinetics.alpha_fuel": {
+   "en": "Fuel temperature coefficient",
+   "tr": "Yakıt sıcaklık katsayısı"
+  },
+  "model.lead.neutronics.point_kinetics.generation_time": {
+   "en": "Neutron generation time",
+   "tr": "Nötron nesil süresi"
+  },
+  "model.lead.neutronics.point_kinetics.reactivity_external": {
+   "en": "Reactivity added from outside",
+   "tr": "Dışarıdan eklenen reaktivite"
+  },
+  "model.lead.phase_change.enthalpy.latent_heat": {
+   "en": "Latent heat",
+   "tr": "Gizli ısı"
+  },
+  "model.lead.phase_change.enthalpy.melting_point": {
+   "en": "Melting point",
+   "tr": "Erime noktası"
+  },
+  "model.lead.phase_transformation.jmak.Q": {
+   "en": "Activation energy",
+   "tr": "Aktivasyon enerjisi"
+  },
+  "model.lead.phase_transformation.jmak.k0": {
+   "en": "Rate prefactor",
+   "tr": "Hız ön çarpanı"
+  },
+  "model.lead.phase_transformation.jmak.n": {
+   "en": "Avrami exponent",
+   "tr": "Avrami üssü"
+  },
+  "model.lead.reliability.constant_rate.activation_energy": {
+   "en": "Activation energy",
+   "tr": "Aktivasyon enerjisi"
+  },
+  "model.lead.reliability.constant_rate.failure_rate": {
+   "en": "Failure rate",
+   "tr": "Arıza hızı"
+  },
+  "model.lead.reliability.constant_rate.reference_temperature": {
+   "en": "Temperature it is quoted at",
+   "tr": "Verildiği sıcaklık"
+  },
+  "model.lead.stated": {
+   "en": "{name} {value} {value_unit}, stated.",
+   "tr": "{name} {value} {value_unit}, verilmiş."
+  },
+  "model.lead.stated.word": {
+   "en": "{name}: {value}, stated.",
+   "tr": "{name}: {value}, verilmiş."
+  },
+  "model.lead.thermal_stress.constrained_1d.biaxial": {
+   "en": "Held in both directions",
+   "tr": "İki yönde tutulu"
+  },
+  "model.lead.thermal_stress.constrained_1d.constraint": {
+   "en": "Constraint",
+   "tr": "Kısıt"
+  },
+  "model.lead.thermal_stress.constrained_1d.stress_free_temperature": {
+   "en": "Stress-free temperature",
+   "tr": "Gerilmesiz sıcaklık"
+  },
+  "model.lead.thermal_stress.gradient_1d.stress_free_temperature": {
+   "en": "Stress-free temperature",
+   "tr": "Gerilmesiz sıcaklık"
+  },
+  "model.level.carrier.profile": {
+   "en": "Follows the time shape you gave",
+   "tr": "Verdiğin zaman şeklini izler"
+  },
+  "model.level.carrier.stated": {
+   "en": "One number you gave",
+   "tr": "Verdiğin tek sayı"
+  },
+  "model.level.combustion.detailed": {
+   "en": "A detailed reaction mechanism",
+   "tr": "Ayrıntılı bir tepkime mekanizması"
+  },
+  "model.level.combustion.global_rate": {
+   "en": "One overall reaction rate",
+   "tr": "Tek bir genel tepkime hızı"
+  },
+  "model.level.engine.case": {
+   "en": "a set-up file prepared by hand",
+   "tr": "elle hazırlanmış bir kurulum dosyası"
+  },
+  "model.level.engine.database": {
+   "en": "a thermodynamic database file",
+   "tr": "bir termodinamik veritabanı dosyası"
+  },
+  "model.level.engine.mechanism": {
+   "en": "a mechanism file",
+   "tr": "bir mekanizma dosyası"
+  },
+  "model.level.engine.needs": {
+   "en": "{engine} needs {what}.",
+   "tr": "{engine} şunu ister: {what}."
+  },
+  "model.level.engine.program": {
+   "en": "a program and its own settings",
+   "tr": "bir program ve kendi ayarları"
+  },
+  "model.level.engine.waiting": {
+   "en": "Not offered yet: whether it works with the other solvers is not tested yet.",
+   "tr": "Henüz sunulmuyor: öteki çözücülerle birlikte çalıştığı henüz sınanmadı."
+  },
+  "model.level.fem.case": {
+   "en": "Needs a set-up file prepared by hand; it cannot be written from a box, a tube or a sphere.",
+   "tr": "Elle hazırlanmış bir kurulum dosyası ister; bir kutudan, tüpten ya da küreden yazılamaz."
+  },
+  "model.level.heat.fem": {
+   "en": "With CalculiX",
+   "tr": "CalculiX ile"
+  },
+  "model.level.heat.fem.help": {
+   "en": "A set-up file prepared by hand, read as it is.",
+   "tr": "Elle hazırlanmış bir kurulum dosyası, olduğu gibi okunur."
+  },
+  "model.level.heat.lumped": {
+   "en": "One temperature per part",
+   "tr": "Parça başına tek sıcaklık"
+  },
+  "model.level.heat.lumped.help": {
+   "en": "One number per part; it does not show differences inside a part. Heat passes between touching parts.",
+   "tr": "Parça başına bir sayı; parçanın içindeki farkı göstermez. Isı birbirine değen parçalar arasında geçer."
+  },
+  "model.level.heat.mesh": {
+   "en": "On a 3-D mesh",
+   "tr": "Üç boyutlu ağda"
+  },
+  "model.level.heat.mesh.help": {
+   "en": "Splits the part into a mesh of small tetrahedra and solves it in every direction; one part at a time.",
+   "tr": "Parçayı dörtyüzlü bir ağa böler ve her yönde çözer; bir seferde tek parça."
+  },
+  "model.level.heat.stack_1d": {
+   "en": "In one direction, through the thickness",
+   "tr": "Tek yönde, kalınlık boyunca"
+  },
+  "model.level.heat.stack_1d.help": {
+   "en": "Finite elements along one line through each part; no spreading sideways. Written for every part at once.",
+   "tr": "Her parçada tek bir doğru boyunca sonlu elemanlar; yana yayılma yok. Bütün parçalar için birlikte yazılır."
+  },
+  "model.level.lumped.needed_profile": {
+   "en": "A face condition or a contact resistance needs the parts through the thickness; take it off first.",
+   "tr": "Bir yüz koşulu ya da temas direnci parçaların kalınlık boyunca çözülmesini ister; önce onu kaldır."
+  },
+  "model.level.mesh.effects_not_carried": {
+   "en": "A heat loss, a fluid cooling or a held face on this part is not carried to the 3-D level yet.",
+   "tr": "Bu parçadaki ısı kaybı, akışkanla soğutma ya da sabit yüz henüz üç boyutlu düzeye taşınmıyor."
+  },
+  "model.level.mesh.needs.backend": {
+   "en": "CalculiX, or scikit-fem for the in-process backend",
+   "tr": "CalculiX ya da süreç içi arka uç için scikit-fem"
+  },
+  "model.level.mesh.needs.body": {
+   "en": "a part the geometry describes exactly",
+   "tr": "geometrinin tam tarif ettiği bir parça"
+  },
+  "model.level.mesh.needs.gmsh": {
+   "en": "gmsh",
+   "tr": "gmsh"
+  },
+  "model.level.mesh.one_part": {
+   "en": "Not offered here: on a 3-D mesh a part is solved alone, with every face it shares insulated, so it is offered only for a study of one part that touches no other part; it also needs starting outside programs to be turned on.",
+   "tr": "Burada sunulmuyor: 3-B ağda bir parça tek başına çözülür, paylaştığı her yüz yalıtılmış sayılır; bu yüzden yalnız başka hiçbir parçaya değmeyen tek parçalı bir çalışmada sunulur. Ayrıca dış programları başlatmanın açık olmasını ister."
+  },
+  "model.level.mesh.shape": {
+   "en": "Only a box, a tube or a sphere is meshed from its own geometry here.",
+   "tr": "Burada yalnız kutu, tüp ya da küre kendi geometrisinden ağlanır."
+  },
+  "model.level.mesh.touching": {
+   "en": "{part} touches {others}: on a 3-D mesh its contact faces would be insulated, and this has not been tested yet.",
+   "tr": "{part} şunlara değiyor: {others}. Üç boyutlu ağda temas yüzleri yalıtılmış olur; bu henüz sınanmadı."
+  },
+  "model.level.neutronics.few_group": {
+   "en": "Few-group diffusion through the reactor",
+   "tr": "Reaktör boyunca az gruplu difüzyon"
+  },
+  "model.level.neutronics.monte_carlo": {
+   "en": "Monte Carlo neutron transport",
+   "tr": "Monte Carlo nötron taşınımı"
+  },
+  "model.level.neutronics.point_kinetics": {
+   "en": "Point kinetics: the reactor as one point",
+   "tr": "Nokta kinetiği: reaktör tek bir nokta"
+  },
+  "model.level.outside_program": {
+   "en": "outside program",
+   "tr": "dış program"
+  },
+  "model.level.stack.end_met": {
+   "en": "Not offered here: {other} meets {tube} {where}, and through the thickness a tube has no cell at its end.",
+   "tr": "Burada sunulmuyor: {other}, {tube} ile şurada buluşuyor: {where}; kalınlık boyunca çözümde tüpün ucunda hücre yoktur."
+  },
+  "model.level.stack.no_axis": {
+   "en": "Not offered here: these parts have no direction for it (a box that touches nothing along one line): {parts}. A tube and a sphere have one.",
+   "tr": "Burada sunulmuyor: şu parçaların bunun için bir doğrultusu yok (tek bir doğrultuda hiçbir şeye değmeyen kutu): {parts}. Tüpte ve kürede var."
+  },
+  "model.level.stack.not_offered": {
+   "en": "Not offered here for {parts}.",
+   "tr": "{parts} için burada sunulmuyor."
+  },
+  "model.limits.combustion.global_rate": {
+   "en": "One overall reaction rate: no flame structure and no ignition delay.",
+   "tr": "Tek bir genel tepkime hızı: alev yapısı yok, tutuşma gecikmesi yok."
+  },
+  "model.limits.convection.h_stated": {
+   "en": "The film coefficient is the one you gave: it is not worked out from the flow, and no correlation is used.",
+   "tr": "Film katsayısı senin verdiğindir: akıştan hesaplanmaz, bir bağıntı kullanılmaz."
+  },
+  "model.limits.convection.wall_film": {
+   "en": "One fluid, one direction, a step between slow and fast flow; the fluid's properties stay the same along the channel; no boiling.",
+   "tr": "Tek akışkan, tek yön, yavaş ve hızlı akış arasında bir basamak; akışkanın özellikleri kanal boyunca aynı kalır; kaynama yok."
+  },
+  "model.limits.convection.wall_film.h_stated": {
+   "en": "One fluid, one direction; its properties stay the same along the channel; no boiling. The film coefficient is the one you gave: it is not worked out from the flow.",
+   "tr": "Tek akışkan, tek yön; özellikleri kanal boyunca aynı kalır; kaynama yok. Film katsayısı senin verdiğindir: akıştan hesaplanmaz."
+  },
+  "model.limits.dose_schedule.profile": {
+   "en": "A dose rate shape you gave, applied as given; a pulse shorter than the step can be stepped over.",
+   "tr": "Verdiğin doz hızı şekli olduğu gibi uygulanır; adımdan kısa bir darbe atlanabilir."
+  },
+  "model.limits.electrical_load.profile": {
+   "en": "A current shape you gave: no circuit is solved, so no voltage limits it.",
+   "tr": "Verdiğin akım şekli: devre çözülmez, bu yüzden bir gerilim onu sınırlamaz."
+  },
+  "model.limits.flow_schedule.profile": {
+   "en": "A coolant flow shape you gave: no pump curve and no inertia, so a slowdown is what you drew.",
+   "tr": "Verdiğin bir soğutucu akış şekli: pompa eğrisi ve eylemsizlik yok, bu yüzden yavaşlama senin çizdiğin gibidir."
+  },
+  "model.limits.flux_schedule.profile": {
+   "en": "A neutron flux shape you gave, not a transport result.",
+   "tr": "Verdiğin bir nötron akısı şekli; bir taşınım sonucu değil."
+  },
+  "model.limits.heat.fem": {
+   "en": "Reads a set-up file prepared by hand as it is: the parts and the heating on these cards are not carried into it.",
+   "tr": "Elle hazırlanmış bir kurulum dosyasını olduğu gibi okur: bu kartlardaki parçalar ve ısıtma ona taşınmaz."
+  },
+  "model.limits.heat.lumped": {
+   "en": "One number per part: it does not show differences inside the part.",
+   "tr": "Parça başına tek sayı: parçanın içindeki farkı göstermez."
+  },
+  "model.limits.heat.mesh": {
+   "en": "One part at a time, heated only: no heat loss, cooling or neighbour reaches its faces here.",
+   "tr": "Bir seferde tek parça, yalnız ısıtılarak: burada yüzlerine ısı kaybı, soğutma ya da komşu ulaşmaz."
+  },
+  "model.limits.heat.stack_1d": {
+   "en": "One direction only: through the thickness, or from the centre out for a tube or a sphere; no spreading sideways.",
+   "tr": "Yalnız tek yön: kalınlık boyunca, tüp ya da kürede merkezden dışa; yanlara yayılma yok."
+  },
+  "model.limits.heat_load.profile": {
+   "en": "A heating you gave, followed in time exactly as given; nothing feeds back on it.",
+   "tr": "Verdiğin ısıtma, zamanla tam verdiğin gibi uygulanır; geri besleme yok."
+  },
+  "model.limits.heat_load.stated": {
+   "en": "A heating you gave as one number: it stays fixed and does not follow the temperature of the part.",
+   "tr": "Tek bir sayı olarak verdiğin ısıtma: sabit kalır, parçanın sıcaklığına göre değişmez."
+  },
+  "model.limits.heat_loss.convection": {
+   "en": "The heat loss is the film coefficient you gave times the area times the difference to the surroundings: one number for the whole surface, not worked out from the air's flow.",
+   "tr": "Isı kaybı, verdiğin film katsayısı çarpı alan çarpı çevreyle sıcaklık farkıdır: bütün yüzey için tek bir sayı; havanın akışından hesaplanmaz."
+  },
+  "model.limits.neutronics.point_kinetics": {
+   "en": "The whole reactor as one point: no shape of the neutron flux, so no tilt and no local peak; its coefficients are only as current as the last transport run behind them.",
+   "tr": "Bütün reaktör tek bir nokta: nötron akısının şekli yok, bu yüzden eğilme ya da yerel tepe görmez; katsayıları arkalarındaki son taşınım koşusu kadar günceldir."
+  },
+  "model.limits.radiative_exchange.gray_ambient": {
+   "en": "Every surface sees only the surroundings: no surface sees another.",
+   "tr": "Her yüzey yalnız çevreyi görür: hiçbir yüzey bir diğerini görmez."
+  },
+  "model.link.line": {
+   "en": "{quantity}: {from} to {to}, {where}, {cadence}",
+   "tr": "{quantity}: {from} -> {to}, {where}, {cadence}"
+  },
+  "model.link.not_proven": {
+   "en": "It is set up, but not tested yet.",
+   "tr": "Kurulur, ama henüz sınanmadı."
+  },
+  "model.link.proven": {
+   "en": "Exercised by {by}.",
+   "tr": "{by} ile sınanmış."
+  },
+  "model.link.within": {
+   "en": "Solved together in one model.",
+   "tr": "Tek bir modelde birlikte çözülür."
+  },
+  "model.links.line": {
+   "en": "{count} links · {loop}",
+   "tr": "{count} bağ · {loop}"
+  },
+  "model.links.line.one": {
+   "en": "One link · {loop}",
+   "tr": "Bir bağ · {loop}"
+  },
+  "model.links.line.other": {
+   "en": "{count} links · {loop}",
+   "tr": "{count} bağ · {loop}"
+  },
+  "model.links.name": {
+   "en": "What passes between them",
+   "tr": "Aralarında geçenler"
+  },
+  "model.loop.choice.explicit": {
+   "en": "In turn, once",
+   "tr": "Sırayla, bir kez"
+  },
+  "model.loop.choice.picard": {
+   "en": "Repeat until they agree",
+   "tr": "Anlaşana kadar yinele"
+  },
+  "model.loop.explicit": {
+   "en": "in turn, once per step",
+   "tr": "sırayla, adım başına bir kez"
+  },
+  "model.loop.field.coupling": {
+   "en": "How they agree",
+   "tr": "Nasıl anlaşırlar"
+  },
+  "model.loop.field.iters": {
+   "en": "Most rounds",
+   "tr": "En çok tur"
+  },
+  "model.loop.field.relax": {
+   "en": "Relaxation",
+   "tr": "Gevşetme"
+  },
+  "model.loop.field.tol": {
+   "en": "Agreement threshold (relative)",
+   "tr": "Anlaşma eşiği (bağıl)"
+  },
+  "model.loop.help": {
+   "en": "Repeating solves both again each step until the numbers they hand each other change by less than the threshold (Picard). In turn is faster and leaves an error the size of the step.",
+   "tr": "Yinelemek, her adımda ikisini, birbirine verdikleri sayılar eşikten az değişene kadar yeniden çözer (Picard). Sırayla daha hızlıdır ve adım büyüklüğünde bir hata bırakır."
+  },
+  "model.loop.label": {
+   "en": "They feed each other",
+   "tr": "Birbirlerini besliyorlar"
+  },
+  "model.loop.mc_noise": {
+   "en": "A Monte Carlo member answers with noise: the loop cannot agree below that noise, and it fails rather than reports when asked to.",
+   "tr": "Monte Carlo üyesi gürültülü cevap verir: döngü o gürültünün altında anlaşamaz; istenirse sonuç vermek yerine durur."
+  },
+  "model.loop.none": {
+   "en": "nothing feeds back",
+   "tr": "geri besleme yok"
+  },
+  "model.loop.picard": {
+   "en": "repeated until they agree, up to {iters} rounds",
+   "tr": "anlaşana kadar yinelenir, en çok {iters} tur"
+  },
+  "model.mesh.goal_max": {
+   "en": "Goal {n} on {part} now takes the highest value: a mesh gives many.",
+   "tr": "{part} üzerindeki {n}. hedef artık en yüksek değeri alır: ağ birçok değer verir."
+  },
+  "model.needs.question": {
+   "en": "A question about the model waits for you.",
+   "tr": "Model hakkında bir soru seni bekliyor."
+  },
+  "model.needs.resolve": {
+   "en": "The model is worked out when you come here.",
+   "tr": "Model buraya geldiğinde kurulur."
+  },
+  "model.not_built": {
+   "en": "Not built yet: nothing here computes it.",
+   "tr": "Henüz yapılmadı: burada onu hesaplayan bir şey yok."
+  },
+  "model.note.loop": {
+   "en": "{count} solvers feed each other: each reads what the other gives. The strip shows what passes between them; the rows are the same solvers.",
+   "tr": "{count} çözücü birbirini besliyor: her biri ötekinin verdiğini okur. Şerit aralarında geçeni gösterir; satırlar aynı çözücülerdir."
+  },
+  "model.note.loop.of": {
+   "en": "{count} solvers; {loop} of them feed each other: each reads what the other gives. The strip shows what passes between them; the rows are the same solvers.",
+   "tr": "{count} çözücü; {loop} tanesi birbirini besliyor: her biri ötekinin verdiğini okur. Şerit aralarında geçeni gösterir; satırlar aynı çözücülerdir."
+  },
+  "model.note.loop.one": {
+   "en": "{count} solver feeds itself. The strip shows what passes; the row is the same solver.",
+   "tr": "{count} çözücü kendini besliyor. Şerit geçeni gösterir; satır aynı çözücüdür."
+  },
+  "model.note.loop.other": {
+   "en": "{count} solvers feed each other: each reads what the other gives. The strip shows what passes between them; the rows are the same solvers.",
+   "tr": "{count} çözücü birbirini besliyor: her biri ötekinin verdiğini okur. Şerit aralarında geçeni gösterir; satırlar aynı çözücülerdir."
+  },
+  "model.note.one": {
+   "en": "One solver is at work. It can run as it is, or open the row to change how it is solved.",
+   "tr": "Tek bir çözücü çalışıyor. Olduğu gibi koşabilir ya da nasıl çözüldüğünü değiştirmek için satırı açabilirsin."
+  },
+  "model.note.together": {
+   "en": "{count} solvers work together. The strip shows what passes between them; the rows are the same solvers.",
+   "tr": "{count} çözücü birlikte çalışıyor. Şerit aralarında geçeni gösterir; satırlar aynı çözücülerdir."
+  },
+  "model.note.together.one": {
+   "en": "{count} solver is at work. The strip shows it; the row is the same solver.",
+   "tr": "{count} çözücü çalışıyor. Şerit onu gösterir; satır aynı çözücüdür."
+  },
+  "model.note.together.other": {
+   "en": "{count} solvers work together. The strip shows what passes between them; the rows are the same solvers.",
+   "tr": "{count} çözücü birlikte çalışıyor. Şerit aralarında geçeni gösterir; satırlar aynı çözücülerdir."
+  },
+  "model.other_settings": {
+   "en": "{count} other settings",
+   "tr": "Diğer {count} ayar"
+  },
+  "model.other_settings.one": {
+   "en": "One other setting",
+   "tr": "Diğer 1 ayar"
+  },
+  "model.other_settings.other": {
+   "en": "{count} other settings",
+   "tr": "Diğer {count} ayar"
+  },
+  "model.parts.heat_all": {
+   "en": "Every part carries a temperature: heat is solved in all of them.",
+   "tr": "Her parçanın bir sıcaklığı var: ısı hepsinde çözülür."
+  },
+  "model.plain.combustion": {
+   "en": "Heat-giving reaction",
+   "tr": "Isı veren tepkime"
+  },
+  "model.plain.convection": {
+   "en": "Fluid cooling",
+   "tr": "Akışkanla soğuma"
+  },
+  "model.plain.corrosion": {
+   "en": "Corrosion",
+   "tr": "Korozyon"
+  },
+  "model.plain.creep": {
+   "en": "Creep",
+   "tr": "Sünme"
+  },
+  "model.plain.engine.cantera": {
+   "en": "Gas reactions",
+   "tr": "Gaz tepkimeleri"
+  },
+  "model.plain.engine.cfd": {
+   "en": "Flow and heat",
+   "tr": "Akış ve ısı"
+  },
+  "model.plain.engine.fem": {
+   "en": "Stress and heat",
+   "tr": "Gerilme ve ısı"
+  },
+  "model.plain.engine.geant4": {
+   "en": "Particle transport",
+   "tr": "Parçacık taşınımı"
+  },
+  "model.plain.engine.meshfem": {
+   "en": "3-D heat",
+   "tr": "Üç boyutlu ısı"
+  },
+  "model.plain.engine.openmc": {
+   "en": "Neutron transport",
+   "tr": "Nötron taşınımı"
+  },
+  "model.plain.engine.thermo": {
+   "en": "Phase equilibrium",
+   "tr": "Faz dengesi"
+  },
+  "model.plain.fatigue": {
+   "en": "Fatigue",
+   "tr": "Yorulma"
+  },
+  "model.plain.heat": {
+   "en": "Heat",
+   "tr": "Isı"
+  },
+  "model.plain.lattice_damage": {
+   "en": "Lattice damage",
+   "tr": "Örgü hasarı"
+  },
+  "model.plain.neutronics": {
+   "en": "Reactor power",
+   "tr": "Reaktör gücü"
+  },
+  "model.plain.phase_change": {
+   "en": "Melting and boiling",
+   "tr": "Erime ve kaynama"
+  },
+  "model.plain.radiative_exchange": {
+   "en": "Radiated heat",
+   "tr": "Işınımla ısı"
+  },
+  "model.plain.thermal_stress": {
+   "en": "Thermal stress",
+   "tr": "Isıl gerilme"
+  },
+  "model.plain.trips": {
+   "en": "Trip",
+   "tr": "Kesici"
+  },
+  "model.plain.wake_field": {
+   "en": "Wakes between machines",
+   "tr": "Makineler arası iz"
+  },
+  "model.points_to.mesh": {
+   "en": "Solve it in three dimensions",
+   "tr": "Üç boyutlu çöz"
+  },
+  "model.points_to.other": {
+   "en": "Solve it another way",
+   "tr": "Başka bir yolla çöz"
+  },
+  "model.points_to.stack": {
+   "en": "Solve it through the thickness",
+   "tr": "Kalınlık boyunca çöz"
+  },
+  "model.reduce.fraction_above": {
+   "en": "the share of the part above {limit} {limit_unit}",
+   "tr": "parçanın {limit} {limit_unit} üstündeki payı"
+  },
+  "model.reduce.fraction_above.criterion": {
+   "en": "the share of the part above its limit",
+   "tr": "parçanın sınırı üstündeki payı"
+  },
+  "model.reduce.max": {
+   "en": "the largest value",
+   "tr": "en büyük değer"
+  },
+  "model.reduce.max.face": {
+   "en": "the largest value on face {face}",
+   "tr": "{face} yüzündeki en büyük değer"
+  },
+  "model.reduce.mean": {
+   "en": "the mean",
+   "tr": "ortalama"
+  },
+  "model.reduce.min": {
+   "en": "the smallest value",
+   "tr": "en küçük değer"
+  },
+  "model.reduce.min.face": {
+   "en": "the smallest value on face {face}",
+   "tr": "{face} yüzündeki en küçük değer"
+  },
+  "model.reduce.probe": {
+   "en": "the value at ({x}, {y}, {z}) {x_unit}",
+   "tr": "({x}, {y}, {z}) {x_unit} noktasındaki değer"
+  },
+  "model.reduce.sum": {
+   "en": "the total",
+   "tr": "toplam"
+  },
+  "model.reduce.surface_mean": {
+   "en": "the mean by area",
+   "tr": "alanca ortalama"
+  },
+  "model.reduce.surface_mean.face": {
+   "en": "the mean over face {face}",
+   "tr": "{face} yüzü üzerinde ortalama"
+  },
+  "model.reduce.volume_above": {
+   "en": "the volume of the part above {limit} {limit_unit}",
+   "tr": "parçanın {limit} {limit_unit} üstündeki hacmi"
+  },
+  "model.reduce.volume_above.criterion": {
+   "en": "the volume of the part above its limit",
+   "tr": "parçanın sınırı üstündeki hacmi"
+  },
+  "model.reduce.volume_mean": {
+   "en": "the mean by volume",
+   "tr": "hacimce ortalama"
+  },
+  "model.remove.file_stated": {
+   "en": "The file states this solver; it is kept as it is.",
+   "tr": "Bu çözücüyü dosya yazıyor; olduğu gibi korunur."
+  },
+  "model.remove.resolver_made": {
+   "en": "This comes from what you asked; it would come back. Change what asks for it instead.",
+   "tr": "Bu, sorduğundan geliyor; geri gelir. Onun yerine onu isteyen şeyi değiştir."
+  },
+  "model.rests.effect": {
+   "en": "{effect}: {what}, {when} · {where}",
+   "tr": "{effect}: {what}, {when} · {where}"
+  },
+  "model.rests.effect.no_time": {
+   "en": "{effect}: {what} · {where}",
+   "tr": "{effect}: {what} · {where}"
+  },
+  "model.rigor.design": {
+   "en": "Design",
+   "tr": "Tasarım"
+  },
+  "model.rigor.pill": {
+   "en": "How careful: {rigor}",
+   "tr": "Titizlik: {rigor}"
+  },
+  "model.rigor.publication": {
+   "en": "Publishable",
+   "tr": "Yayın"
+  },
+  "model.rigor.safety": {
+   "en": "Safety case",
+   "tr": "Güvenlik dosyası"
+  },
+  "model.rigor.sizing": {
+   "en": "Rough sizing",
+   "tr": "Kaba boyutlandırma"
+  },
+  "model.row.engine": {
+   "en": "{engine} · {usage} · {parts}",
+   "tr": "{engine} · {usage} · {parts}"
+  },
+  "model.row.line": {
+   "en": "{level} · {method} · {parts}",
+   "tr": "{level} · {method} · {parts}"
+  },
+  "model.row.note.kinetics_table": {
+   "en": "The stored OpenMC table hands this row its delayed-neutron groups and generation time as coefficients. The reactivity is stated in the study (an external step and a feedback file). The table's k_eff and beta_eff are shown, not used.",
+   "tr": "Kayıtlı OpenMC tablosu bu satıra gecikmiş nötron gruplarını ve nesil süresini katsayı olarak verir. Reaktivite çalışmada yazılıdır (dışarıdan bir basamak ve bir geri besleme dosyası). Tablonun k_eff ve beta_eff değerleri gösterilir, kullanılmaz."
+  },
+  "model.runs_here.checked_at_start": {
+   "en": "Whether this machine has what it needs is checked when it starts.",
+   "tr": "Bu makinede gerekenin olup olmadığı başlarken denetlenir."
+  },
+  "model.runs_here.fenced": {
+   "en": "On this machine: starting outside programs is turned off.",
+   "tr": "Bu makinede: dış programları başlatma kapalı."
+  },
+  "model.runs_here.wsl": {
+   "en": "Needs Linux on Windows (WSL); it cannot be started from here.",
+   "tr": "Windows içindeki Linux'u (WSL) gerektirir; buradan başlatılamaz."
+  },
+  "model.section.lead": {
+   "en": "The numbers that decide it",
+   "tr": "Cevabı belirleyen sayılar"
+  },
+  "model.section.level": {
+   "en": "How is it solved?",
+   "tr": "Nasıl çözülsün?"
+  },
+  "model.section.solver": {
+   "en": "Its settings",
+   "tr": "Ayarları"
+  },
+  "model.set.not_a_phenomenon": {
+   "en": "This row is a solver, not a phenomenon.",
+   "tr": "Bu satır bir olay değil, bir çözücü."
+  },
+  "model.set.not_a_solver": {
+   "en": "This row is a phenomenon, not a solver.",
+   "tr": "Bu satır bir çözücü değil, bir olay."
+  },
+  "model.set.not_yours": {
+   "en": "Only a formula or a table you stated is changed here; the file states this one.",
+   "tr": "Burada yalnız senin verdiğin formül ya da tablo değişir; bunu dosya yazıyor."
+  },
+  "model.set.unknown_level": {
+   "en": "{level} is not a way to solve this here.",
+   "tr": "{level} burada bunu çözmenin bir yolu değil."
+  },
+  "model.set.unknown_setting": {
+   "en": "{name} is not a setting of this formula or table.",
+   "tr": "{name} bu formülün ya da tablonun bir ayarı değil."
+  },
+  "model.short.ablation": {
+   "en": "Ablation",
+   "tr": "Ablasyon"
+  },
+  "model.short.battery_ageing": {
+   "en": "Battery ageing",
+   "tr": "Pil yaşlanması"
+  },
+  "model.short.biological_response": {
+   "en": "Dose response",
+   "tr": "Doz yanıtı"
+  },
+  "model.short.chemistry": {
+   "en": "Chemistry",
+   "tr": "Kimya"
+  },
+  "model.short.combustion": {
+   "en": "Reaction",
+   "tr": "Tepkime"
+  },
+  "model.short.conservation": {
+   "en": "Accounting",
+   "tr": "Denge hesabı"
+  },
+  "model.short.contact": {
+   "en": "Contact",
+   "tr": "Temas"
+  },
+  "model.short.control_loop": {
+   "en": "Control",
+   "tr": "Denetim"
+  },
+  "model.short.convection": {
+   "en": "Convection",
+   "tr": "Taşınım"
+  },
+  "model.short.corrosion": {
+   "en": "Corrosion",
+   "tr": "Korozyon"
+  },
+  "model.short.cost": {
+   "en": "Cost",
+   "tr": "Maliyet"
+  },
+  "model.short.crack_growth": {
+   "en": "Crack growth",
+   "tr": "Çatlak ilerlemesi"
+  },
+  "model.short.creep": {
+   "en": "Creep",
+   "tr": "Sünme"
+  },
+  "model.short.decay_heat": {
+   "en": "Decay heat",
+   "tr": "Bozunum ısısı"
+  },
+  "model.short.defect_kinetics": {
+   "en": "Defects",
+   "tr": "Kusurlar"
+  },
+  "model.short.depletion": {
+   "en": "Burnup",
+   "tr": "Yanma"
+  },
+  "model.short.dispersion": {
+   "en": "Dispersion",
+   "tr": "Yayılım"
+  },
+  "model.short.dose_schedule": {
+   "en": "Dose rate",
+   "tr": "Doz hızı"
+  },
+  "model.short.electrical_load": {
+   "en": "Current",
+   "tr": "Akım"
+  },
+  "model.short.electrophysiology": {
+   "en": "Excitable tissue",
+   "tr": "Uyarılabilir doku"
+  },
+  "model.short.embrittlement": {
+   "en": "Embrittlement",
+   "tr": "Gevrekleşme"
+  },
+  "model.short.fatigue": {
+   "en": "Fatigue",
+   "tr": "Yorulma"
+  },
+  "model.short.flow_network": {
+   "en": "Flow network",
+   "tr": "Akış ağı"
+  },
+  "model.short.flow_schedule": {
+   "en": "Coolant flow",
+   "tr": "Soğutucu akışı"
+  },
+  "model.short.flux_schedule": {
+   "en": "Neutron flux",
+   "tr": "Nötron akısı"
+  },
+  "model.short.gas_release": {
+   "en": "Gas release",
+   "tr": "Gaz salımı"
+  },
+  "model.short.grain_growth": {
+   "en": "Grain growth",
+   "tr": "Tane büyümesi"
+  },
+  "model.short.heat": {
+   "en": "Heat",
+   "tr": "Isı"
+  },
+  "model.short.heat_load": {
+   "en": "Heating",
+   "tr": "Isıtma"
+  },
+  "model.short.joule_heating": {
+   "en": "Joule heating",
+   "tr": "Joule ısınması"
+  },
+  "model.short.lattice_damage": {
+   "en": "Lattice damage",
+   "tr": "Örgü hasarı"
+  },
+  "model.short.material_state": {
+   "en": "Material state",
+   "tr": "Madde durumu"
+  },
+  "model.short.motion": {
+   "en": "Motion",
+   "tr": "Hareket"
+  },
+  "model.short.neutronics": {
+   "en": "Neutronics",
+   "tr": "Nötronik"
+  },
+  "model.short.neutronics.few_group": {
+   "en": "Few-group diffusion",
+   "tr": "Az gruplu difüzyon"
+  },
+  "model.short.neutronics.monte_carlo": {
+   "en": "Monte Carlo neutrons",
+   "tr": "Monte Carlo nötronlar"
+  },
+  "model.short.neutronics.point_kinetics": {
+   "en": "Point kinetics",
+   "tr": "Nokta kinetiği"
+  },
+  "model.short.phase_change": {
+   "en": "Melting",
+   "tr": "Erime"
+  },
+  "model.short.phase_transformation": {
+   "en": "Phase change in a solid",
+   "tr": "Katıda faz dönüşümü"
+  },
+  "model.short.population_dynamics": {
+   "en": "Population",
+   "tr": "Nüfus"
+  },
+  "model.short.radiation_field": {
+   "en": "Radiation field",
+   "tr": "Işınım alanı"
+  },
+  "model.short.radiative_exchange": {
+   "en": "Radiation",
+   "tr": "Işınım"
+  },
+  "model.short.radiolysis": {
+   "en": "Radiolysis",
+   "tr": "Radyoliz"
+  },
+  "model.short.reliability": {
+   "en": "Reliability",
+   "tr": "Güvenilirlik"
+  },
+  "model.short.semiconductor_damage": {
+   "en": "Electronics damage",
+   "tr": "Elektronik hasarı"
+  },
+  "model.short.shielding_dose": {
+   "en": "Dose to people",
+   "tr": "İnsana doz"
+  },
+  "model.short.species_field": {
+   "en": "Composition",
+   "tr": "Bileşim"
+  },
+  "model.short.species_transport": {
+   "en": "Species transport",
+   "tr": "Tür taşınımı"
+  },
+  "model.short.thermal_stress": {
+   "en": "Stress",
+   "tr": "Gerilme"
+  },
+  "model.short.trips": {
+   "en": "Trips",
+   "tr": "Kesiciler"
+  },
+  "model.short.two_phase": {
+   "en": "Boiling",
+   "tr": "Kaynama"
+  },
+  "model.short.wake_field": {
+   "en": "Wakes",
+   "tr": "İz etkileri"
+  },
+  "model.short.waste": {
+   "en": "Waste",
+   "tr": "Atık"
+  },
+  "model.summary.combustion": {
+   "en": "A reaction that gives off heat",
+   "tr": "Isı veren bir tepkime"
+  },
+  "model.summary.convection": {
+   "en": "Cooling by a moving fluid",
+   "tr": "Akan bir akışkanla soğuma"
+  },
+  "model.summary.corrosion": {
+   "en": "The surface corroding away",
+   "tr": "Yüzeyin aşınması"
+  },
+  "model.summary.creep": {
+   "en": "Slow stretching under load",
+   "tr": "Yük altında yavaş uzama"
+  },
+  "model.summary.engine.cfd": {
+   "en": "Flow and heat carried by it",
+   "tr": "Akış ve onunla taşınan ısı"
+  },
+  "model.summary.engine.fem": {
+   "en": "Stress and heat on a mesh made by hand",
+   "tr": "Elle kurulmuş bir ağda gerilme ve ısı"
+  },
+  "model.summary.engine.meshfem": {
+   "en": "Heat on a 3-D mesh",
+   "tr": "Isı, üç boyutlu ağda"
+  },
+  "model.summary.engine.openmc": {
+   "en": "Neutron transport",
+   "tr": "Nötron taşınımı"
+  },
+  "model.summary.heat": {
+   "en": "How hot each part gets",
+   "tr": "Her parça ne kadar ısınır"
+  },
+  "model.summary.lattice_damage": {
+   "en": "Damage to the crystal lattice",
+   "tr": "Kristal örgüde hasar"
+  },
+  "model.summary.neutronics": {
+   "en": "How the chain reaction's power moves",
+   "tr": "Zincirleme tepkimenin gücü nasıl değişir"
+  },
+  "model.summary.radiative_exchange": {
+   "en": "Heat radiated away",
+   "tr": "Işınımla giden ısı"
+  },
+  "model.summary.thermal_stress": {
+   "en": "Stress from heating",
+   "tr": "Isınmadan gelen gerilme"
+  },
+  "model.summary.trips": {
+   "en": "A trip that notices a crossing",
+   "tr": "Bir sınır aşımını yakalayan kesici"
+  },
+  "model.switch.native": {
+   "en": "Turn on",
+   "tr": "Aç"
+  },
+  "model.switch.native.says": {
+   "en": "Lets the app start programs installed on this machine (never WSL or Docker); whether one is there is found out when it starts.",
+   "tr": "Uygulamanın bu makinede kurulu programları başlatmasına izin verir (WSL ya da Docker asla); olup olmadığı başlarken anlaşılır."
+  },
+  "model.unsolved.add": {
+   "en": "Solve them too",
+   "tr": "Onları da çöz"
+  },
+  "model.unsolved.line": {
+   "en": "No method of its own computes the temperature of {parts}.",
+   "tr": "Şunların sıcaklığını kendi yöntemiyle hesaplayan bir şey yok: {parts}."
+  },
+  "model.unsolved.name": {
+   "en": "Not computed",
+   "tr": "Hesaplanmıyor"
+  },
+  "model.unsolved.why": {
+   "en": "A part with no temperature conducts nothing: heat does not cross it to the parts beyond.",
+   "tr": "Sıcaklığı olmayan bir parça hiçbir şey iletmez: ısı onun üzerinden öteki parçalara geçmez."
+  },
+  "model.usage.on_trigger": {
+   "en": "when a condition fires",
+   "tr": "bir koşul tetiklendiğinde"
+  },
+  "model.usage.per_step": {
+   "en": "every step, inputs held",
+   "tr": "her adım, girdiler sabit"
+  },
+  "model.usage.post": {
+   "en": "once, on the final state",
+   "tr": "bir kez, son durumda"
+  },
+  "model.usage.precompute": {
+   "en": "once, before the clock starts",
+   "tr": "bir kez, başlamadan önce"
+  },
+  "model.verdict.fenced": {
+   "en": "{solver} runs as a separate program; starting outside programs is turned off.",
+   "tr": "{solver} ayrı bir program olarak çalışır; dış programları başlatma kapalı."
+  },
+  "model.verdict.goal_zero": {
+   "en": "Nothing in the model works out {quantity} in {part}, so the goal would read zero.",
+   "tr": "Modelde {part} içinde {quantity} değerini hesaplayan bir şey yok; hedef sıfır okunur."
+  },
+  "model.verdict.model": {
+   "en": "It does not run yet: the model as it is set up is refused or incomplete.",
+   "tr": "Henüz koşmaz: kurulan model reddediliyor ya da eksik."
+  },
+  "model.verdict.not_here": {
+   "en": "It does not run on this machine as it is set up.",
+   "tr": "Bu makinede, şu anki ayarıyla koşmaz."
+  },
+  "model.verdict.ready": {
+   "en": "It can run here.",
+   "tr": "Burada koşabilir."
+  },
+  "model.verdict.wsl": {
+   "en": "{solver} needs Linux on Windows (WSL); it cannot be started from here.",
+   "tr": "{solver} Windows içindeki Linux'u (WSL) gerektirir; buradan başlatılamaz."
+  },
+  "part.default.box": {
+   "en": "Box {n}",
+   "tr": "Kutu {n}"
+  },
+  "part.default.layered": {
+   "en": "Layers {n}",
+   "tr": "Katmanlar {n}"
+  },
+  "part.default.sphere": {
+   "en": "Sphere {n}",
+   "tr": "Küre {n}"
+  },
+  "part.default.tube": {
+   "en": "Cylinder {n}",
+   "tr": "Silindir {n}"
+  },
+  "part.edit.unknown": {
+   "en": "Not something a part takes here: {names}. A part takes {known}.",
+   "tr": "Burada bir parçaya verilemez: {names}. Bir parça şunları alır: {known}."
+  },
+  "part.field.density": {
+   "en": "Density",
+   "tr": "Yoğunluk"
+  },
+  "part.field.hollow": {
+   "en": "Hollow",
+   "tr": "İçi boş"
+  },
+  "part.field.material": {
+   "en": "Material",
+   "tr": "Madde"
+  },
+  "part.field.mother": {
+   "en": "Inside",
+   "tr": "İçinde"
+  },
+  "part.field.name": {
+   "en": "Name",
+   "tr": "Ad"
+  },
+  "part.field.part_file": {
+   "en": "The part",
+   "tr": "Parça"
+  },
+  "part.field.part_recipe": {
+   "en": "How it is made",
+   "tr": "Nasıl kuruldu"
+  },
+  "part.field.place": {
+   "en": "Rests against",
+   "tr": "Yaslandığı yer"
+  },
+  "part.field.position": {
+   "en": "Centre at",
+   "tr": "Merkezi"
+  },
+  "part.field.repeat": {
+   "en": "Repeat",
+   "tr": "Tekrar"
+  },
+  "part.field.same_as": {
+   "en": "Same material as",
+   "tr": "Aynı madde"
+  },
+  "part.field.shape": {
+   "en": "Shape",
+   "tr": "Şekil"
+  },
+  "part.field.size": {
+   "en": "Size",
+   "tr": "Ölçü"
+  },
+  "part.field.size.help": {
+   "en": "Full lengths, not half lengths.",
+   "tr": "Yarım değil, tam uzunluklar."
+  },
+  "part.field.start": {
+   "en": "At the start",
+   "tr": "Başlangıçta"
+  },
+  "part.field.thickness": {
+   "en": "Thickness",
+   "tr": "Kalınlık"
+  },
+  "part.field.turn": {
+   "en": "Turn",
+   "tr": "Döndürme"
+  },
+  "part.file.help": {
+   "en": "The file is read where it is, not copied; if the file changes, the part changes.",
+   "tr": "Dosya kopyalanmaz, olduğu yerden okunur; dosya değişirse parça da değişir."
+  },
+  "part.file.line": {
+   "en": "{file}: {x} × {y} × {z} {z_unit}, {volume} {volume_unit} · file unit: {unit}",
+   "tr": "{file}: {x} × {y} × {z} {z_unit}, {volume} {volume_unit} · dosya birimi: {unit}"
+  },
+  "part.file.made": {
+   "en": "Combined solid: {x} × {y} × {z} {z_unit}, {volume} {volume_unit}",
+   "tr": "Birleşik katı: {x} × {y} × {z} {z_unit}, {volume} {volume_unit}"
+  },
+  "part.hollow.box": {
+   "en": "A box cannot be hollow here; use a tube or a sphere, or nest an empty part inside it.",
+   "tr": "Kutu burada içi boş olamaz; tüp ya da küre kullan, ya da içine boş bir parça koy."
+  },
+  "part.layer.add": {
+   "en": "Layer",
+   "tr": "Katman"
+  },
+  "part.layer.help": {
+   "en": "Each layer is a part of its own (named {prefix}_L1, _L2, ...): its material, start temperature and effects are its own.",
+   "tr": "Her katman kendi başına bir parçadır ({prefix}_L1, _L2, ... adlarıyla): maddesi, başlangıç sıcaklığı ve etkileri kendinedir."
+  },
+  "part.layer.line": {
+   "en": "{thickness} {thickness_unit} thick, {material}",
+   "tr": "{thickness} {thickness_unit} kalınlık, {material}"
+  },
+  "part.layer.name": {
+   "en": "Layer {n}",
+   "tr": "{n}. katman"
+  },
+  "part.line.box": {
+   "en": "Box, {x} × {y} × {z} {z_unit}, {material}, {temperature} {temperature_unit}",
+   "tr": "Kutu, {x} × {y} × {z} {z_unit}, {material}, {temperature} {temperature_unit}"
+  },
+  "part.line.box.held": {
+   "en": "Box, {x} × {y} × {z} {z_unit}, {material}, held at {temperature} {temperature_unit}",
+   "tr": "Kutu, {x} × {y} × {z} {z_unit}, {material}, {temperature} {temperature_unit} sabit"
+  },
+  "part.line.cad.file": {
+   "en": "From {file}, {x} × {y} × {z} {z_unit}, {material}, {temperature} {temperature_unit}",
+   "tr": "{file} dosyasından, {x} × {y} × {z} {z_unit}, {material}, {temperature} {temperature_unit}"
+  },
+  "part.line.cad.file.held": {
+   "en": "From {file}, {x} × {y} × {z} {z_unit}, {material}, held at {temperature} {temperature_unit}",
+   "tr": "{file} dosyasından, {x} × {y} × {z} {z_unit}, {material}, {temperature} {temperature_unit} sabit"
+  },
+  "part.line.cad.made": {
+   "en": "Combined part, {x} × {y} × {z} {z_unit}, {material}, {temperature} {temperature_unit}",
+   "tr": "Birleşik parça, {x} × {y} × {z} {z_unit}, {material}, {temperature} {temperature_unit}"
+  },
+  "part.line.cad.made.held": {
+   "en": "Combined part, {x} × {y} × {z} {z_unit}, {material}, held at {temperature} {temperature_unit}",
+   "tr": "Birleşik parça, {x} × {y} × {z} {z_unit}, {material}, {temperature} {temperature_unit} sabit"
+  },
+  "part.line.layered.sphere": {
+   "en": "Layered sphere, {count} layers, ⌀ {outer} {outer_unit}, {temperature} {temperature_unit}",
+   "tr": "Katmanlı küre, {count} katman, ⌀ {outer} {outer_unit}, {temperature} {temperature_unit}"
+  },
+  "part.line.layered.sphere.one": {
+   "en": "Layered sphere, one layer, ⌀ {outer} {outer_unit}, {temperature} {temperature_unit}",
+   "tr": "Katmanlı küre, tek katman, ⌀ {outer} {outer_unit}, {temperature} {temperature_unit}"
+  },
+  "part.line.layered.sphere.other": {
+   "en": "Layered sphere, {count} layers, ⌀ {outer} {outer_unit}, {temperature} {temperature_unit}",
+   "tr": "Katmanlı küre, {count} katman, ⌀ {outer} {outer_unit}, {temperature} {temperature_unit}"
+  },
+  "part.line.layered.tube": {
+   "en": "Layered tube, {count} layers, ⌀ {outer} × {length} {length_unit}, {temperature} {temperature_unit}",
+   "tr": "Katmanlı tüp, {count} katman, ⌀ {outer} × {length} {length_unit}, {temperature} {temperature_unit}"
+  },
+  "part.line.layered.tube.one": {
+   "en": "Layered tube, one layer, ⌀ {outer} × {length} {length_unit}, {temperature} {temperature_unit}",
+   "tr": "Katmanlı tüp, tek katman, ⌀ {outer} × {length} {length_unit}, {temperature} {temperature_unit}"
+  },
+  "part.line.layered.tube.other": {
+   "en": "Layered tube, {count} layers, ⌀ {outer} × {length} {length_unit}, {temperature} {temperature_unit}",
+   "tr": "Katmanlı tüp, {count} katman, ⌀ {outer} × {length} {length_unit}, {temperature} {temperature_unit}"
+  },
+  "part.line.other": {
+   "en": "{shape}, {material}, {temperature} °C",
+   "tr": "{shape}, {material}, {temperature} °C"
+  },
+  "part.line.other.held": {
+   "en": "{shape}, {material}, held at {temperature} °C",
+   "tr": "{shape}, {material}, {temperature} °C sabit"
+  },
+  "part.line.repeated": {
+   "en": "Repeated: {count} copies",
+   "tr": "Tekrarlı: {count} kopya"
+  },
+  "part.line.sphere": {
+   "en": "Sphere, ⌀ {outer} {outer_unit}, {material}, {temperature} {temperature_unit}",
+   "tr": "Küre, ⌀ {outer} {outer_unit}, {material}, {temperature} {temperature_unit}"
+  },
+  "part.line.sphere.held": {
+   "en": "Sphere, ⌀ {outer} {outer_unit}, {material}, held at {temperature} {temperature_unit}",
+   "tr": "Küre, ⌀ {outer} {outer_unit}, {material}, {temperature} {temperature_unit} sabit"
+  },
+  "part.line.sphere.hollow": {
+   "en": "Hollow sphere, ⌀ {outer} / {inner} {inner_unit}, {material}, {temperature} {temperature_unit}",
+   "tr": "İçi boş küre, ⌀ {outer} / {inner} {inner_unit}, {material}, {temperature} {temperature_unit}"
+  },
+  "part.line.sphere.hollow.held": {
+   "en": "Hollow sphere, ⌀ {outer} / {inner} {inner_unit}, {material}, held at {temperature} {temperature_unit}",
+   "tr": "İçi boş küre, ⌀ {outer} / {inner} {inner_unit}, {material}, {temperature} {temperature_unit} sabit"
+  },
+  "part.line.tube": {
+   "en": "Cylinder, ⌀ {outer} × {length} {length_unit}, {material}, {temperature} {temperature_unit}",
+   "tr": "Silindir, ⌀ {outer} × {length} {length_unit}, {material}, {temperature} {temperature_unit}"
+  },
+  "part.line.tube.held": {
+   "en": "Cylinder, ⌀ {outer} × {length} {length_unit}, {material}, held at {temperature} {temperature_unit}",
+   "tr": "Silindir, ⌀ {outer} × {length} {length_unit}, {material}, {temperature} {temperature_unit} sabit"
+  },
+  "part.line.tube.hollow": {
+   "en": "Tube, ⌀ {outer} / {inner} × {length} {length_unit}, {material}, {temperature} {temperature_unit}",
+   "tr": "Tüp, ⌀ {outer} / {inner} × {length} {length_unit}, {material}, {temperature} {temperature_unit}"
+  },
+  "part.line.tube.hollow.held": {
+   "en": "Tube, ⌀ {outer} / {inner} × {length} {length_unit}, {material}, held at {temperature} {temperature_unit}",
+   "tr": "Tüp, ⌀ {outer} / {inner} × {length} {length_unit}, {material}, {temperature} {temperature_unit} sabit"
+  },
+  "part.line.waiting": {
+   "en": "{shape}, size waits",
+   "tr": "{shape}, ölçü bekliyor"
+  },
+  "part.line.waiting.material": {
+   "en": "{shape}, size and material wait",
+   "tr": "{shape}, ölçü ve madde bekliyor"
+  },
+  "part.material.empty": {
+   "en": "empty on purpose",
+   "tr": "bilerek boş"
+  },
+  "part.material.none": {
+   "en": "no material yet",
+   "tr": "maddesi seçilmedi"
+  },
+  "part.material.own_recipe": {
+   "en": "its own recipe",
+   "tr": "kendi tarifi"
+  },
+  "part.mix.rule.geometric": {
+   "en": "geometric mean of its parts",
+   "tr": "parçalarının geometrik ortalaması"
+  },
+  "part.mix.rule.mass": {
+   "en": "mass-weighted mean of its parts",
+   "tr": "parçalarının kütleyle ağırlıklı ortalaması"
+  },
+  "part.mix.rule.mole": {
+   "en": "mole-weighted mean of its parts",
+   "tr": "parçalarının molle ağırlıklı ortalaması"
+  },
+  "part.mix.rule.volume": {
+   "en": "volume-weighted mean of its parts",
+   "tr": "parçalarının hacimle ağırlıklı ortalaması"
+  },
+  "part.mother.world": {
+   "en": "Nothing (free standing)",
+   "tr": "Hiçbir şey (serbest)"
+  },
+  "part.name.taken_other": {
+   "en": "{asked} was taken, so this part is {took}.",
+   "tr": "Şu ad kullanılıyordu: {asked}; bu parçanın adı: {took}."
+  },
+  "part.place.axis": {
+   "en": "{part} is a tube along z: it leans only on a face across z.",
+   "tr": "{part} z boyunca bir tüp: yalnız z'ye dik bir yüze yaslanır."
+  },
+  "part.place.bad": {
+   "en": "A placement names the part it leans on and its face.",
+   "tr": "Bir yerleşim, yaslandığı parçayı ve yüzünü söyler."
+  },
+  "part.place.broke": {
+   "en": "{part} no longer leans on {against}: placed as it was.",
+   "tr": "{part} artık {against} üzerine yaslı değil: olduğu yerde bırakıldı."
+  },
+  "part.place.default": {
+   "en": "{part} rests against the +x face of {against}; move it in its Place section.",
+   "tr": "{part}, {against} parçasının +x yüzüne dayalı; yerini Yer bölümünde değiştir."
+  },
+  "part.place.face": {
+   "en": "{face} is not a flat face of that part.",
+   "tr": "{face} o parçanın düz bir yüzü değil."
+  },
+  "part.place.file_part": {
+   "en": "{part} comes from a file: place it by its position.",
+   "tr": "{part} dosyadan geliyor: konumuyla yerleştir."
+  },
+  "part.place.leans": {
+   "en": "leans on {against}'s {face}",
+   "tr": "{against} parçasının {face} yüzüne yaslı"
+  },
+  "part.place.no_contact": {
+   "en": "{part} placed on {against}, but the two do not touch.",
+   "tr": "{part}, {against} üzerine yerleştirildi ama ikisi birbirine değmiyor."
+  },
+  "part.place.no_part": {
+   "en": "There is no part {part} to lean on.",
+   "tr": "Yaslanacak {part} adlı bir parça yok."
+  },
+  "part.place.not_flat": {
+   "en": "{part} has no flat face to lean on.",
+   "tr": "{part} parçasının yaslanacak düz bir yüzü yok."
+  },
+  "part.place.turned": {
+   "en": "{part} is turned: placing against a face works only on parts that are not turned.",
+   "tr": "{part} döndürülmüş: yüze yaslama yalnız döndürülmemiş parçalarda çalışır."
+  },
+  "part.properties.line": {
+   "en": "Conductivity {k} {k_unit}, specific heat {cp} {cp_unit}, density {rho} {rho_unit}.",
+   "tr": "İletkenlik {k} {k_unit}, özgül ısı {cp} {cp_unit}, yoğunluk {rho} {rho_unit}."
+  },
+  "part.properties.line.estimate": {
+   "en": "Conductivity about {k} {k_unit} ({k_rule}), specific heat about {cp} {cp_unit} ({cp_rule}), density {rho} {rho_unit}. Mixed values are estimates; replace one with a measurement where you have it.",
+   "tr": "İletkenlik yaklaşık {k} {k_unit} ({k_rule}), özgül ısı yaklaşık {cp} {cp_unit} ({cp_rule}), yoğunluk {rho} {rho_unit}. Karışım değerleri tahmindir; ölçümün varsa birini onunla değiştir."
+  },
+  "part.property.own": {
+   "en": "Replace a property with your own measurement",
+   "tr": "Bir özelliği kendi ölçümünle değiştir"
+  },
+  "part.property.shared": {
+   "en": "{material} is a material of this study: a value stated here changes it in every part that uses it ({parts}).",
+   "tr": "{material} bu çalışmanın maddesi: burada verilen değer onu kullanan her parçada değişir ({parts})."
+  },
+  "part.recipe.common": {
+   "en": "The space the {count} pieces share: {x} × {y} × {z} {z_unit}, {volume} {volume_unit}",
+   "tr": "{count} parçanın ortak hacmi: {x} × {y} × {z} {z_unit}, {volume} {volume_unit}"
+  },
+  "part.recipe.cut": {
+   "en": "{count} pieces, the others cut out of the first: {x} × {y} × {z} {z_unit}, {volume} {volume_unit}",
+   "tr": "{count} parça, ilkinden ötekiler çıkarıldı: {x} × {y} × {z} {z_unit}, {volume} {volume_unit}"
+  },
+  "part.recipe.fuse": {
+   "en": "{count} pieces joined into one solid: {x} × {y} × {z} {z_unit}, {volume} {volume_unit}",
+   "tr": "{count} parça tek katıda birleşti: {x} × {y} × {z} {z_unit}, {volume} {volume_unit}"
+  },
+  "part.recipe.mixed": {
+   "en": "{count} pieces, joined and cut into one solid: {x} × {y} × {z} {z_unit}, {volume} {volume_unit}",
+   "tr": "{count} parça birleştirilip kesilerek tek katı oldu: {x} × {y} × {z} {z_unit}, {volume} {volume_unit}"
+  },
+  "part.remove": {
+   "en": "Remove this part",
+   "tr": "Bu parçayı kaldır"
+  },
+  "part.remove.children": {
+   "en": "Parts inside it must be moved or removed first: {parts}.",
+   "tr": "İçindeki parçalar önce taşınmalı ya da kaldırılmalı: {parts}."
+  },
+  "part.remove.consequences": {
+   "en": "Removing {part} also changes:",
+   "tr": "{part} kaldırılınca şunlar da değişir:"
+  },
+  "part.remove.contact_goes": {
+   "en": "Its contact with {other} goes.",
+   "tr": "{other} ile teması gider."
+  },
+  "part.remove.effect_goes": {
+   "en": "{effect} on it goes.",
+   "tr": "Üzerindeki {effect} gider."
+  },
+  "part.remove.effect_narrows": {
+   "en": "{effect} stays on {parts}.",
+   "tr": "{effect} şunlarda kalır: {parts}."
+  },
+  "part.remove.goal_goes": {
+   "en": "Goal {n} asked only about it: it goes.",
+   "tr": "{n}. hedef yalnız onu soruyordu: gider."
+  },
+  "part.remove.goal_narrows": {
+   "en": "Goal {n} keeps {parts}.",
+   "tr": "{n}. hedef şunlarla kalır: {parts}."
+  },
+  "part.remove.nothing_else": {
+   "en": "Removing {part} changes nothing else.",
+   "tr": "{part} kaldırılınca başka bir şey değişmez."
+  },
+  "part.repeat.none": {
+   "en": "No repeat",
+   "tr": "Tekrar yok"
+  },
+  "part.section.layers": {
+   "en": "Layers, from the inside out",
+   "tr": "Katmanlar, içten dışa"
+  },
+  "part.section.material": {
+   "en": "Material",
+   "tr": "Madde"
+  },
+  "part.section.place": {
+   "en": "Where it sits",
+   "tr": "Nereye oturuyor"
+  },
+  "part.section.shape": {
+   "en": "Shape and size",
+   "tr": "Şekil ve ölçü"
+  },
+  "part.shape.box": {
+   "en": "Box",
+   "tr": "Kutu"
+  },
+  "part.shape.cad": {
+   "en": "From a file",
+   "tr": "Dosyadan"
+  },
+  "part.shape.layered": {
+   "en": "Layered",
+   "tr": "Katmanlı"
+  },
+  "part.shape.made": {
+   "en": "Combined part",
+   "tr": "Birleşik parça"
+  },
+  "part.shape.sphere": {
+   "en": "Sphere",
+   "tr": "Küre"
+  },
+  "part.shape.tube": {
+   "en": "Cylinder / tube",
+   "tr": "Silindir / tüp"
+  },
+  "part.thickness.above_zero": {
+   "en": "A layer must be thicker than 0.",
+   "tr": "Bir katman 0'dan kalın olmalı."
+  },
+  "part.thickness.not_a_layer": {
+   "en": "A thickness is set on one layer of a layered part; {part} is not a layer.",
+   "tr": "Kalınlık katmanlı bir parçanın bir katmanına verilir; şu parça bir katman değil: {part}."
+  },
+  "part.turn.none": {
+   "en": "No turn",
+   "tr": "Döndürme yok"
+  },
+  "question.sentence.help": {
+   "en": "Kept as you write it; nothing is read out of it.",
+   "tr": "Yazdığın gibi saklanır; içinden bir şey okunmaz."
+  },
+  "question.sentence.label": {
+   "en": "Your question (it becomes the title and the line over the answer)",
+   "tr": "Sorun (başlık ve cevabın üst satırı olur)"
+  },
+  "question.sentence.optional": {
+   "en": "optional",
+   "tr": "isteğe bağlı"
+  },
+  "rail.answer": {
+   "en": "Answer",
+   "tr": "Cevap"
+  },
+  "rail.effects": {
+   "en": "Effects",
+   "tr": "Etkiler"
+  },
+  "rail.model": {
+   "en": "Model",
+   "tr": "Model"
+  },
+  "rail.question": {
+   "en": "Question",
+   "tr": "Soru"
+  },
+  "rail.system": {
+   "en": "System",
+   "tr": "Sistem"
+  },
+  "result.flat.settled": {
+   "en": "{quantity} stays at {shown_value} {shown_unit} over the run: the solvers found it together and it did not move.",
+   "tr": "{quantity} koşu boyunca {shown_value} {shown_unit} değerinde kalıyor: çözücüler onu birlikte buldu ve değişmedi."
+  },
+  "result.goal.line": {
+   "en": "{value} {value_unit} · {quantity} in {where}",
+   "tr": "{value} {value_unit} · {where} içinde {quantity}"
+  },
+  "run.folder.chip": {
+   "en": "Folder: {name}",
+   "tr": "Klasör: {name}"
+  },
+  "run.folder.free": {
+   "en": "{free} {free_unit} free of {total} {total_unit} on {drive}",
+   "tr": "{drive} sürücüsünde {total} {total_unit} alanın {free} {free_unit} kadarı boş"
+  },
+  "run.folder.local": {
+   "en": "local runs",
+   "tr": "yerel koşular"
+  },
+  "solver.pill.formula": {
+   "en": "formula",
+   "tr": "formül"
+  },
+  "solver.pill.table": {
+   "en": "table",
+   "tr": "tablo"
+  },
+  "solver.stand_in": {
+   "en": "A stand-in for {engine}: a stated table or formula, not the program itself.",
+   "tr": "{engine} yerine duran bir tablo ya da formül, programın kendisi değil."
+  },
+  "solver.stand_in.formula": {
+   "en": "A formula in place of {engine}: {formulas}.",
+   "tr": "{engine} yerine bir formül: {formulas}."
+  },
+  "solver.stand_in.formula.yours": {
+   "en": "Your own formula in place of {engine}: {formulas}.",
+   "tr": "{engine} yerine kendi formülün: {formulas}."
+  },
+  "solver.stand_in.table": {
+   "en": "{engine} read from a stored table; the program is not started.",
+   "tr": "{engine} kayıtlı bir tablodan okunuyor; program başlatılmıyor."
+  },
+  "solver.stand_in.table.yours": {
+   "en": "Your stored table in place of {engine}, read from {path}; the program is not started.",
+   "tr": "{engine} yerine senin kayıtlı tablon, şuradan okunur: {path}; program başlatılmaz."
+  },
+  "starter.li_ion_cell.name": {
+   "en": "Li-ion cell (starter recipe)",
+   "tr": "Li-iyon hücre (başlangıç tarifi)"
+  },
+  "starter.li_ion_cell.note": {
+   "en": "Its properties are estimates of a simple mixing rule: isotropic and crude for a stacked cell. State the density, and replace the conductivity and specific heat with your own measurements if you have them.",
+   "tr": "Özellikleri basit bir karışım kuralının tahminleridir: yönden bağımsız ve katmanlı bir hücre için kaba. Yoğunluğu yaz; ölçümlerin varsa iletkenliği ve özgül ısıyı onlarla değiştir."
+  },
+  "study.field.duration": {
+   "en": "Duration",
+   "tr": "Süre"
+  },
+  "study.have": {
+   "en": "What you have",
+   "tr": "Elindeki"
+  },
+  "study.have.baseline": {
+   "en": "The answer to compare with (a file)",
+   "tr": "Karşılaştırılacak cevap (bir dosya)"
+  },
+  "study.have.measurement": {
+   "en": "Your measurement (a file)",
+   "tr": "Ölçümün (bir dosya)"
+  },
+  "study.line": {
+   "en": "{type} · {duration} {duration_unit}",
+   "tr": "{type} · {duration} {duration_unit}"
+  },
+  "study.line.no_clock": {
+   "en": "{type}",
+   "tr": "{type}"
+  },
+  "study.name": {
+   "en": "Duration and kind",
+   "tr": "Süre ve tür"
+  },
+  "study.needs.vary": {
+   "en": "This kind of study needs something to vary.",
+   "tr": "Bu tür çalışma değişecek bir şey ister."
+  },
+  "study.optimise.objective": {
+   "en": "Makes goal {n}'s highest {quantity} as small as it can, its limit the constraint; this kind of study has no other aim.",
+   "tr": "{n}. hedefin en yüksek {quantity} değerini olabildiğince küçültür, sınırı kısıttır; bu tür çalışmanın başka bir amacı yok."
+  },
+  "study.seconds": {
+   "en": "({seconds} {seconds_unit})",
+   "tr": "({seconds} {seconds_unit})"
+  },
+  "study.section.duration": {
+   "en": "How long",
+   "tr": "Ne kadar süre"
+  },
+  "study.section.kind": {
+   "en": "Kind of study",
+   "tr": "Çalışma türü"
+  },
+  "study.tries": {
+   "en": "Number of tries",
+   "tr": "Deneme sayısı"
+  },
+  "study.type.bound": {
+   "en": "The worst case",
+   "tr": "En kötü durum"
+  },
+  "study.type.bound.says": {
+   "en": "The worst it could reasonably be.",
+   "tr": "Makul olarak en kötü ne olabilir."
+  },
+  "study.type.calibrate": {
+   "en": "Match my measurements",
+   "tr": "Ölçümlerime uydur"
+  },
+  "study.type.calibrate.says": {
+   "en": "Fit the model to measurements you already have.",
+   "tr": "Modeli elindeki ölçümlere uydur."
+  },
+  "study.type.compare": {
+   "en": "Compare two",
+   "tr": "İkisini karşılaştır"
+  },
+  "study.type.compare.says": {
+   "en": "A against B, and whether the difference is real.",
+   "tr": "A ile B karşılaştırması ve farkın gerçek olup olmadığı."
+  },
+  "study.type.converge": {
+   "en": "Is the answer resolved",
+   "tr": "Cevap yeterince çözülmüş mü"
+  },
+  "study.type.converge.says": {
+   "en": "Whether the answer comes from the physics or from how finely it is cut up.",
+   "tr": "Cevap fizikten mi, yoksa ne kadar ince bölündüğünden mi geliyor."
+  },
+  "study.type.design_point": {
+   "en": "The value that works",
+   "tr": "İşe yarayan değer"
+  },
+  "study.type.design_point.says": {
+   "en": "Which value of one thing gives the answer you need.",
+   "tr": "Bir şeyin hangi değeri istediğin cevabı verir."
+  },
+  "study.type.event": {
+   "en": "When it crosses a line",
+   "tr": "Bir çizgiyi ne zaman aşar"
+  },
+  "study.type.event.says": {
+   "en": "When it crosses a limit, and whether it ever does.",
+   "tr": "Bir sınırı ne zaman aşar, hiç aşar mı."
+  },
+  "study.type.lifetime": {
+   "en": "How long it lasts",
+   "tr": "Ne kadar dayanır"
+  },
+  "study.type.lifetime.says": {
+   "en": "How long until it fails.",
+   "tr": "Bozulana kadar ne kadar geçer."
+  },
+  "study.type.map": {
+   "en": "Scan a range",
+   "tr": "Aralığı tara"
+  },
+  "study.type.map.says": {
+   "en": "How the answer changes across a range.",
+   "tr": "Cevap bir aralık boyunca nasıl değişir."
+  },
+  "study.type.optimise": {
+   "en": "The best one",
+   "tr": "En iyisi"
+  },
+  "study.type.optimise.says": {
+   "en": "The best design within the limits you set.",
+   "tr": "Koyduğun sınırlar içinde en iyi tasarım."
+  },
+  "study.type.regression": {
+   "en": "Did anything move",
+   "tr": "Bir şey değişti mi"
+  },
+  "study.type.regression.says": {
+   "en": "Whether your change moved the answer.",
+   "tr": "Yaptığın değişiklik cevabı oynattı mı."
+  },
+  "study.type.screen": {
+   "en": "What physics is needed",
+   "tr": "Hangi fizik gerekli"
+  },
+  "study.type.screen.says": {
+   "en": "Which physics this question needs at all.",
+   "tr": "Bu soru hangi fiziğe gerçekten ihtiyaç duyar."
+  },
+  "study.type.sensitivity": {
+   "en": "What matters most",
+   "tr": "En çok ne etkiliyor"
+  },
+  "study.type.sensitivity.says": {
+   "en": "Which inputs really move the answer.",
+   "tr": "Cevabı gerçekten hangi girdiler oynatır."
+  },
+  "study.type.sobol": {
+   "en": "What matters, together",
+   "tr": "Birlikte ne etkiliyor"
+  },
+  "study.type.sobol.says": {
+   "en": "How much of the answer's spread each input causes, alone and through the others.",
+   "tr": "Her girdi, tek başına ve ötekilerle birlikte, cevaptaki dağılımın ne kadarını yaratır."
+  },
+  "study.type.steady_state": {
+   "en": "Where it settles",
+   "tr": "Nerede dengelenir"
+  },
+  "study.type.steady_state.says": {
+   "en": "Where it ends up if nothing changes.",
+   "tr": "Hiçbir şey değişmezse nerede kalır."
+  },
+  "study.type.transient": {
+   "en": "Watch it over time",
+   "tr": "Zamanla izle"
+  },
+  "study.type.transient.says": {
+   "en": "What happens over the time you give.",
+   "tr": "Verdiğin süre boyunca ne olur."
+  },
+  "study.type.uncertainty": {
+   "en": "How sure the number is",
+   "tr": "Sayı ne kadar kesin"
+  },
+  "study.type.uncertainty.says": {
+   "en": "How unsure the answer is when the inputs are unsure.",
+   "tr": "Girdiler kesin değilken cevap ne kadar kesin."
+  },
+  "study.unit.day": {
+   "en": "days",
+   "tr": "gün"
+  },
+  "study.unit.day.one": {
+   "en": "day",
+   "tr": "gün"
+  },
+  "study.unit.day.other": {
+   "en": "days",
+   "tr": "gün"
+  },
+  "study.unit.h": {
+   "en": "hours",
+   "tr": "saat"
+  },
+  "study.unit.h.one": {
+   "en": "hour",
+   "tr": "saat"
+  },
+  "study.unit.h.other": {
+   "en": "hours",
+   "tr": "saat"
+  },
+  "study.unit.min": {
+   "en": "minutes",
+   "tr": "dakika"
+  },
+  "study.unit.min.one": {
+   "en": "minute",
+   "tr": "dakika"
+  },
+  "study.unit.min.other": {
+   "en": "minutes",
+   "tr": "dakika"
+  },
+  "study.unit.s": {
+   "en": "seconds",
+   "tr": "saniye"
+  },
+  "study.unit.s.one": {
+   "en": "second",
+   "tr": "saniye"
+  },
+  "study.unit.s.other": {
+   "en": "seconds",
+   "tr": "saniye"
+  },
+  "study.unit.year": {
+   "en": "years",
+   "tr": "yıl"
+  },
+  "study.unit.year.one": {
+   "en": "year",
+   "tr": "yıl"
+  },
+  "study.unit.year.other": {
+   "en": "years",
+   "tr": "yıl"
+  },
+  "study.vary.duration": {
+   "en": "How long it runs",
+   "tr": "Ne kadar sürdüğü"
+  },
+  "study.vary.effect": {
+   "en": "{effect} · {part}",
+   "tr": "{effect} · {part}"
+  },
+  "study.vary.effect.amount": {
+   "en": "{effect} {amount} {amount_unit} · {part}",
+   "tr": "{effect} {amount} {amount_unit} · {part}"
+  },
+  "study.vary.effect.shaped": {
+   "en": "{effect} {amount} {amount_unit}, {shape} · {part}",
+   "tr": "{effect} {amount} {amount_unit}, {shape} · {part}"
+  },
+  "study.vary.identical": {
+   "en": "Every run of this scan would carry the same inputs: {what} is not read by anything in the model as it stands, so the runs would all give one answer. Nothing was started.",
+   "tr": "Bu taramanın her koşusu aynı girdileri taşırdı: {what} modelde şu haliyle hiçbir şey tarafından okunmuyor, bu yüzden koşuların hepsi tek bir cevap verirdi. Hiçbir şey başlatılmadı."
+  },
+  "study.vary.identical.values": {
+   "en": "Every run of this scan would carry the same inputs: the values it visits are all the same. Nothing was started.",
+   "tr": "Bu taramanın her koşusu aynı girdileri taşırdı: uğradığı değerlerin hepsi aynı. Hiçbir şey başlatılmadı."
+  },
+  "study.vary.label": {
+   "en": "What varies",
+   "tr": "Ne değişsin"
+  },
+  "study.vary.not_one_entry": {
+   "en": "This effect is written once per part, and a varied value reaches only the first of them.",
+   "tr": "Bu etki her parçaya ayrı yazılıyor; değişen değer yalnız ilkine ulaşır."
+  },
+  "study.vary.runs": {
+   "en": "{count} runs.",
+   "tr": "{count} koşu."
+  },
+  "study.vary.runs.one": {
+   "en": "One run.",
+   "tr": "Bir koşu."
+  },
+  "study.vary.runs.other": {
+   "en": "{count} runs.",
+   "tr": "{count} koşu."
+  },
+  "study.vary.same_kind": {
+   "en": "Two effects of one kind cannot both vary: a varied value reaches only the first of a kind.",
+   "tr": "Aynı türden iki etki birlikte değişemez: değişen değer o türün yalnız ilkine ulaşır."
+  },
+  "study.vary.setting": {
+   "en": "{setting}: {value}",
+   "tr": "{setting}: {value}"
+  },
+  "study.vary.shared": {
+   "en": "{parts} holds another {effect} too: the two reach the computation as one summed curve, so a scan cannot move this one alone. Take the other one off, or scan a part that holds one.",
+   "tr": "{parts} başka bir {effect} daha taşıyor: ikisi hesaba tek bir toplam eğri olarak gider, bu yüzden bir tarama yalnız bunu değiştiremez. Ötekini kaldır ya da tek {effect} taşıyan bir parçayı tara."
+  },
+  "study.vary.stated": {
+   "en": "The value you gave for {quantity} in {part}",
+   "tr": "{part} içinde {quantity} için verdiğin değer"
+  },
+  "study.vary.twice": {
+   "en": "One effect can vary once.",
+   "tr": "Bir etki bir kez değişebilir."
+  },
+  "thought.bad_amounts": {
+   "en": "amounts is an object: each amount by name, with its value and unit.",
+   "tr": "amounts bir nesnedir: her miktar adıyla, değeri ve birimiyle."
+  },
+  "thought.bad_changes": {
+   "en": "`changes` is an object.",
+   "tr": "`changes` bir nesne olmalı."
+  },
+  "thought.bad_contact": {
+   "en": "A contact is named by its two parts.",
+   "tr": "Bir temas iki parçasıyla adlandırılır."
+  },
+  "thought.bad_limit": {
+   "en": "A limit is a sense with a value and a unit, a catalogue criterion, or none.",
+   "tr": "Sınır, değeri ve birimiyle bir yön, bir katalog ölçütü ya da hiçbiri olur."
+  },
+  "thought.bad_open": {
+   "en": "open names a row by its id.",
+   "tr": "open bir satırı kimliğiyle adlandırır."
+  },
+  "thought.bad_parts": {
+   "en": "Name at least one part.",
+   "tr": "En az bir parça adı ver."
+  },
+  "thought.bad_time": {
+   "en": "`time` names a shape.",
+   "tr": "`time` bir biçim adı taşır."
+  },
+  "thought.bad_vary": {
+   "en": "`vary` is a list.",
+   "tr": "`vary` bir liste olmalı."
+  },
+  "thought.bad_where": {
+   "en": "where names parts, or one part and one face.",
+   "tr": "where parçaları ya da bir parça ile bir yüzü adlandırır."
+  },
+  "thought.current.all": {
+   "en": "Every card is complete; the card you last stood on.",
+   "tr": "Bütün kartlar tamam; en son durduğun kart."
+  },
+  "thought.current.file": {
+   "en": "A study from a file opens on how it will be computed.",
+   "tr": "Dosyadan açılan çalışma, nasıl hesaplanacağını gösteren kartta açılır."
+  },
+  "thought.current.live": {
+   "en": "The first card that still needs something.",
+   "tr": "Hâlâ bir şey bekleyen ilk kart."
+  },
+  "thought.edit.failed": {
+   "en": "This change could not be made; nothing was changed.",
+   "tr": "Bu değişiklik yapılamadı; hiçbir şey değiştirilmedi."
+  },
+  "thought.effects.note": {
+   "en": "Whatever acts on it from outside goes here: how much, where, and how in time.",
+   "tr": "Dışarıdan ne etki ediyorsa buraya yaz: ne kadar, nerede, zamanla nasıl."
+  },
+  "thought.effects.title": {
+   "en": "What happens to it?",
+   "tr": "Ona ne oluyor?"
+  },
+  "thought.model.note": {
+   "en": "Each row is one thing that happens: in plain words, its real name, the solver that computes it and the numbers that decide the answer. Open a row to change it.",
+   "tr": "Her satır olan bir şeydir: düz sözle, gerçek adıyla, onu hesaplayan çözücü ve cevabı belirleyen sayılarla. Değiştirmek için satırı aç."
+  },
+  "thought.model.title": {
+   "en": "This is how it will be computed",
+   "tr": "Böyle hesaplanacak"
+  },
+  "thought.needs.goal": {
+   "en": "Add what you want to find out.",
+   "tr": "Ne öğrenmek istediğini ekle."
+  },
+  "thought.needs.rows": {
+   "en": "A row on this card still needs something.",
+   "tr": "Bu karttaki bir satır hâlâ bir şey bekliyor."
+  },
+  "thought.no_such_effect": {
+   "en": "There is no effect {effect}.",
+   "tr": "{effect} diye bir etki yok."
+  },
+  "thought.no_such_row": {
+   "en": "There is no row {row} on this card.",
+   "tr": "Bu kartta {row} diye bir satır yok."
+  },
+  "thought.param.missing": {
+   "en": "This change needs {names}.",
+   "tr": "Bu değişiklik şunları ister: {names}."
+  },
+  "thought.param.unknown": {
+   "en": "Not something this change takes: {names}. It takes {known}.",
+   "tr": "Bu değişiklik şunları almaz: {names}. Aldıkları: {known}."
+  },
+  "thought.question.note": {
+   "en": "Write your question in one sentence, then say what to look at and for how long.",
+   "tr": "Sorunu bir cümleyle yaz, sonra neye ve ne kadar süre bakılacağını seç."
+  },
+  "thought.question.title": {
+   "en": "What do you want to find out?",
+   "tr": "Ne öğrenmek istiyorsun?"
+  },
+  "thought.said.as_stated": {
+   "en": "Some of what acts on it in this file has no effect card of its own; it is kept as the file states it.",
+   "tr": "Bu dosyada etki eden şeylerin bir kısmının kendi etki satırı yok; dosyanın yazdığı gibi korunuyor."
+  },
+  "thought.said.as_stated.one": {
+   "en": "One thing that acts on it in this file has no effect card of its own; it is kept as the file states it.",
+   "tr": "Bu dosyada etki eden bir şeyin kendi etki satırı yok; dosyanın yazdığı gibi korunuyor."
+  },
+  "thought.said.as_stated.other": {
+   "en": "{count} things that act on it in this file have no effect card of their own; they are kept as the file states them.",
+   "tr": "Bu dosyada etki eden {count} şeyin kendi etki satırı yok; dosyanın yazdığı gibi korunuyor."
+  },
+  "thought.system.note": {
+   "en": "Describe your system part by part. Everything else is asked about these parts.",
+   "tr": "Sistemini parça parça anlat. Geri kalan her şey bu parçalar hakkında sorulur."
+  },
+  "thought.system.title": {
+   "en": "What is it made of?",
+   "tr": "Neyden oluşuyor?"
+  },
+  "time.constant": {
+   "en": "Constant",
+   "tr": "Hep aynı"
+  },
+  "time.decay": {
+   "en": "Decay",
+   "tr": "Sönüm"
+  },
+  "time.field.every": {
+   "en": "Every",
+   "tr": "Her"
+  },
+  "time.field.lasts": {
+   "en": "Lasts",
+   "tr": "Sürer"
+  },
+  "time.field.outside": {
+   "en": "Before and after",
+   "tr": "Öncesinde ve sonrasında"
+  },
+  "time.field.start": {
+   "en": "Starts",
+   "tr": "Başlar"
+  },
+  "time.field.table": {
+   "en": "Time and value, one pair per line",
+   "tr": "Zaman ve değer, her satıra bir çift"
+  },
+  "time.field.tau": {
+   "en": "Falls to a third in",
+   "tr": "Üçte birine iner"
+  },
+  "time.field.time_unit": {
+   "en": "Time in",
+   "tr": "Zaman birimi"
+  },
+  "time.not_for_kind": {
+   "en": "{kind} stays the same: it does not change in time here.",
+   "tr": "{kind} hep aynı kalır: burada zamanla değişmez."
+  },
+  "time.pulse": {
+   "en": "Pulse",
+   "tr": "Darbe"
+  },
+  "time.pulse.line": {
+   "en": "Pulse, {from} to {to} {to_unit}",
+   "tr": "Darbe, {from}-{to} {to_unit}"
+  },
+  "time.ramp": {
+   "en": "Ramp",
+   "tr": "Rampa"
+  },
+  "time.repeat": {
+   "en": "Repeating pulse",
+   "tr": "Tekrarlayan darbe"
+  },
+  "time.step": {
+   "en": "Step",
+   "tr": "Basamak"
+  },
+  "time.table": {
+   "en": "Table",
+   "tr": "Tablo"
+  },
+  "time.table.help": {
+   "en": "One row per line: a time and a value, separated by a comma, a semicolon, a tab or spaces (a decimal comma where the separator is not a comma). Read as straight lines between rows; before the first row and after the last, the nearest row's value.",
+   "tr": "Her satıra bir zaman ve bir değer: virgül, noktalı virgül, sekme ya da boşlukla ayrılmış (ayraç virgül değilse ondalık virgül olur). Satırlar arasında düz çizgi olarak okunur; ilk satırdan önce ve sondan sonra en yakın satırın değeri."
+  },
+  "time.table.row_unreadable": {
+   "en": "Row {row} does not read as a time and a value: {text}",
+   "tr": "{row}. satır bir zaman ve bir değer olarak okunmuyor: {text}"
+  },
+  "time.table.same_time": {
+   "en": "Two rows at {time}: the table is read as straight lines between rows, so a sudden jump needs two rows a little apart.",
+   "tr": "{time} anında iki satır var: tablo satırlar arasında düz çizgi olarak okunur, ani bir sıçrama birbirine yakın iki satır ister."
+  },
+  "time.table.too_few": {
+   "en": "A table needs at least two rows.",
+   "tr": "Bir tablo en az iki satır ister."
+  },
+  "time.table.unreadable": {
+   "en": "The table does not read: {why}.",
+   "tr": "Tablo okunamıyor: {why}."
+  },
+  "time.unit.day": {
+   "en": "days",
+   "tr": "gün"
+  },
+  "time.unit.h": {
+   "en": "hours",
+   "tr": "saat"
+  },
+  "time.unit.min": {
+   "en": "minutes",
+   "tr": "dakika"
+  },
+  "time.unit.s": {
+   "en": "seconds",
+   "tr": "saniye"
+  },
+  "trust.coupling.line": {
+   "en": "The solvers handed each other values {count} times; the most rounds one step took was {sweeps}.",
+   "tr": "Çözücüler birbirine {count} kez değer verdi; bir adımın aldığı en çok tur {sweeps}."
+  },
+  "trust.noise.line": {
+   "en": "{count} answers carry Monte Carlo noise: each is said with its spread.",
+   "tr": "{count} cevap Monte Carlo gürültüsü taşıyor: her biri yayılımıyla söylenir."
+  },
+  "vary.param.Cp": {
+   "en": "Power coefficient",
+   "tr": "Güç katsayısı"
+  },
+  "vary.param.Ct": {
+   "en": "Thrust coefficient",
+   "tr": "İtki katsayısı"
+  },
+  "vary.param.T_in": {
+   "en": "Inlet temperature",
+   "tr": "Giriş sıcaklığı"
+  },
+  "vary.param.air_density": {
+   "en": "Air density",
+   "tr": "Hava yoğunluğu"
+  },
+  "vary.param.ambient_temperature": {
+   "en": "Surroundings temperature",
+   "tr": "Çevre sıcaklığı"
+  },
+  "vary.param.amplitude_from": {
+   "en": "Amplitude driven by",
+   "tr": "Genliği belirleyen"
+  },
+  "vary.param.area": {
+   "en": "Area",
+   "tr": "Alan"
+  },
+  "vary.param.b": {
+   "en": "Basquin exponent",
+   "tr": "Basquin üssü"
+  },
+  "vary.param.batches": {
+   "en": "Batches",
+   "tr": "Paket sayısı"
+  },
+  "vary.param.cells": {
+   "en": "Cells",
+   "tr": "Hücre sayısı"
+  },
+  "vary.param.conductivity": {
+   "en": "Conductivity",
+   "tr": "İletkenlik"
+  },
+  "vary.param.cooled_face": {
+   "en": "The face a fluid flows against",
+   "tr": "Akışkanın değdiği yüz"
+  },
+  "vary.param.cp": {
+   "en": "Fluid specific heat",
+   "tr": "Akışkanın özgül ısısı"
+  },
+  "vary.param.cycles_per_second": {
+   "en": "Cycles per second",
+   "tr": "Saniyedeki çevrim"
+  },
+  "vary.param.geometry": {
+   "en": "Solved as",
+   "tr": "Şöyle çözülür"
+  },
+  "vary.param.gust_factor": {
+   "en": "Gust factor",
+   "tr": "Rüzgar hamlesi katsayısı"
+  },
+  "vary.param.h": {
+   "en": "Film coefficient",
+   "tr": "Film katsayısı"
+  },
+  "vary.param.inactive": {
+   "en": "Batches not counted",
+   "tr": "Sayılmayan paketler"
+  },
+  "vary.param.k": {
+   "en": "Conductivity",
+   "tr": "İletkenlik"
+  },
+  "vary.param.length": {
+   "en": "Length",
+   "tr": "Uzunluk"
+  },
+  "vary.param.mass_flow": {
+   "en": "Mass flow",
+   "tr": "Kütle debisi"
+  },
+  "vary.param.mesh_size": {
+   "en": "Mesh size",
+   "tr": "Ağ boyutu"
+  },
+  "vary.param.min_quality": {
+   "en": "Lowest mesh quality allowed",
+   "tr": "İzin verilen en düşük ağ kalitesi"
+  },
+  "vary.param.mode": {
+   "en": "Loses heat by",
+   "tr": "Isıyı şununla kaybeder"
+  },
+  "vary.param.order_fuel": {
+   "en": "Order in fuel",
+   "tr": "Yakıttaki mertebe"
+  },
+  "vary.param.order_oxidiser": {
+   "en": "Order in oxidiser",
+   "tr": "Oksitleyicideki mertebe"
+  },
+  "vary.param.oxidiser": {
+   "en": "Oxidiser",
+   "tr": "Oksitleyici"
+  },
+  "vary.param.oxidiser_per_fuel": {
+   "en": "Oxidiser per fuel",
+   "tr": "Yakıt başına oksitleyici"
+  },
+  "vary.param.particles": {
+   "en": "Particles per batch",
+   "tr": "Paket başına parçacık"
+  },
+  "vary.param.product": {
+   "en": "Product",
+   "tr": "Ürün"
+  },
+  "vary.param.product_per_fuel": {
+   "en": "Product per fuel",
+   "tr": "Yakıt başına ürün"
+  },
+  "vary.param.rated_power": {
+   "en": "Rated power",
+   "tr": "Anma gücü"
+  },
+  "vary.param.rotor_diameter": {
+   "en": "Rotor diameter",
+   "tr": "Rotor çapı"
+  },
+  "vary.param.section_area": {
+   "en": "Section area",
+   "tr": "Kesit alanı"
+  },
+  "vary.param.seed": {
+   "en": "Random seed",
+   "tr": "Rastgele tohum"
+  },
+  "vary.param.sigma_f": {
+   "en": "Fatigue strength coefficient",
+   "tr": "Yorulma dayanım katsayısı"
+  },
+  "vary.param.source_rate": {
+   "en": "Source rate",
+   "tr": "Kaynak hızı"
+  },
+  "vary.param.timeout": {
+   "en": "Time allowed",
+   "tr": "İzin verilen süre"
+  },
+  "vary.param.turbulence_intensity": {
+   "en": "Ambient turbulence",
+   "tr": "Ortam türbülansı"
+  },
+  "vary.param.wake_decay": {
+   "en": "Wake decay",
+   "tr": "İz sönümü"
+  },
+  "vary.param.wind_axis": {
+   "en": "Wind along",
+   "tr": "Rüzgar yönü"
+  },
+  "vary.param.wind_speed": {
+   "en": "Free-stream wind speed",
+   "tr": "Serbest akış rüzgar hızı"
+  }
+ }
+}

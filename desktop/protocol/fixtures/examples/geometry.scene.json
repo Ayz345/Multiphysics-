@@ -1,0 +1,80 @@
+{
+ "request": {
+  "jsonrpc": "2.0",
+  "id": 8,
+  "method": "geometry.scene"
+ },
+ "response": {
+  "jsonrpc": "2.0",
+  "id": 8,
+  "result": {
+   "bodies": [
+    {
+     "name": "Body 1",
+     "described_as": null,
+     "shape": "box",
+     "unit": "cm",
+     "params": {
+      "half_x": 5.0,
+      "half_y": 5.0,
+      "half_z": 5.0
+     },
+     "size": {
+      "x": 10.0,
+      "y": 10.0,
+      "z": 10.0
+     },
+     "size_m": {
+      "x": 0.1,
+      "y": 0.1,
+      "z": 0.1
+     },
+     "extent_m": [
+      0.05,
+      0.05,
+      0.05
+     ],
+     "position": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 1.0,
+      "unit": "cm"
+     },
+     "centre_m": [
+      0.0,
+      0.0,
+      0.01
+     ],
+     "mother": "World",
+     "rotation": null,
+     "repeat": null,
+     "filled": false,
+     "emptied": false,
+     "matter": null,
+     "colour": null,
+     "temperature_K": 293.15,
+     "fixed_temperature": false,
+     "editable": true,
+     "repeat_of": null,
+     "repeat_index": null,
+     "edit_name": "Body 1",
+     "own_rotation": null,
+     "instance_turn": null,
+     "volume_m3": 0.0010000000000000002,
+     "said": []
+    }
+   ],
+   "contacts": [],
+   "world": {
+    "half_x": 1.0,
+    "half_y": 1.0,
+    "half_z": 1.0,
+    "unit": "m",
+    "material": "G4_AIR"
+   },
+   "stated_interfaces": [],
+   "repeated_parts": [],
+   "said": []
+  }
+ }
+}

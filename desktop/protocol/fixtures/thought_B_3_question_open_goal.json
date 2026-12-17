@@ -1,0 +1,1211 @@
+{
+ "_from": "service/tools/capture_thought.py (the running service, in process; pinned by tests/test_thought.py)",
+ "_story": "B",
+ "_state": "Question, the second goal open",
+ "request": {
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "thought.card",
+  "params": {
+   "card": "question",
+   "open": {
+    "row": "goal:g2"
+   }
+  }
+ },
+ "result": {
+  "card": {
+   "id": "question",
+   "title": {
+    "key": "thought.question.title",
+    "text": "What do you want to find out?",
+    "source": "app"
+   },
+   "note": {
+    "key": "thought.question.note",
+    "text": "Write your question in one sentence, then say what to look at and for how long.",
+    "source": "app"
+   },
+   "assumptions": [],
+   "rows": [
+    {
+     "id": "sentence",
+     "kind": "sentence",
+     "name": {
+      "key": "question.sentence.label",
+      "text": "Your question (it becomes the title and the line over the answer)",
+      "source": "app"
+     },
+     "line": {
+      "key": null,
+      "text": "Does cell B run away, and does it drag its neighbours with it?",
+      "source": "study"
+     },
+     "pills": [],
+     "status": "ok",
+     "refusal": null,
+     "highlight": {
+      "parts": [],
+      "face": null
+     },
+     "can_remove": false,
+     "form": null,
+     "optional": {
+      "key": "question.sentence.optional",
+      "text": "optional",
+      "source": "app"
+     },
+     "marks": {
+      "action": null,
+      "waiting": 0,
+      "proposed": 0,
+      "defaults": 0,
+      "estimates": 0,
+      "text": null
+     }
+    },
+    {
+     "id": "goal:g1",
+     "kind": "goal",
+     "name": {
+      "key": "goal.name",
+      "text": "Goal 1",
+      "source": "app",
+      "args": {
+       "n": 1
+      }
+     },
+     "line": {
+      "key": "goal.line.plain",
+      "text": "temperature in Hücre B · at most 150 °C",
+      "source": "app",
+      "args": {
+       "quantity": "temperature",
+       "quantity_id": "temperature",
+       "where": [
+        "Hücre B"
+       ],
+       "limit": "at most 150 °C",
+       "limit_key": "goal.limit.not_above",
+       "limit_args": {
+        "value": 150,
+        "value_unit": "C"
+       },
+       "goal": 1
+      }
+     },
+     "pills": [
+      {
+       "id": "limit",
+       "text": {
+        "key": "goal.limit.not_above",
+        "text": "at most 150 °C",
+        "source": "app",
+        "args": {
+         "value": 150,
+         "value_unit": "C"
+        },
+        "shown": {
+         "value": "150"
+        }
+       },
+       "opens": "limit",
+       "tone": "plain"
+      },
+      {
+       "id": "form",
+       "text": {
+        "key": "goal.form.pill.number_over_time",
+        "text": "Number and curve",
+        "source": "app"
+       },
+       "opens": "form",
+       "tone": "plain"
+      }
+     ],
+     "status": "ok",
+     "refusal": null,
+     "highlight": {
+      "parts": [
+       "Hücre B"
+      ],
+      "face": null
+     },
+     "can_remove": true,
+     "form": null,
+     "goal": {
+      "id": "g1",
+      "quantity": "temperature",
+      "where": [
+       "Hücre B"
+      ],
+      "which": null,
+      "reduce": "",
+      "when": "peak",
+      "limit": {
+       "sense": "not_above",
+       "value": 423.15
+      },
+      "against": null,
+      "forms": [
+       "number",
+       "over_time"
+      ]
+     },
+     "assumed": false,
+     "proposed": null,
+     "said": null,
+     "marks": {
+      "action": null,
+      "waiting": 0,
+      "proposed": 0,
+      "defaults": 2,
+      "estimates": 0,
+      "text": null
+     }
+    },
+    {
+     "id": "goal:g2",
+     "kind": "goal",
+     "name": {
+      "key": "goal.name",
+      "text": "Goal 2",
+      "source": "app",
+      "args": {
+       "n": 2
+      }
+     },
+     "line": {
+      "key": "goal.line.plain",
+      "text": "temperature in Hücre A · at most 80 °C",
+      "source": "app",
+      "args": {
+       "quantity": "temperature",
+       "quantity_id": "temperature",
+       "where": [
+        "Hücre A"
+       ],
+       "limit": "at most 80 °C",
+       "limit_key": "goal.limit.not_above",
+       "limit_args": {
+        "value": 80,
+        "value_unit": "C"
+       },
+       "goal": 2
+      }
+     },
+     "pills": [
+      {
+       "id": "limit",
+       "text": {
+        "key": "goal.limit.not_above",
+        "text": "at most 80 °C",
+        "source": "app",
+        "args": {
+         "value": 80,
+         "value_unit": "C"
+        },
+        "shown": {
+         "value": "80"
+        }
+       },
+       "opens": "limit",
+       "tone": "plain"
+      },
+      {
+       "id": "form",
+       "text": {
+        "key": "goal.form.pill.number_over_time",
+        "text": "Number and curve",
+        "source": "app"
+       },
+       "opens": "form",
+       "tone": "plain"
+      }
+     ],
+     "status": "ok",
+     "refusal": null,
+     "highlight": {
+      "parts": [
+       "Hücre A"
+      ],
+      "face": null
+     },
+     "can_remove": true,
+     "form": {
+      "sections": [
+       {
+        "id": "goal",
+        "label": null,
+        "fields": [
+         {
+          "id": "quantity",
+          "label": {
+           "key": "goal.field.quantity",
+           "text": "What",
+           "source": "app"
+          },
+          "kind": "quantity",
+          "value": "temperature",
+          "unit": "K",
+          "units": [
+           "K",
+           "°C"
+          ],
+          "default": null,
+          "required": false,
+          "assumed": false,
+          "from": "you",
+          "hint": null,
+          "help": null,
+          "minimum": null,
+          "maximum": null,
+          "choices": null,
+          "suggested": [
+           "temperature",
+           "moles",
+           "stress_vm"
+          ],
+          "search": "catalog.search",
+          "search_kind": "quantity",
+          "source": "stated"
+         },
+         {
+          "id": "where",
+          "label": {
+           "key": "goal.field.where",
+           "text": "Where",
+           "source": "app"
+          },
+          "kind": "parts",
+          "value": [
+           "Hücre A"
+          ],
+          "unit": null,
+          "units": [],
+          "default": null,
+          "required": false,
+          "assumed": false,
+          "from": "you",
+          "hint": null,
+          "help": null,
+          "minimum": null,
+          "maximum": null,
+          "choices": [
+           {
+            "id": "Hücre A",
+            "label": {
+             "key": null,
+             "text": "Hücre A",
+             "source": "study"
+            }
+           },
+           {
+            "id": "Bariyer AB",
+            "label": {
+             "key": null,
+             "text": "Bariyer AB",
+             "source": "study"
+            }
+           },
+           {
+            "id": "Hücre B",
+            "label": {
+             "key": null,
+             "text": "Hücre B",
+             "source": "study"
+            }
+           },
+           {
+            "id": "Bariyer BC",
+            "label": {
+             "key": null,
+             "text": "Bariyer BC",
+             "source": "study"
+            }
+           },
+           {
+            "id": "Hücre C",
+            "label": {
+             "key": null,
+             "text": "Hücre C",
+             "source": "study"
+            }
+           }
+          ],
+          "anywhere": {
+           "key": "goal.where.anywhere",
+           "text": "anywhere",
+           "source": "app"
+          },
+          "source": "stated"
+         },
+         {
+          "id": "which",
+          "label": {
+           "key": "goal.field.which",
+           "text": "Which value",
+           "source": "app"
+          },
+          "kind": "choice",
+          "value": null,
+          "unit": null,
+          "units": [],
+          "default": null,
+          "required": false,
+          "assumed": false,
+          "from": "you",
+          "hint": null,
+          "help": null,
+          "minimum": null,
+          "maximum": null,
+          "choices": [
+           {
+            "id": "none",
+            "label": {
+             "key": "goal.which.none",
+             "text": "its one value",
+             "source": "app"
+            },
+            "real": null,
+            "available": true,
+            "why_not": null,
+            "takes": null,
+            "chosen": true
+           },
+           {
+            "id": "max",
+            "label": {
+             "key": "goal.which.max",
+             "text": "highest",
+             "source": "app"
+            },
+            "real": {
+             "key": null,
+             "text": "the largest value",
+             "source": "core",
+             "from": "g4reduce.Reduction.describe"
+            },
+            "available": false,
+            "why_not": {
+             "key": "goal.which.one_value",
+             "text": "Heat is solved here as one temperature per part: the part has one value, so there is nothing to take the highest of.",
+             "source": "app"
+            },
+            "takes": "face (optional)",
+            "chosen": false
+           },
+           {
+            "id": "min",
+            "label": {
+             "key": "goal.which.min",
+             "text": "lowest",
+             "source": "app"
+            },
+            "real": {
+             "key": null,
+             "text": "the smallest value",
+             "source": "core",
+             "from": "g4reduce.Reduction.describe"
+            },
+            "available": false,
+            "why_not": {
+             "key": "goal.which.one_value",
+             "text": "Heat is solved here as one temperature per part: the part has one value, so there is nothing to take the highest of.",
+             "source": "app"
+            },
+            "takes": "face (optional)",
+            "chosen": false
+           },
+           {
+            "id": "volume_mean",
+            "label": {
+             "key": "goal.which.volume_mean",
+             "text": "average by volume",
+             "source": "app"
+            },
+            "real": {
+             "key": null,
+             "text": "the mean by volume",
+             "source": "core",
+             "from": "g4reduce.Reduction.describe"
+            },
+            "available": false,
+            "why_not": {
+             "key": "goal.which.one_value",
+             "text": "Heat is solved here as one temperature per part: the part has one value, so there is nothing to take the highest of.",
+             "source": "app"
+            },
+            "takes": null,
+            "chosen": false
+           },
+           {
+            "id": "surface_mean",
+            "label": {
+             "key": "goal.which.surface_mean",
+             "text": "average over a face",
+             "source": "app"
+            },
+            "real": {
+             "key": null,
+             "text": "the mean by area",
+             "source": "core",
+             "from": "g4reduce.Reduction.describe"
+            },
+            "available": false,
+            "why_not": {
+             "key": "goal.which.one_value",
+             "text": "Heat is solved here as one temperature per part: the part has one value, so there is nothing to take the highest of.",
+             "source": "app"
+            },
+            "takes": "face",
+            "chosen": false
+           },
+           {
+            "id": "probe",
+            "label": {
+             "key": "goal.which.probe",
+             "text": "at a point",
+             "source": "app"
+            },
+            "real": {
+             "key": null,
+             "text": "the value at (0, 0, 0) m, by linear-cell-interpolation",
+             "source": "core",
+             "from": "g4reduce.Reduction.describe"
+            },
+            "available": false,
+            "why_not": {
+             "key": "goal.which.one_value",
+             "text": "Heat is solved here as one temperature per part: the part has one value, so there is nothing to take the highest of.",
+             "source": "app"
+            },
+            "takes": "point_m",
+            "chosen": false
+           },
+           {
+            "id": "mean",
+            "label": {
+             "key": "goal.which.mean",
+             "text": "average",
+             "source": "app"
+            },
+            "real": {
+             "key": null,
+             "text": "the mean by measure",
+             "source": "core",
+             "from": "g4reduce.Reduction.describe"
+            },
+            "available": false,
+            "why_not": {
+             "key": "goal.which.one_value",
+             "text": "Heat is solved here as one temperature per part: the part has one value, so there is nothing to take the highest of.",
+             "source": "app"
+            },
+            "takes": null,
+            "chosen": false
+           },
+           {
+            "id": "sum",
+            "label": {
+             "key": "goal.which.sum",
+             "text": "total",
+             "source": "app"
+            },
+            "real": {
+             "key": null,
+             "text": "the total",
+             "source": "core",
+             "from": "g4reduce.Reduction.describe"
+            },
+            "available": false,
+            "why_not": {
+             "key": "B2.reduce.no_sum",
+             "source": "app",
+             "from": "g4reduce (module rule)",
+             "text": "A value at each place is not summed: the sum of values at places is not a quantity of anything."
+            },
+            "takes": null,
+            "chosen": false
+           },
+           {
+            "id": "fraction_above",
+            "label": {
+             "key": "goal.which.fraction_above",
+             "text": "share above a value",
+             "source": "app"
+            },
+            "real": {
+             "key": null,
+             "text": "the share of the body over the limit of its criterion",
+             "source": "core",
+             "from": "g4reduce.Reduction.describe"
+            },
+            "available": false,
+            "why_not": {
+             "key": "goal.which.one_value",
+             "text": "Heat is solved here as one temperature per part: the part has one value, so there is nothing to take the highest of.",
+             "source": "app"
+            },
+            "takes": "limit",
+            "chosen": false
+           },
+           {
+            "id": "volume_above",
+            "label": {
+             "key": "goal.which.volume_above",
+             "text": "volume above a value",
+             "source": "app"
+            },
+            "real": {
+             "key": null,
+             "text": "the volume of the body over the limit of its criterion",
+             "source": "core",
+             "from": "g4reduce.Reduction.describe"
+            },
+            "available": false,
+            "why_not": {
+             "key": "goal.which.one_value",
+             "text": "Heat is solved here as one temperature per part: the part has one value, so there is nothing to take the highest of.",
+             "source": "app"
+            },
+            "takes": "limit",
+            "chosen": false
+           }
+          ],
+          "source": "default"
+         },
+         {
+          "id": "when",
+          "label": {
+           "key": "goal.field.when",
+           "text": "When",
+           "source": "app"
+          },
+          "kind": "choice",
+          "value": "peak",
+          "unit": null,
+          "units": [],
+          "default": null,
+          "required": false,
+          "assumed": false,
+          "from": "you",
+          "hint": null,
+          "help": null,
+          "minimum": null,
+          "maximum": null,
+          "choices": [
+           {
+            "id": "peak",
+            "label": {
+             "key": "goal.when.peak",
+             "text": "its peak over the run",
+             "source": "app"
+            }
+           },
+           {
+            "id": "end",
+            "label": {
+             "key": "goal.when.end",
+             "text": "at the end",
+             "source": "app"
+            }
+           }
+          ],
+          "source": "default"
+         },
+         {
+          "id": "limit",
+          "label": {
+           "key": "goal.field.limit",
+           "text": "Limit",
+           "source": "app"
+          },
+          "kind": "limit",
+          "value": {
+           "sense": "not_above",
+           "value": 80.0,
+           "unit": "C"
+          },
+          "unit": "K",
+          "units": [
+           "K",
+           "°C"
+          ],
+          "default": null,
+          "required": false,
+          "assumed": false,
+          "from": "you",
+          "hint": null,
+          "help": {
+           "key": "goal.limit.note",
+           "text": "A limit does not change the calculation: the answer says whether it was kept, and if not, when and in which part it was passed.",
+           "source": "app"
+          },
+          "minimum": null,
+          "maximum": null,
+          "choices": [
+           {
+            "id": "none",
+            "label": {
+             "key": "goal.limit.none",
+             "text": "No limit",
+             "source": "app"
+            }
+           },
+           {
+            "id": "not_above",
+            "label": {
+             "key": "goal.limit.choice.not_above",
+             "text": "Must stay under",
+             "source": "app"
+            }
+           },
+           {
+            "id": "not_below",
+            "label": {
+             "key": "goal.limit.choice.not_below",
+             "text": "Must stay above",
+             "source": "app"
+            }
+           },
+           {
+            "id": "catalogue",
+            "label": {
+             "key": "goal.limit.choice.catalogue",
+             "text": "A criterion from the catalogue",
+             "source": "app"
+            },
+            "criteria": [
+             {
+              "id": "melt_generic",
+              "label": {
+               "key": null,
+               "text": "Melting point",
+               "source": "core",
+               "from": "g4catalog.Criterion.label"
+              },
+              "quantity": "temperature",
+              "compare": "max",
+              "value": 1700.0,
+              "unit": "K",
+              "describe": {
+               "key": null,
+               "text": "temperature must stay below 1700 K",
+               "source": "core",
+               "from": "g4catalog.Criterion.describe"
+              },
+              "applies_to": {
+               "key": null,
+               "text": "structural steel",
+               "source": "core",
+               "from": "g4catalog.Criterion.applies_to"
+              },
+              "source": {
+               "key": null,
+               "text": "placeholder - replace with the value for your alloy",
+               "source": "core",
+               "from": "g4catalog.Criterion.source"
+              },
+              "validity": {
+               "key": null,
+               "text": "pure melting point, ignores eutectics with neighbours",
+               "source": "core",
+               "from": "g4catalog.Criterion.validity"
+              },
+              "placeholder": true,
+              "placeholder_says": {
+               "key": "B3.placeholder",
+               "text": "This is a placeholder - write your own value.",
+               "source": "app"
+              }
+             }
+            ]
+           }
+          ],
+          "start": {
+           "value": 20.0,
+           "unit": "C"
+          },
+          "source": "stated"
+         },
+         {
+          "id": "forms",
+          "label": {
+           "key": "goal.field.form",
+           "text": "Show it as",
+           "source": "app"
+          },
+          "kind": "checklist",
+          "value": [
+           "number",
+           "over_time"
+          ],
+          "unit": null,
+          "units": [],
+          "default": null,
+          "required": false,
+          "assumed": false,
+          "from": "you",
+          "hint": null,
+          "help": null,
+          "minimum": null,
+          "maximum": null,
+          "choices": [
+           {
+            "id": "number",
+            "label": {
+             "key": "goal.form.number",
+             "text": "a number",
+             "source": "app"
+            },
+            "available": true,
+            "why_not": null
+           },
+           {
+            "id": "over_time",
+            "label": {
+             "key": "goal.form.over_time",
+             "text": "how it moves in time",
+             "source": "app"
+            },
+            "available": true,
+            "why_not": null
+           },
+           {
+            "id": "through_part",
+            "label": {
+             "key": "goal.form.through_part",
+             "text": "how it spreads through the part",
+             "source": "app"
+            },
+            "available": true,
+            "why_not": null
+           }
+          ],
+          "source": "stated"
+         }
+        ]
+       }
+      ],
+      "focus": "quantity"
+     },
+     "goal": {
+      "id": "g2",
+      "quantity": "temperature",
+      "where": [
+       "Hücre A"
+      ],
+      "which": null,
+      "reduce": "",
+      "when": "peak",
+      "limit": {
+       "sense": "not_above",
+       "value": 353.15
+      },
+      "against": null,
+      "forms": [
+       "number",
+       "over_time"
+      ]
+     },
+     "assumed": false,
+     "proposed": null,
+     "said": {
+      "key": "goal.split",
+      "text": "Goal 2 was over Hücre A, Hücre C, which hold one value each: it is now one goal per part, each with its own number.",
+      "source": "app",
+      "args": {
+       "n": 2,
+       "parts": [
+        "Hücre A",
+        "Hücre C"
+       ]
+      }
+     },
+     "marks": {
+      "action": null,
+      "waiting": 0,
+      "proposed": 0,
+      "defaults": 2,
+      "estimates": 0,
+      "text": null
+     }
+    },
+    {
+     "id": "goal:g3",
+     "kind": "goal",
+     "name": {
+      "key": "goal.name",
+      "text": "Goal 3",
+      "source": "app",
+      "args": {
+       "n": 3
+      }
+     },
+     "line": {
+      "key": "goal.line.plain",
+      "text": "temperature in Hücre C · at most 80 °C",
+      "source": "app",
+      "args": {
+       "quantity": "temperature",
+       "quantity_id": "temperature",
+       "where": [
+        "Hücre C"
+       ],
+       "limit": "at most 80 °C",
+       "limit_key": "goal.limit.not_above",
+       "limit_args": {
+        "value": 80,
+        "value_unit": "C"
+       },
+       "goal": 3
+      }
+     },
+     "pills": [
+      {
+       "id": "limit",
+       "text": {
+        "key": "goal.limit.not_above",
+        "text": "at most 80 °C",
+        "source": "app",
+        "args": {
+         "value": 80,
+         "value_unit": "C"
+        },
+        "shown": {
+         "value": "80"
+        }
+       },
+       "opens": "limit",
+       "tone": "plain"
+      },
+      {
+       "id": "form",
+       "text": {
+        "key": "goal.form.pill.number_over_time",
+        "text": "Number and curve",
+        "source": "app"
+       },
+       "opens": "form",
+       "tone": "plain"
+      }
+     ],
+     "status": "ok",
+     "refusal": null,
+     "highlight": {
+      "parts": [
+       "Hücre C"
+      ],
+      "face": null
+     },
+     "can_remove": true,
+     "form": null,
+     "goal": {
+      "id": "g3",
+      "quantity": "temperature",
+      "where": [
+       "Hücre C"
+      ],
+      "which": null,
+      "reduce": "",
+      "when": "peak",
+      "limit": {
+       "sense": "not_above",
+       "value": 353.15
+      },
+      "against": null,
+      "forms": [
+       "number",
+       "over_time"
+      ]
+     },
+     "assumed": false,
+     "proposed": null,
+     "said": {
+      "key": "goal.split",
+      "text": "Goal 2 was over Hücre A, Hücre C, which hold one value each: it is now one goal per part, each with its own number.",
+      "source": "app",
+      "args": {
+       "n": 2,
+       "parts": [
+        "Hücre A",
+        "Hücre C"
+       ]
+      }
+     },
+     "marks": {
+      "action": null,
+      "waiting": 0,
+      "proposed": 0,
+      "defaults": 3,
+      "estimates": 0,
+      "text": null
+     }
+    },
+    {
+     "id": "add_goal",
+     "kind": "add",
+     "name": {
+      "key": "add.goal",
+      "text": "Goal",
+      "source": "app"
+     },
+     "line": null,
+     "pills": [],
+     "status": "ok",
+     "refusal": null,
+     "highlight": {
+      "parts": [],
+      "face": null
+     },
+     "can_remove": false,
+     "form": null,
+     "marks": {
+      "action": null,
+      "waiting": 0,
+      "proposed": 0,
+      "defaults": 0,
+      "estimates": 0,
+      "text": null
+     }
+    },
+    {
+     "id": "study",
+     "kind": "study",
+     "name": {
+      "key": "study.name",
+      "text": "Duration and kind",
+      "source": "app"
+     },
+     "line": {
+      "key": "study.line",
+      "text": "Watch it over time · 30 min",
+      "source": "app",
+      "args": {
+       "type": "Watch it over time",
+       "type_key": "study.type.transient",
+       "type_id": "transient",
+       "duration": 30,
+       "duration_unit": "min"
+      },
+      "shown": {
+       "duration": "30"
+      }
+     },
+     "pills": [
+      {
+       "id": "seconds",
+       "text": {
+        "key": "study.seconds",
+        "text": "(1800 s)",
+        "source": "app",
+        "args": {
+         "seconds": 1800,
+         "seconds_unit": "s"
+        },
+        "shown": {
+         "seconds": "1800"
+        }
+       },
+       "opens": null,
+       "tone": "muted"
+      }
+     ],
+     "status": "ok",
+     "refusal": null,
+     "highlight": {
+      "parts": [],
+      "face": null
+     },
+     "can_remove": false,
+     "form": null,
+     "marks": {
+      "action": null,
+      "waiting": 0,
+      "proposed": 0,
+      "defaults": 0,
+      "estimates": 0,
+      "text": null
+     }
+    }
+   ],
+   "add": [],
+   "complete": true,
+   "needs": null,
+   "open": {
+    "row": "goal:g2",
+    "section": null
+   },
+   "all_data": {
+    "key": "goal.all_data",
+    "text": "Every run keeps all the data it computes; this only orders the answer.",
+    "source": "app"
+   }
+  },
+  "flow": {
+   "version": "thought/1",
+   "rail": [
+    {
+     "id": "system",
+     "label": {
+      "key": "rail.system",
+      "text": "System",
+      "source": "app"
+     },
+     "state": "done"
+    },
+    {
+     "id": "effects",
+     "label": {
+      "key": "rail.effects",
+      "text": "Effects",
+      "source": "app"
+     },
+     "state": "done"
+    },
+    {
+     "id": "question",
+     "label": {
+      "key": "rail.question",
+      "text": "Question",
+      "source": "app"
+     },
+     "state": "done"
+    },
+    {
+     "id": "model",
+     "label": {
+      "key": "rail.model",
+      "text": "Model",
+      "source": "app"
+     },
+     "state": "here"
+    },
+    {
+     "id": "answer",
+     "label": {
+      "key": "rail.answer",
+      "text": "Answer",
+      "source": "app"
+     },
+     "state": "later"
+    }
+   ],
+   "cards": [
+    {
+     "id": "system",
+     "title": {
+      "key": "thought.system.title",
+      "text": "What is it made of?",
+      "source": "app"
+     },
+     "label": {
+      "key": "rail.system",
+      "text": "System",
+      "source": "app"
+     },
+     "reached": true,
+     "complete": true,
+     "needs": null,
+     "pending": {
+      "proposed": 0,
+      "waiting": 0
+     }
+    },
+    {
+     "id": "effects",
+     "title": {
+      "key": "thought.effects.title",
+      "text": "What happens to it?",
+      "source": "app"
+     },
+     "label": {
+      "key": "rail.effects",
+      "text": "Effects",
+      "source": "app"
+     },
+     "reached": true,
+     "complete": true,
+     "needs": null,
+     "pending": {
+      "proposed": 0,
+      "waiting": 0
+     }
+    },
+    {
+     "id": "question",
+     "title": {
+      "key": "thought.question.title",
+      "text": "What do you want to find out?",
+      "source": "app"
+     },
+     "label": {
+      "key": "rail.question",
+      "text": "Question",
+      "source": "app"
+     },
+     "reached": true,
+     "complete": true,
+     "needs": null,
+     "pending": {
+      "proposed": 0,
+      "waiting": 0
+     }
+    },
+    {
+     "id": "model",
+     "title": {
+      "key": "thought.model.title",
+      "text": "This is how it will be computed",
+      "source": "app"
+     },
+     "label": {
+      "key": "rail.model",
+      "text": "Model",
+      "source": "app"
+     },
+     "reached": false,
+     "complete": false,
+     "needs": {
+      "key": "model.needs.resolve",
+      "text": "The model is worked out when you come here.",
+      "source": "app"
+     },
+     "pending": {
+      "proposed": 0,
+      "waiting": 0
+     }
+    }
+   ],
+   "current": "model",
+   "current_rule": {
+    "key": "thought.current.live",
+    "text": "The first card that still needs something.",
+    "source": "app"
+   },
+   "title": {
+    "key": null,
+    "text": "Does cell B run away, and does it drag its neighbours with…",
+    "source": "you"
+   },
+   "resolved": false,
+   "opened_as": "new",
+   "pending": {
+    "confirm": 0,
+    "confirm_fields": 0,
+    "waiting": 0
+   },
+   "file": {
+    "path": null,
+    "has_path": false,
+    "writable": false,
+    "not_writable_because": null,
+    "copy_of": null,
+    "opened_as_copy": false,
+    "copy_words": null
+   },
+   "said_on_load": []
+  }
+ }
+}

@@ -1,0 +1,658 @@
+{
+ "_from": "service/tools/capture_thought.py (the running service, in process; pinned by tests/test_thought.py)",
+ "_story": "B",
+ "_state": "System, what removing Hücre C would change, asked before it is done (dry_run): nothing is written",
+ "request": {
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "part.remove",
+  "params": {
+   "part": "Hücre C",
+   "dry_run": true
+  }
+ },
+ "result": {
+  "card": {
+   "id": "system",
+   "title": {
+    "key": "thought.system.title",
+    "text": "What is it made of?",
+    "source": "app"
+   },
+   "note": {
+    "key": "thought.system.note",
+    "text": "Describe your system part by part. Everything else is asked about these parts.",
+    "source": "app"
+   },
+   "assumptions": [],
+   "rows": [
+    {
+     "id": "part:Hücre A",
+     "kind": "part",
+     "name": {
+      "key": null,
+      "text": "Hücre A",
+      "source": "study"
+     },
+     "line": {
+      "key": "part.line.box",
+      "text": "Box, 6.2 × 12.5 × 15 cm, Li-ion cell mix, 20 °C",
+      "source": "app",
+      "args": {
+       "x": 6.2,
+       "x_unit": "cm",
+       "y": 12.5,
+       "y_unit": "cm",
+       "z": 15,
+       "z_unit": "cm",
+       "material": "Li-ion cell mix",
+       "material_id": "Li-ion cell mix",
+       "temperature": 20,
+       "temperature_unit": "C",
+       "part": "Hücre A"
+      },
+      "shown": {
+       "x": "6.2",
+       "y": "12.5",
+       "z": "15",
+       "temperature": "20"
+      }
+     },
+     "pills": [],
+     "status": "ok",
+     "refusal": null,
+     "highlight": {
+      "parts": [
+       "Hücre A"
+      ],
+      "face": null
+     },
+     "can_remove": true,
+     "form": null,
+     "shape": "box",
+     "editable": true,
+     "place": null,
+     "place_line": null,
+     "marks": {
+      "action": null,
+      "waiting": 0,
+      "proposed": 0,
+      "defaults": 4,
+      "estimates": 1,
+      "text": null
+     }
+    },
+    {
+     "id": "part:Bariyer AB",
+     "kind": "part",
+     "name": {
+      "key": null,
+      "text": "Bariyer AB",
+      "source": "study"
+     },
+     "line": {
+      "key": "part.line.box",
+      "text": "Box, 0.3 × 12.5 × 15 cm, PTFE (Teflon), 20 °C",
+      "source": "app",
+      "args": {
+       "x": 0.3,
+       "x_unit": "cm",
+       "y": 12.5,
+       "y_unit": "cm",
+       "z": 15,
+       "z_unit": "cm",
+       "material": "PTFE (Teflon)",
+       "material_id": "PTFE (Teflon)",
+       "temperature": 20,
+       "temperature_unit": "C",
+       "part": "Bariyer AB"
+      },
+      "shown": {
+       "x": "0.3",
+       "y": "12.5",
+       "z": "15",
+       "temperature": "20"
+      }
+     },
+     "pills": [],
+     "status": "ok",
+     "refusal": null,
+     "highlight": {
+      "parts": [
+       "Bariyer AB"
+      ],
+      "face": null
+     },
+     "can_remove": true,
+     "form": null,
+     "shape": "box",
+     "editable": true,
+     "place": null,
+     "place_line": null,
+     "marks": {
+      "action": null,
+      "waiting": 0,
+      "proposed": 0,
+      "defaults": 4,
+      "estimates": 0,
+      "text": null
+     }
+    },
+    {
+     "id": "part:Hücre B",
+     "kind": "part",
+     "name": {
+      "key": null,
+      "text": "Hücre B",
+      "source": "study"
+     },
+     "line": {
+      "key": "part.line.box",
+      "text": "Box, 6.2 × 12.5 × 15 cm, Li-ion cell mix, 20 °C",
+      "source": "app",
+      "args": {
+       "x": 6.2,
+       "x_unit": "cm",
+       "y": 12.5,
+       "y_unit": "cm",
+       "z": 15,
+       "z_unit": "cm",
+       "material": "Li-ion cell mix",
+       "material_id": "Li-ion cell mix",
+       "temperature": 20,
+       "temperature_unit": "C",
+       "part": "Hücre B"
+      },
+      "shown": {
+       "x": "6.2",
+       "y": "12.5",
+       "z": "15",
+       "temperature": "20"
+      }
+     },
+     "pills": [],
+     "status": "ok",
+     "refusal": null,
+     "highlight": {
+      "parts": [
+       "Hücre B"
+      ],
+      "face": null
+     },
+     "can_remove": true,
+     "form": null,
+     "shape": "box",
+     "editable": true,
+     "place": null,
+     "place_line": null,
+     "marks": {
+      "action": null,
+      "waiting": 0,
+      "proposed": 0,
+      "defaults": 4,
+      "estimates": 1,
+      "text": null
+     }
+    },
+    {
+     "id": "part:Bariyer BC",
+     "kind": "part",
+     "name": {
+      "key": null,
+      "text": "Bariyer BC",
+      "source": "study"
+     },
+     "line": {
+      "key": "part.line.box",
+      "text": "Box, 0.3 × 12.5 × 15 cm, PTFE (Teflon), 20 °C",
+      "source": "app",
+      "args": {
+       "x": 0.3,
+       "x_unit": "cm",
+       "y": 12.5,
+       "y_unit": "cm",
+       "z": 15,
+       "z_unit": "cm",
+       "material": "PTFE (Teflon)",
+       "material_id": "PTFE (Teflon)",
+       "temperature": 20,
+       "temperature_unit": "C",
+       "part": "Bariyer BC"
+      },
+      "shown": {
+       "x": "0.3",
+       "y": "12.5",
+       "z": "15",
+       "temperature": "20"
+      }
+     },
+     "pills": [],
+     "status": "ok",
+     "refusal": null,
+     "highlight": {
+      "parts": [
+       "Bariyer BC"
+      ],
+      "face": null
+     },
+     "can_remove": true,
+     "form": null,
+     "shape": "box",
+     "editable": true,
+     "place": null,
+     "place_line": null,
+     "marks": {
+      "action": null,
+      "waiting": 0,
+      "proposed": 0,
+      "defaults": 4,
+      "estimates": 0,
+      "text": null
+     }
+    },
+    {
+     "id": "contacts",
+     "kind": "contacts",
+     "name": {
+      "key": "contacts.name",
+      "text": "Contacts",
+      "source": "app"
+     },
+     "line": {
+      "key": "contacts.line.other",
+      "text": "3 faces touch; no resistance between them",
+      "source": "app",
+      "args": {
+       "count": 3
+      },
+      "plural": {
+       "of": "contacts.line",
+       "count": 3
+      }
+     },
+     "pills": [],
+     "status": "ok",
+     "refusal": null,
+     "highlight": {
+      "parts": [
+       "Bariyer AB",
+       "Bariyer BC",
+       "Hücre A",
+       "Hücre B"
+      ],
+      "face": null
+     },
+     "can_remove": false,
+     "form": null,
+     "contacts": [
+      {
+       "id": "contact:Bariyer AB|Hücre A",
+       "between": [
+        "Hücre A",
+        "Bariyer AB"
+       ],
+       "area_m2": 0.01875,
+       "distance_m": 0.00883640756437,
+       "resistance": null,
+       "stated": null,
+       "carried_by": null,
+       "line": {
+        "key": "contact.line.none",
+        "text": "Hücre A and Bariyer AB, 187.5 cm², perfect contact",
+        "source": "app",
+        "args": {
+         "a": "Hücre A",
+         "b": "Bariyer AB",
+         "area": 187.5,
+         "area_unit": "cm2"
+        },
+        "shown": {
+         "area": "187.5"
+        }
+       }
+      },
+      {
+       "id": "contact:Bariyer AB|Hücre B",
+       "between": [
+        "Bariyer AB",
+        "Hücre B"
+       ],
+       "area_m2": 0.01875,
+       "distance_m": 0.00883640756437,
+       "resistance": null,
+       "stated": null,
+       "carried_by": null,
+       "line": {
+        "key": "contact.line.none",
+        "text": "Bariyer AB and Hücre B, 187.5 cm², perfect contact",
+        "source": "app",
+        "args": {
+         "a": "Bariyer AB",
+         "b": "Hücre B",
+         "area": 187.5,
+         "area_unit": "cm2"
+        },
+        "shown": {
+         "area": "187.5"
+        }
+       }
+      },
+      {
+       "id": "contact:Bariyer BC|Hücre B",
+       "between": [
+        "Hücre B",
+        "Bariyer BC"
+       ],
+       "area_m2": 0.01875,
+       "distance_m": 0.00883640756437,
+       "resistance": null,
+       "stated": null,
+       "carried_by": null,
+       "line": {
+        "key": "contact.line.none",
+        "text": "Hücre B and Bariyer BC, 187.5 cm², perfect contact",
+        "source": "app",
+        "args": {
+         "a": "Hücre B",
+         "b": "Bariyer BC",
+         "area": 187.5,
+         "area_unit": "cm2"
+        },
+        "shown": {
+         "area": "187.5"
+        }
+       }
+      }
+     ],
+     "marks": {
+      "action": null,
+      "waiting": 0,
+      "proposed": 0,
+      "defaults": 0,
+      "estimates": 0,
+      "text": null
+     }
+    }
+   ],
+   "add": [
+    {
+     "id": "part",
+     "label": {
+      "key": "add.part",
+      "text": "Part",
+      "source": "app"
+     },
+     "available": true,
+     "defaults": {
+      "box": {
+       "size": {
+        "x": 10,
+        "y": 10,
+        "z": 10
+       },
+       "unit": "cm"
+      },
+      "tube": {
+       "size": {
+        "outer_diameter": 5,
+        "inner_diameter": 0,
+        "length": 10
+       },
+       "unit": "cm"
+      },
+      "sphere": {
+       "size": {
+        "outer_diameter": 10,
+        "inner_diameter": 0
+       },
+       "unit": "cm"
+      }
+     }
+    },
+    {
+     "id": "layered",
+     "label": {
+      "key": "add.layered",
+      "text": "Layered part",
+      "source": "app"
+     },
+     "available": true,
+     "defaults": {
+      "shape": "sphere",
+      "thicknesses": [
+       1.0
+      ],
+      "unit": "cm"
+     }
+    },
+    {
+     "id": "part_file",
+     "label": {
+      "key": "add.part_file",
+      "text": "Part from a file (STEP, BREP)",
+      "source": "app"
+     },
+     "available": true,
+     "method": "part.add_file",
+     "look": "geometry.part_file_look",
+     "kinds": [
+      ".step",
+      ".stp",
+      ".brep",
+      ".brp"
+     ]
+    }
+   ],
+   "complete": true,
+   "needs": null,
+   "open": null,
+   "findings": []
+  },
+  "flow": {
+   "version": "thought/1",
+   "rail": [
+    {
+     "id": "system",
+     "label": {
+      "key": "rail.system",
+      "text": "System",
+      "source": "app"
+     },
+     "state": "done"
+    },
+    {
+     "id": "effects",
+     "label": {
+      "key": "rail.effects",
+      "text": "Effects",
+      "source": "app"
+     },
+     "state": "done"
+    },
+    {
+     "id": "question",
+     "label": {
+      "key": "rail.question",
+      "text": "Question",
+      "source": "app"
+     },
+     "state": "done"
+    },
+    {
+     "id": "model",
+     "label": {
+      "key": "rail.model",
+      "text": "Model",
+      "source": "app"
+     },
+     "state": "here"
+    },
+    {
+     "id": "answer",
+     "label": {
+      "key": "rail.answer",
+      "text": "Answer",
+      "source": "app"
+     },
+     "state": "later"
+    }
+   ],
+   "cards": [
+    {
+     "id": "system",
+     "title": {
+      "key": "thought.system.title",
+      "text": "What is it made of?",
+      "source": "app"
+     },
+     "label": {
+      "key": "rail.system",
+      "text": "System",
+      "source": "app"
+     },
+     "reached": true,
+     "complete": true,
+     "needs": null,
+     "pending": {
+      "proposed": 0,
+      "waiting": 0
+     }
+    },
+    {
+     "id": "effects",
+     "title": {
+      "key": "thought.effects.title",
+      "text": "What happens to it?",
+      "source": "app"
+     },
+     "label": {
+      "key": "rail.effects",
+      "text": "Effects",
+      "source": "app"
+     },
+     "reached": true,
+     "complete": true,
+     "needs": null,
+     "pending": {
+      "proposed": 0,
+      "waiting": 0
+     }
+    },
+    {
+     "id": "question",
+     "title": {
+      "key": "thought.question.title",
+      "text": "What do you want to find out?",
+      "source": "app"
+     },
+     "label": {
+      "key": "rail.question",
+      "text": "Question",
+      "source": "app"
+     },
+     "reached": true,
+     "complete": true,
+     "needs": null,
+     "pending": {
+      "proposed": 0,
+      "waiting": 0
+     }
+    },
+    {
+     "id": "model",
+     "title": {
+      "key": "thought.model.title",
+      "text": "This is how it will be computed",
+      "source": "app"
+     },
+     "label": {
+      "key": "rail.model",
+      "text": "Model",
+      "source": "app"
+     },
+     "reached": false,
+     "complete": false,
+     "needs": {
+      "key": "model.needs.resolve",
+      "text": "The model is worked out when you come here.",
+      "source": "app"
+     },
+     "pending": {
+      "proposed": 0,
+      "waiting": 0
+     }
+    }
+   ],
+   "current": "model",
+   "current_rule": {
+    "key": "thought.current.live",
+    "text": "The first card that still needs something.",
+    "source": "app"
+   },
+   "title": {
+    "key": null,
+    "text": "Does cell B run away, and does it drag its neighbours with…",
+    "source": "you"
+   },
+   "resolved": false,
+   "opened_as": "new",
+   "pending": {
+    "confirm": 0,
+    "confirm_fields": 0,
+    "waiting": 0
+   },
+   "file": {
+    "path": null,
+    "has_path": false,
+    "writable": false,
+    "not_writable_because": null,
+    "copy_of": null,
+    "opened_as_copy": false,
+    "copy_words": null
+   },
+   "said_on_load": []
+  },
+  "dry_run": true,
+  "consequences": {
+   "head": {
+    "key": "part.remove.consequences",
+    "text": "Removing Hücre C also changes:",
+    "source": "app",
+    "args": {
+     "part": "Hücre C"
+    }
+   },
+   "items": [
+    {
+     "key": "part.remove.effect_narrows",
+     "text": "Heat loss to surroundings stays on Hücre A, Hücre B.",
+     "source": "app",
+     "args": {
+      "effect": "Heat loss to surroundings",
+      "effect_key": "effect.kind.heat_loss",
+      "parts": [
+       "Hücre A",
+       "Hücre B"
+      ]
+     }
+    },
+    {
+     "key": "part.remove.goal_goes",
+     "text": "Goal 3 asked only about it: it goes.",
+     "source": "app",
+     "args": {
+      "n": 3
+     }
+    },
+    {
+     "key": "part.remove.contact_goes",
+     "text": "Its contact with Bariyer BC goes.",
+     "source": "app",
+     "args": {
+      "other": "Bariyer BC"
+     }
+    }
+   ]
+  }
+ }
+}

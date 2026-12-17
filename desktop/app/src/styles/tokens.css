@@ -1,0 +1,166 @@
+/*
+ * Multiphysics design tokens.
+ * Rule: colour is data. The interface is monochrome; saturated colour
+ * belongs only to simulation values (--scale-*) and verdicts (--pass/--fail/--warn).
+ * Keep motion values in sync with src/design/tokens.ts (JS needs them for springs and the camera).
+ */
+:root {
+  /* 2.1 colour */
+  --void: #050506;
+  --void-glow: rgba(255, 255, 255, 0.034); /* the very faint central light */
+
+  --text-1: #f4f4f5; /* primary */
+  --text-2: #a1a1aa; /* secondary */
+  --text-3: #63636b; /* faint: off-glass only (hints, disabled), never body text on glass */
+
+  --pass: #4ade80; /* verdict only */
+  --fail: #f87171; /* verdict and refusal only */
+  --warn: #fbbf24; /* warning only */
+
+  /* value scale (stage colouring, later packages): perceptually uniform, dark-ground friendly */
+  --scale-0: #0d0887;
+  --scale-1: #6a00a8;
+  --scale-2: #b12a90;
+  --scale-3: #e16462;
+  --scale-4: #fca636;
+  --scale-5: #f0f921;
+
+  /* 2.2 glass: the stage lives through the surface. The card itself is light;
+     text gets its own local scrim (.text-scrim, option rows, fields). */
+  --glass-fill-top: rgba(255, 255, 255, 0.072);
+  --glass-fill-bottom: rgba(255, 255, 255, 0.026);
+  --glass-scrim: rgba(8, 8, 11, 0.3);
+  --glass-blur: var(--lg-blur);
+  --glass-edge-from: rgba(255, 255, 255, 0.55); /* specular top-left */
+  --glass-edge-to: rgba(255, 255, 255, 0);
+  --glass-spectral-a: rgba(140, 190, 255, 0.2); /* faint dispersion on the far rim */
+  --glass-spectral-b: rgba(255, 170, 225, 0.12);
+  --glass-shadow: var(--lg-shadow);
+  --glass-sheen: var(--lg-sheen);
+  --text-scrim: rgba(6, 6, 9, 0.62);
+  /* the floor under a card that holds text: a bright part behind the glass never washes
+     a heading or a row out (C1.form's heading did, over a lit part). Every GlassCard has it. */
+  --glass-floor: var(--lg-floor-card);
+
+  /* the one glass recipe in three sizes.
+     Only the last layer of the ground (the floor) and, for a pill, the blur change. */
+  --lg-blur: blur(28px) saturate(165%) brightness(1.16);
+  --lg-blur-pill: blur(18px) saturate(165%) brightness(1.16);
+  --lg-shadow: 0 38px 90px -28px rgba(0, 0, 0, 0.92), 0 14px 36px -16px rgba(0, 0, 0, 0.72);
+  --lg-sheen: inset 0 1px 0 rgba(255, 255, 255, 0.2), inset 0 -1px 0 rgba(255, 255, 255, 0.04), inset 0 0 32px rgba(255, 255, 255, 0.03);
+  --lg-floor-card: rgba(8, 8, 11, 0.66); /* card: question and answer cards, panels (body text) */
+  --lg-floor-plaque: rgba(8, 8, 11, 0.5); /* plaque, shelf card, console (short text) */
+  --lg-floor-pill: rgba(12, 12, 16, 0.68); /* pill: sentence bar, info pills */
+  --r-lg-card: 26px;
+  --r-lg-plaque: 20px;
+  --focus-ring: 0 0 0 1px rgba(255, 255, 255, 0.42), 0 0 0 5px rgba(255, 255, 255, 0.06);
+  /* the atmosphere under the stage (2.1) */
+  --atmosphere:
+    radial-gradient(ellipse 68% 54% at 66% 48%, rgba(255, 255, 255, 0.038), transparent 72%),
+    radial-gradient(ellipse 50% 42% at 24% 35%, rgba(255, 255, 255, 0.018), transparent 70%);
+
+  /* third layer and below: flat dark surfaces, no blur */
+  --flat-1: rgba(255, 255, 255, 0.035);
+  --flat-2: rgba(255, 255, 255, 0.06);
+  --flat-3: rgba(255, 255, 255, 0.1);
+  /* an option row or tile: radius 14, its own dark ground, lighter on hover, lit when chosen */
+  --row-bg: rgba(5, 5, 7, 0.42);
+  --row-hover: linear-gradient(rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.07)), rgba(5, 5, 7, 0.42);
+  --row-on: linear-gradient(rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.12)), rgba(5, 5, 7, 0.42);
+  --row-ring: inset 0 0 0 1px rgba(255, 255, 255, 0.28);
+  --hairline: rgba(255, 255, 255, 0.08);
+  --hairline-strong: rgba(255, 255, 255, 0.16);
+
+  --surface-solid: #0e0e10; /* opaque dark for a third stacked layer */
+
+  /* radii */
+  --r-card: 26px;
+  --r-small: 14px;
+  --r-tiny: 8px;
+  --r-pill: 999px;
+
+  /* 2.4 space: 8 px unit */
+  --u: 8px;
+  --s-05: 4px;
+  --s-1: 8px;
+  --s-2: 16px;
+  --s-3: 24px;
+  --s-4: 32px;
+  --s-5: 40px;
+  --s-6: 48px;
+  --s-8: 64px;
+  /* one set for every package's card, scaling with the window as Home does: the 1280 x 800 values
+     at 1280 wide, about 1.35 times them at 1920 x 1200 (same proportions, so a short card on a
+     large window is composed as it is on a small one, not left small in a wide field) */
+  --card-pad: clamp(32px, 2.4vw, 46px);
+  --card-q: clamp(600px, 42vw, 820px); /* a question card: B, C, the generic one */
+  --card-a: clamp(500px, 35vw, 680px); /* a card beside a stage that leads: A2-A4, D1 */
+  --card-max: var(--card-q);
+  --card-narrow: var(--card-a);
+  --row-h: clamp(48px, 3.6vw, 60px); /* an option row of one line (52, 48, 44, 42, 40 before) */
+
+  /* skeleton geometry */
+  --titlebar-h: 44px;
+  --rail-x: 30px;
+  --rail-w: 104px;
+  --rail-right: calc(var(--rail-x) + var(--rail-w));
+  --content-left: clamp(152px, 11vw, 220px);
+  --bottom-y: 32px;
+
+  /* 2.3 type */
+  --font-sans: "Geist Variable", "Geist", system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", "Geist Mono", ui-monospace, monospace;
+  --fs-question-xl: 56px;
+  --fs-question: 48px;
+  --fs-question-s: clamp(26px, min(2.3vw, 3.6vh), 42px); /* every card's heading */
+  --fs-home-title: clamp(34px, min(3.85vw, 5.8vh), 68px); /* Home's heading */
+  --fs-question-long: clamp(36px, 2.65vw, 50px); /* a catalogue's long question (C1) */
+  --fs-body: 15px; /* body 15 / 1.45 */
+  --lh-body: 1.45;
+  --fs-body-l: 16px;
+  --fs-why: 13.5px; /* a description */
+  --fs-small: 12px;
+  --fs-micro: 11px;
+  --fw-question: 300;
+  --ls-question: -0.042em;
+  --lh-question: 1.04;
+  --fw-title: 280;
+  /* the primary action: 38 px, 44 on a large window */
+  --btn-primary-h: 38px;
+
+  /* 2.5 motion */
+  --dur-react: 150ms;
+  --dur-card: 350ms;
+  --dur-camera: 900ms;
+  --dur-station: 1200ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  /* CSS stand-in for the card spring (JS uses a real spring, see tokens.ts) */
+  --ease-spring: cubic-bezier(0.34, 1.3, 0.5, 1);
+}
+
+@media (min-width: 1600px) and (min-height: 1000px) {
+  :root {
+    --btn-primary-h: 44px;
+  }
+}
+
+/* Reduce motion: every transition collapses to a 150 ms fade. */
+:root[data-reduce-motion="true"] {
+  --dur-card: 150ms;
+  --dur-camera: 150ms;
+  --dur-station: 150ms;
+  --ease-spring: linear;
+  --ease-in-out: linear;
+}
+
+/* dev only (?glass=p0): the first recipe, kept for a before/after on the same scene */
+:root[data-glass="p0"] {
+  --glass-fill-top: rgba(255, 255, 255, 0.075);
+  --glass-fill-bottom: rgba(255, 255, 255, 0.04);
+  --glass-scrim: rgba(7, 7, 9, 0.64);
+  --glass-blur: blur(28px) saturate(140%);
+  --glass-edge-from: rgba(255, 255, 255, 0.18);
+  --glass-spectral-a: rgba(255, 255, 255, 0);
+  --glass-spectral-b: rgba(255, 255, 255, 0);
+}

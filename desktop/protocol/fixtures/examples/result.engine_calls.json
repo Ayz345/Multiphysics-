@@ -1,0 +1,35 @@
+{
+ "request": {
+  "jsonrpc": "2.0",
+  "id": 95,
+  "method": "result.engine_calls",
+  "params": {
+   "folder": "C:\\Multiphysics\\desktop\\service\\.tmp\\capture\\runs\\20261130-232149-steel-block-how-hot"
+  }
+ },
+ "response": {
+  "jsonrpc": "2.0",
+  "id": 95,
+  "result": {
+   "calls": [],
+   "note": {
+    "key": "result.engine_calls_note",
+    "text": "Each engine call leaves a folder under engine_runs/ (or the run's work/ folder, for a run this service started); with the process fence fully on, no engine is called.",
+    "source": "app"
+   },
+   "count_words": {
+    "key": "result.engine_calls.count.other",
+    "text": "0 solver calls",
+    "source": "app",
+    "args": {
+     "count": 0
+    },
+    "plural": {
+     "of": "result.engine_calls.count",
+     "count": 0
+    }
+   },
+   "read_with": "result.engine_call_file {folder, call, file}"
+  }
+ }
+}

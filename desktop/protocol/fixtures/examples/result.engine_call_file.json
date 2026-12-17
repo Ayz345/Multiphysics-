@@ -1,0 +1,24 @@
+{
+ "request": {
+  "jsonrpc": "2.0",
+  "id": 164,
+  "method": "result.engine_call_file",
+  "params": {
+   "folder": "C:\\Multiphysics\\desktop\\service\\.tmp\\capture\\runs\\20261130-174843-calculix-elastic-thermal-cube-verificati",
+   "call": "calculix_pjzpu2mo",
+   "file": "job.cvg",
+   "max_bytes": 4096
+  }
+ },
+ "response": {
+  "jsonrpc": "2.0",
+  "id": 164,
+  "result": {
+   "file": "C:\\Multiphysics\\desktop\\service\\.tmp\\capture\\runs\\20261130-174843-calculix-elastic-thermal-cube-verificati\\work\\calculix_pjzpu2mo\\job.cvg",
+   "bytes": 278,
+   "returned": 278,
+   "truncated": false,
+   "text": "SUMMARY OF C0NVERGENCE INFORMATION\r\n  STEP   INC  ATT   ITER     CONT.   RESID.        CORR.      RESID.      CORR.\r\n                              EL.    FORCE         DISP       FLUX        TEMP.\r\n                              (#)     (%)           (%)        (%)         (%)\r\n"
+  }
+ }
+}

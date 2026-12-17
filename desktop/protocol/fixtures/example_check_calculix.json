@@ -1,0 +1,40 @@
+{
+ "runs_here": false,
+ "state": "not_exercised",
+ "why": {
+  "key": "C4.blocked.engine",
+  "text": "CalculiX - stress and heat on a reference mesh would have to be started as a program of its own, which this app does not do in its current safety setting.",
+  "source": "app",
+  "args": {
+   "engine": "CalculiX - stress and heat on a reference mesh",
+   "engine_id": "fem",
+   "use": "engine:fem:per_step",
+   "runtime": "native"
+  }
+ },
+ "reasons": [
+  {
+   "key": "C4.blocked.engine",
+   "text": "CalculiX - stress and heat on a reference mesh would have to be started as a program of its own, which this app does not do in its current safety setting.",
+   "source": "app",
+   "args": {
+    "engine": "CalculiX - stress and heat on a reference mesh",
+    "engine_id": "fem",
+    "use": "engine:fem:per_step",
+    "runtime": "native"
+   }
+  }
+ ],
+ "kind": "switch_on",
+ "kind_words": {
+  "key": "examples.kind.switch_on",
+  "text": "Needs an engine this machine has, which is not switched on: allow engines that run on this machine in the settings to run it.",
+  "source": "app"
+ },
+ "switch": {
+  "method": "service.set_settings",
+  "params": {
+   "fence": "native"
+  }
+ }
+}

@@ -1,0 +1,185 @@
+{
+ "request": {
+  "jsonrpc": "2.0",
+  "id": 68,
+  "method": "study.sentence"
+ },
+ "response": {
+  "jsonrpc": "2.0",
+  "id": 68,
+  "result": {
+   "sentence": [
+    {
+     "card": "A1.sentence",
+     "label": {
+      "key": null,
+      "text": "How hot does it get?",
+      "source": "study"
+     }
+    },
+    {
+     "card": "A2.parts",
+     "label": {
+      "key": null,
+      "text": "Body 1",
+      "source": "study"
+     }
+    },
+    {
+     "card": "A3.matter:Body 1",
+     "label": {
+      "key": null,
+      "text": "Body 1: 316 stainless steel",
+      "source": "study"
+     }
+    },
+    {
+     "card": "B1.type",
+     "label": {
+      "key": "sentence.type",
+      "text": "Watch it happen",
+      "source": "app",
+      "args": {
+       "type": "Watch it happen",
+       "type_id": "transient"
+      }
+     }
+    },
+    {
+     "card": "B2.quantity:g1",
+     "label": {
+      "key": "sentence.goal.forms",
+      "text": "temperature in Body 1: one number, over time, through the part",
+      "source": "app",
+      "args": {
+       "quantity": "temperature",
+       "quantity_id": "temperature",
+       "goal": "g1",
+       "where": "Body 1",
+       "bodies": [
+        "Body 1"
+       ],
+       "forms": "one number, over time, through the part",
+       "form_ids": [
+        "number",
+        "over_time",
+        "through_part"
+       ]
+      }
+     },
+     "parts": {
+      "goal": "g1",
+      "quantity": {
+       "id": "temperature",
+       "name": "temperature",
+       "name_source": "id",
+       "name_text": {
+        "key": null,
+        "text": "temperature",
+        "source": "study"
+       },
+       "help": {
+        "key": null,
+        "text": "How hot each body is",
+        "source": "core",
+        "from": "g4catalog.Quantity.help"
+       },
+       "unit": "K"
+      },
+      "where": [
+       "Body 1"
+      ],
+      "forms": [
+       "number",
+       "over_time",
+       "through_part"
+      ],
+      "form_labels": [
+       {
+        "key": "B2.form.number.short",
+        "text": "one number",
+        "source": "app"
+       },
+       {
+        "key": "B2.form.over_time.short",
+        "text": "over time",
+        "source": "app"
+       },
+       {
+        "key": "B2.form.through_part.short",
+        "text": "through the part",
+        "source": "app"
+       }
+      ]
+     }
+    },
+    {
+     "card": "B4.duration",
+     "label": {
+      "key": "sentence.duration",
+      "text": "2 h",
+      "source": "app",
+      "args": {
+       "value": "2",
+       "unit": "h",
+       "unit_id": "h",
+       "seconds": 7200.0,
+       "number": 2.0
+      }
+     }
+    },
+    {
+     "card": "B5.loads",
+     "label": {
+      "key": "sentence.loads.other",
+      "text": "Ambient pressure: 101325 Pa in every body; Heating power: 100 W in every body",
+      "source": "app",
+      "args": {
+       "loads": "Ambient pressure: 101325 Pa in every body; Heating power: 100 W in every body",
+       "load_ids": [
+        "ambient_pressure",
+        "heat_load"
+       ],
+       "count": 2
+      },
+      "plural": {
+       "of": "sentence.loads",
+       "count": 2
+      }
+     },
+     "parts": {
+      "loads": [
+       {
+        "load_id": "ambient_pressure",
+        "label": "Ambient pressure",
+        "value": 101325.0,
+        "unit": "Pa",
+        "bodies": []
+       },
+       {
+        "load_id": "heat_load",
+        "label": "Heating power",
+        "value": 100.0,
+        "unit": "W",
+        "bodies": []
+       }
+      ]
+     }
+    },
+    {
+     "card": "B7.rigor",
+     "label": {
+      "key": "sentence.rigor",
+      "text": "Design work",
+      "source": "app",
+      "args": {
+       "rigor": "Design work",
+       "rigor_id": "design"
+      }
+     }
+    }
+   ],
+   "title": "How hot does it get?"
+  }
+ }
+}

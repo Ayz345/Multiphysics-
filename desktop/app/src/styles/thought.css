@@ -1,0 +1,1333 @@
+/*
+ * The thought card (the question system), moved onto the app's
+ * tokens and its glass recipe (.glass). Every class here starts with "tc-" (thought card).
+ *
+ * One card on screen, left, over the stage. A card is a title, one line of note, then rows.
+ * A row is closed (one line) or open (a brighter inset panel edited in place); one open at a time.
+ *
+ *   .tc-place        the fixed layer that stands the card left of the stage, centred in height
+ *   .tc-card         the card (with .glass); .tc-card-body scrolls inside it, never the page
+ *   .tc-card--dense  the compact rules model.html applies below 900 px high or 1400 px wide;
+ *                    with .tc-card--dense-q the question card's (soru.html), a step looser
+ *   .tc-head .tc-title .tc-note        title (large, light), its optional right pill, the note
+ *   .tc-rows .tc-item                  the rows' list and one row's slot (animates its height)
+ *   .tc-row .tc-row-name .tc-row-sum .tc-row-end .tc-chev        a closed row
+ *   .tc-open .tc-open-head .tc-open-name .tc-open-hint .tc-open-body   the open row
+ *   .tc-line .tc-field .tc-field-label .tc-times    a wrap-row of fields, one field, the "×"
+ *   .tc-box (.tc-box--num, .tc-box--text, .tc-box--short) .tc-box-unit   a number / text box
+ *   .tc-pill (.is-selected, .tc-pill--plain, .tc-pill--muted) .tc-menu .tc-menu-item
+ *   .tc-seg .tc-seg-item      the 2-5 choice segment
+ *   .tc-tiles .tc-tile        the four shape tiles      .tc-grid .tc-grid-item   the face list
+ *   .tc-methods .tc-method    a method choice (title, plain words, cost)
+ *   .tc-pillset               a wrap of toggle pills (which parts)
+ *   .tc-info .tc-link .tc-divider .tc-assume .tc-add .tc-plus .tc-add-label .tc-add-aside
+ *   .tc-curve .tc-limit       the small time profile, the limit bar
+ *   .tc-contract .tc-contract-line     what the model answers / rests on / will not say
+ *
+ * Monochrome: colour only for simulation values and pass / fail (the limit bar's fail side).
+ */
+
+:root {
+  /* the mockup's --dim: the faint words (hints, units, chevrons), 4.5:1 on the card's lit top-left */
+  --tc-dim: #94949d;
+  /* pill and number text one step under white */
+  --tc-soft: #c4c4cc;
+  /* the card stands 42 px right of the rail: 176 px, as the mockups put it */
+  --tc-left: calc(var(--rail-right) + 42px);
+  --tc-width: clamp(560px, 40vw, 740px);
+  --tc-ring: inset 0 0 0 1px rgba(255, 255, 255, 0.5), 0 0 0 4px rgba(255, 255, 255, 0.06);
+}
+
+/* ---------------------------------------------------------------- the card */
+
+.tc-place {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  padding-left: var(--tc-left);
+  pointer-events: none;
+}
+.tc-card.glass {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: var(--tc-width);
+  max-height: calc(100vh - 228px);
+  overflow: hidden;
+  padding: clamp(22px, 2.6vh, 30px) 30px clamp(16px, 2vh, 22px);
+  border-radius: 28px;
+  color: var(--text-1);
+  pointer-events: auto;
+}
+/* what scrolls on a short window: the content, inside the still glass. 6 / 8 px of room around it
+   so a focus ring at its edge is not cut */
+.tc-card-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: -6px -8px;
+  padding: 6px 8px;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.tc-card-body::-webkit-scrollbar {
+  display: none;
+}
+/* only while there is more below: the last 40 px fade (as Home's sheet) */
+.tc-card-body.is-more {
+  -webkit-mask: linear-gradient(#000 calc(100% - 40px), transparent);
+  mask: linear-gradient(#000 calc(100% - 40px), transparent);
+}
+.tc-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+}
+.tc-title {
+  margin: 0;
+  font-size: clamp(28px, min(2.3vw, 3.6vh), 42px);
+  font-weight: 300;
+  letter-spacing: -0.034em;
+  line-height: 1.1;
+}
+.tc-note {
+  margin: 10px 0 clamp(12px, 1.8vh, 20px);
+  max-width: 60ch;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+.tc-card-body > .tc-line,
+.tc-rows > .tc-line {
+  margin-bottom: 12px;
+}
+
+/* ---------------------------------------------------------------- rows */
+
+.tc-item {
+  margin: 0;
+}
+.tc-item + .tc-item {
+  margin-top: 4px;
+}
+.tc-item.is-open {
+  margin: 4px 0;
+}
+.tc-item.is-moving {
+  overflow: hidden;
+}
+
+/* a closed row: one line */
+.tc-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: clamp(42px, 4.6vh, 54px);
+  padding: 0 16px;
+  border-radius: 16px;
+  text-align: left;
+  color: var(--text-1);
+  transition: background-color var(--dur-react) var(--ease-out);
+}
+.tc-row:hover {
+  background: rgba(255, 255, 255, 0.045);
+}
+.tc-row:focus-visible {
+  outline: none;
+  background: rgba(255, 255, 255, 0.045);
+  box-shadow: var(--focus-ring);
+}
+.tc-row-name {
+  flex: none;
+  font-size: clamp(16px, 1.1vw, 19px);
+  font-weight: 400;
+  letter-spacing: -0.015em;
+  white-space: nowrap;
+}
+.tc-row-sum {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 14px;
+  color: var(--text-2);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.tc-row-sum b {
+  font-weight: 400;
+  color: var(--text-1);
+}
+.tc-row-end {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  font-size: 13px;
+  color: var(--tc-dim);
+}
+.tc-chev {
+  width: 7px;
+  height: 7px;
+  border-right: 1.5px solid var(--tc-dim);
+  border-bottom: 1.5px solid var(--tc-dim);
+  transform: rotate(-45deg);
+}
+
+/* the one open row */
+.tc-open {
+  padding: clamp(12px, 1.6vh, 16px) 16px clamp(10px, 1.4vh, 14px);
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.13);
+}
+.tc-open-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 14px;
+  width: 100%;
+  margin-bottom: 14px;
+  padding: 0;
+  border-radius: 8px;
+  text-align: left;
+  color: var(--text-1);
+}
+.tc-open-head:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 4px rgba(18, 18, 22, 0.9), var(--focus-ring);
+}
+.tc-open-name {
+  font-size: clamp(16px, 1.1vw, 19px);
+  font-weight: 500;
+  letter-spacing: -0.015em;
+}
+.tc-open-hint {
+  flex: none;
+  font-size: 12.5px;
+  color: var(--tc-dim);
+}
+
+/* ---------------------------------------------------------------- fields */
+
+.tc-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+.tc-line + .tc-line,
+.tc-tiles + .tc-line {
+  margin-top: 14px;
+}
+.tc-methods + .tc-line {
+  margin-top: 12px;
+}
+/* words at the right end of a field line ("14 more settings"), on the boxes' baseline */
+.tc-line-end {
+  margin-left: auto;
+  padding-bottom: 6px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.tc-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.tc-field.is-grow {
+  flex: 1;
+}
+.tc-field.is-full {
+  width: 100%;
+}
+.tc-field-label {
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+.tc-times {
+  padding-bottom: 11px;
+  color: var(--tc-dim);
+}
+
+/* a box: a number with its unit, or a line of text */
+.tc-box {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  min-width: 76px;
+  padding: 0 14px;
+  border-radius: 12px;
+  background: rgba(5, 5, 7, 0.62);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.11);
+  font-size: 16px;
+  color: var(--text-1);
+  white-space: nowrap;
+  cursor: text;
+  transition: box-shadow var(--dur-react) var(--ease-out);
+}
+.tc-box:focus-within {
+  box-shadow: var(--tc-ring);
+}
+.tc-box.is-invalid {
+  box-shadow: inset 0 0 0 1px rgba(248, 113, 113, 0.7);
+}
+.tc-box input {
+  flex: 0 1 auto;
+  min-width: 0;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  font: inherit;
+  color: inherit;
+}
+.tc-box input:focus-visible {
+  outline: none;
+}
+.tc-box input::placeholder {
+  color: var(--tc-dim);
+}
+.tc-box--num {
+  font-family: var(--font-mono);
+  font-size: 16.5px;
+  font-variant-numeric: tabular-nums;
+}
+.tc-box--short {
+  min-width: 52px;
+}
+.tc-box--text {
+  width: 100%;
+  justify-content: space-between;
+  overflow: hidden;
+}
+.tc-box--text input {
+  flex: 1 1 auto;
+  /* a text box outside a growing field hugs its words (or its placeholder), as the mockup's do */
+  field-sizing: content;
+  text-overflow: ellipsis;
+}
+.tc-box-unit {
+  flex: none;
+  font-style: normal;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  color: var(--tc-dim);
+}
+
+/* ---------------------------------------------------------------- pills and menus */
+
+.tc-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: var(--r-pill);
+  font-size: 13px;
+  color: var(--tc-soft);
+  white-space: nowrap;
+  background: rgba(255, 255, 255, 0.05);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+  transition: background-color var(--dur-react) var(--ease-out);
+}
+.tc-pill::after {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-right: 1.4px solid #9a9aa3;
+  border-bottom: 1.4px solid #9a9aa3;
+  transform: translateY(-2px) rotate(45deg);
+}
+.tc-pill--plain::after {
+  display: none;
+}
+button.tc-pill:hover {
+  background: rgba(255, 255, 255, 0.09);
+}
+.tc-pill.is-selected {
+  color: var(--text-1);
+  background: rgba(255, 255, 255, 0.13);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.3);
+}
+/* a choice that does not apply here: the mockup fades it to .52, which reads under 4.5:1;
+   here it keeps the faint grey (#94949d) and loses its ground instead */
+.tc-pill--muted {
+  color: var(--tc-dim);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07);
+}
+.tc-pill:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.3), var(--focus-ring);
+}
+.tc-pillset {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.tc-menu-wrap {
+  position: relative;
+  display: inline-flex;
+}
+/* a short list opened in place under its pill: a flat dark surface (a third layer never blurs) */
+.tc-menu {
+  position: fixed;
+  z-index: 70;
+  min-width: 180px;
+  max-width: 340px;
+  max-height: 280px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  border-radius: 14px;
+  background: var(--surface-solid);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.14),
+    0 18px 40px -12px rgba(0, 0, 0, 0.85);
+}
+.tc-menu-item {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  font-size: 13.5px;
+  color: var(--text-2);
+  cursor: pointer;
+}
+.tc-menu-item small {
+  font-size: 12px;
+  color: var(--tc-dim);
+}
+.tc-menu-item.is-active {
+  color: var(--text-1);
+  background: rgba(255, 255, 255, 0.09);
+}
+.tc-menu-item[aria-selected="true"] {
+  color: var(--text-1);
+}
+.tc-menu-item[aria-selected="true"]::before {
+  content: none;
+}
+
+/* the 2-5 choice segment */
+.tc-seg {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 12px;
+  background: rgba(5, 5, 7, 0.55);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+.tc-seg-item {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 13px;
+  border-radius: 9px;
+  font-size: 13.5px;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.tc-seg-item:hover {
+  color: var(--text-1);
+}
+.tc-seg-item.is-on {
+  color: var(--text-1);
+  background: rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+}
+.tc-seg-item:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+/* ---------------------------------------------------------------- tiles, the face list, methods */
+
+.tc-tiles {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+.tc-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  height: 92px;
+  padding: 12px;
+  border-radius: 14px;
+  font-size: 14px;
+  text-align: left;
+  color: var(--text-1);
+  background: rgba(5, 5, 7, 0.45);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+.tc-tile:hover {
+  background: rgba(255, 255, 255, 0.07);
+}
+.tc-tile.is-on {
+  background: rgba(255, 255, 255, 0.12);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.3);
+}
+.tc-tile:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.3), var(--focus-ring);
+}
+.tc-tile small {
+  font-size: 12px;
+  color: var(--tc-dim);
+}
+.tc-tile svg {
+  width: 30px;
+  height: 30px;
+  fill: none;
+  stroke: #d7d7dd;
+  stroke-width: 1.3;
+}
+
+.tc-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--tc-cols, 3), 1fr);
+  gap: 6px;
+  margin-top: 12px;
+}
+.tc-grid-item {
+  display: flex;
+  align-items: center;
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 11px;
+  font-size: 13.5px;
+  text-align: left;
+  color: var(--text-2);
+  background: rgba(5, 5, 7, 0.45);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+.tc-grid-item:hover {
+  color: var(--text-1);
+}
+.tc-grid-item.is-on {
+  color: var(--text-1);
+  background: rgba(255, 255, 255, 0.13);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.3);
+}
+.tc-grid-item:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.3), var(--focus-ring);
+}
+
+.tc-methods {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.tc-method {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  padding: 10px 14px;
+  border-radius: 13px;
+  text-align: left;
+  background: rgba(5, 5, 7, 0.46);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+.tc-method:hover {
+  background: rgba(255, 255, 255, 0.07);
+}
+.tc-method.is-on {
+  background: rgba(255, 255, 255, 0.12);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.28);
+}
+.tc-method:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.28), var(--focus-ring);
+}
+.tc-method-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.tc-method-title {
+  font-size: 14.5px;
+  font-weight: 460;
+  color: var(--text-1);
+}
+.tc-method-detail {
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+.tc-method-meta {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--tc-dim);
+}
+
+/* ---------------------------------------------------------------- a part made of others */
+
+.tc-recipe {
+  margin-top: 2px;
+  padding: 4px 12px;
+  border-radius: 14px;
+  background: rgba(5, 5, 7, 0.42);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+.tc-recipe-line {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 10px;
+  padding: 9px 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.tc-recipe-line:first-child {
+  border-top: 0;
+}
+.tc-recipe-no {
+  font-size: 11px;
+  color: var(--tc-dim);
+}
+.tc-recipe-what {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 8px;
+  row-gap: 2px;
+  color: var(--text-1, #f4f4f5);
+}
+.tc-recipe-what .num {
+  color: var(--tc-soft);
+  font-family: inherit;
+  letter-spacing: normal;
+}
+.tc-recipe-at,
+.tc-recipe-cut {
+  color: var(--tc-dim);
+}
+.tc-recipe-op .tc-recipe-no {
+  color: var(--tc-soft);
+}
+.tc-recipe-op .tc-recipe-what {
+  color: var(--tc-soft);
+}
+
+/* ---------------------------------------------------------------- sentences */
+
+.tc-info {
+  margin: 12px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+.tc-info .num,
+.tc-assume .num,
+.tc-contract .num {
+  color: var(--tc-soft);
+}
+.tc-link {
+  display: inline;
+  padding: 0;
+  border-radius: 4px;
+  font: inherit;
+  color: var(--text-1);
+  text-decoration: underline;
+  text-decoration-color: rgba(255, 255, 255, 0.3);
+  text-underline-offset: 3px;
+}
+.tc-link:hover {
+  text-decoration-color: rgba(255, 255, 255, 0.7);
+}
+.tc-link:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.tc-divider {
+  height: 1px;
+  margin: 14px 0;
+  background: var(--hairline);
+  border: 0;
+}
+
+/* what the card assumes, said as a sentence */
+.tc-assume {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 14px 4px 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+.tc-assume::before {
+  content: "";
+  flex: none;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.35);
+  transform: translateY(-2px);
+}
+.tc-assume.is-first {
+  margin-top: 0;
+}
+
+/* the add line: "+ something" buttons, an optional leading label, an optional right-hand aside */
+.tc-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 14px 4px 0;
+}
+.tc-add.is-tight {
+  margin-top: 8px;
+}
+.tc-add-label {
+  margin-right: 4px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.tc-add-aside {
+  margin-left: auto;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.tc-plus {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 14px 0 11px;
+  border-radius: var(--r-pill);
+  font-size: 13.5px;
+  color: var(--text-1);
+  white-space: nowrap;
+  background: rgba(255, 255, 255, 0.05);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.11);
+  transition: background-color var(--dur-react) var(--ease-out);
+}
+.tc-plus::before {
+  content: "+";
+  font-size: 16px;
+  line-height: 1;
+  color: var(--text-2);
+}
+.tc-plus:hover {
+  background: rgba(255, 255, 255, 0.09);
+}
+.tc-plus:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.11), var(--focus-ring);
+}
+
+/* ---------------------------------------------------------------- small graphs */
+
+.tc-curve {
+  display: block;
+  width: 100%;
+  margin-top: 14px;
+}
+.tc-curve text,
+.tc-limit text {
+  font-family: var(--font-mono);
+}
+.tc-limit {
+  display: block;
+  width: 100%;
+  margin-top: 10px;
+}
+
+/* ---------------------------------------------------------------- the contract */
+
+.tc-contract {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 7px;
+  margin: 2px 0 0;
+}
+.tc-contract-line {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--text-2);
+}
+.tc-contract-line dt {
+  flex: none;
+  min-width: 112px;
+  font-weight: 500;
+  color: #d4d4dc;
+}
+.tc-contract-line dd {
+  margin: 0;
+}
+
+/* ---------------------------------------------------------------- a small window: the dense card
+   (soru.html and model.html: max-height 900 px or max-width 1400 px) */
+
+@media (max-height: 900px), (max-width: 1400px) {
+  .tc-card--dense.glass {
+    padding: 18px 26px 15px;
+  }
+  .tc-card--dense .tc-note {
+    margin: 5px 0 9px;
+    font-size: 13.5px;
+    line-height: 1.38;
+  }
+  .tc-card--dense .tc-card-body > .tc-line,
+  .tc-card--dense .tc-rows > .tc-line {
+    margin-bottom: 8px;
+  }
+  .tc-card--dense .tc-row {
+    min-height: 36px;
+    padding: 0 12px;
+  }
+  .tc-card--dense .tc-open {
+    padding: 10px 14px 9px;
+  }
+  .tc-card--dense .tc-open-head {
+    margin-bottom: 8px;
+  }
+  .tc-card--dense .tc-line {
+    gap: 8px;
+  }
+  .tc-card--dense .tc-line + .tc-line,
+  .tc-card--dense .tc-methods + .tc-line {
+    margin-top: 8px;
+  }
+  .tc-card--dense .tc-field {
+    gap: 4px;
+  }
+  .tc-card--dense .tc-box {
+    height: 35px;
+    min-width: 60px;
+    padding: 0 11px;
+    font-size: 14.5px;
+  }
+  .tc-card--dense .tc-box--num {
+    font-size: 15px;
+  }
+  .tc-card--dense .tc-box--short {
+    min-width: 46px;
+  }
+  .tc-card--dense .tc-times {
+    padding-bottom: 7px;
+  }
+  .tc-card--dense .tc-pill {
+    height: 28px;
+    padding: 0 10px;
+    font-size: 12.5px;
+  }
+  .tc-card--dense .tc-pillset {
+    gap: 5px;
+  }
+  .tc-card--dense .tc-pillset .tc-pill {
+    height: 26px;
+    padding: 0 9px;
+    font-size: 12px;
+  }
+  .tc-card--dense .tc-seg-item {
+    height: 28px;
+    padding: 0 9px;
+    font-size: 12.5px;
+  }
+  .tc-card--dense .tc-limit {
+    margin-top: 6px;
+  }
+  .tc-card--dense .tc-divider {
+    margin: 8px 0;
+  }
+  .tc-card--dense .tc-add {
+    margin-top: 6px !important; /* as the mockups' .ekle: over a line's own spacing */
+  }
+  .tc-card--dense .tc-plus {
+    height: 30px;
+    font-size: 13px;
+  }
+  .tc-card--dense .tc-info {
+    margin-top: 7px;
+    font-size: 12.5px;
+    line-height: 1.38;
+  }
+  .tc-card--dense .tc-assume {
+    margin-top: 10px;
+    font-size: 13px;
+  }
+  .tc-card--dense .tc-contract {
+    gap: 4px;
+  }
+  .tc-card--dense .tc-contract-line {
+    font-size: 12.5px;
+    line-height: 1.36;
+  }
+  .tc-card--dense .tc-contract-line dt {
+    min-width: 98px;
+  }
+  .tc-card--dense .tc-methods {
+    gap: 5px;
+  }
+  .tc-card--dense .tc-method {
+    padding: 7px 12px;
+    border-radius: 11px;
+  }
+  .tc-card--dense .tc-method-title {
+    font-size: 13.5px;
+  }
+  .tc-card--dense .tc-method-detail {
+    font-size: 12px;
+    line-height: 1.28;
+  }
+  .tc-card--dense .tc-methods + .tc-line {
+    margin-top: 8px;
+  }
+
+  /* the question card (soru.html) where it differs from the model card */
+  .tc-card--dense-q.glass {
+    padding-bottom: 16px;
+  }
+  .tc-card--dense-q .tc-note {
+    margin: 6px 0 10px;
+    line-height: 1.4;
+  }
+  .tc-card--dense-q .tc-row {
+    min-height: 38px;
+  }
+  .tc-card--dense-q .tc-open {
+    padding: 10px 14px;
+  }
+  .tc-card--dense-q .tc-line + .tc-line {
+    margin-top: 9px;
+  }
+  .tc-card--dense-q .tc-box {
+    height: 36px;
+    min-width: 64px;
+  }
+  .tc-card--dense-q .tc-divider {
+    margin: 9px 0;
+  }
+  .tc-card--dense-q .tc-info {
+    margin-top: 8px;
+    line-height: 1.4;
+  }
+}
+
+/* ---------------------------------------------------------------- labels level, refusals
+
+   Labels line up at the top (decided 1 Dec): a pill or a segment inside a Field sits centred in the
+   box's 44 px slot, so its label stands level with the boxes' labels. */
+.tc-field > .tc-pill,
+.tc-field > .tc-menu-wrap {
+  margin-block: 7px;
+}
+.tc-field > .tc-seg {
+  margin-block: 3px;
+}
+@media (max-height: 900px), (max-width: 1400px) {
+  .tc-card--dense .tc-field > .tc-pill,
+  .tc-card--dense .tc-field > .tc-menu-wrap {
+    margin-block: 3.5px;
+  }
+  .tc-card--dense .tc-field > .tc-seg {
+    margin-block: 0.5px;
+  }
+  .tc-card--dense-q .tc-field > .tc-pill,
+  .tc-card--dense-q .tc-field > .tc-menu-wrap {
+    margin-block: 4px;
+  }
+  .tc-card--dense-q .tc-field > .tc-seg {
+    margin-block: 1px;
+  }
+}
+
+/* a closed row that waits or was refused says so instead of its line */
+.tc-row.has-refused .tc-row-sum {
+  color: var(--fail);
+}
+.tc-row.has-needs .tc-row-sum {
+  color: var(--tc-dim);
+}
+/* the refusal inside the open row, in the sentence the service or the core said it */
+.tc-refusal {
+  margin: 0 0 12px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--fail);
+}
+/* a refusal whose row is not drawn (an add): said under the card's words, over the add line */
+.tc-refusal-away {
+  margin: 14px 0 0;
+}
+/* an add not offered here (available false): faint, still focusable; its reason under it on focus or hover */
+.tc-plus-wrap {
+  position: relative;
+  display: inline-flex;
+}
+.tc-plus.is-off,
+.tc-plus.is-off::before {
+  color: var(--tc-dim);
+}
+.tc-plus.is-off {
+  cursor: default;
+}
+.tc-plus-why {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 5;
+  width: max-content;
+  max-width: 320px;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--text-2);
+  pointer-events: none;
+}
+.tc-plus-why.is-said {
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: rgba(14, 14, 18, 0.94);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+}
+/* the service's words under a row (a goal split per part, a row's note, a part's overlaps) */
+.tc-row-said {
+  margin: -2px 14px 8px;
+  font-size: 12.5px;
+}
+/* a field that cannot be used here: its reason, said once asked */
+.tc-why {
+  margin: 8px 0 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--tc-dim);
+}
+/* a field's own help or the catalogue's hint, shown while the field has focus */
+.tc-help {
+  margin: 10px 0 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--tc-dim);
+}
+.tc-add .tc-plus:disabled {
+  color: var(--tc-dim);
+  cursor: default;
+}
+/* a list under a text box (the material search): the pill menu's flat surface */
+.tc-menu-item.is-mine small {
+  color: var(--tc-soft);
+}
+/* the contacts list in the open contacts row */
+.tc-contacts {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.tc-contact {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  justify-content: space-between;
+}
+.tc-contact-line,
+.tc-contact-line-per {
+  min-width: 0;
+  font-size: 13.5px;
+  line-height: 1.4;
+  color: var(--text-2);
+}
+.tc-contact .tc-box {
+  flex: none;
+}
+
+/* an open row's sections stand one under another; a line after the tiles keeps the mockup's gap */
+.tc-open-body > [data-section] + [data-section] {
+  margin-top: 14px;
+}
+[data-section] > [data-field] + .tc-line {
+  margin-top: 14px;
+}
+@media (max-height: 900px), (max-width: 1400px) {
+  .tc-card--dense .tc-open-body > [data-section] + [data-section],
+  .tc-card--dense [data-section] > [data-field] + .tc-line {
+    margin-top: 8px;
+  }
+  .tc-card--dense-q .tc-open-body > [data-section] + [data-section],
+  .tc-card--dense-q [data-section] > [data-field] + .tc-line {
+    margin-top: 9px;
+  }
+}
+
+/* ---------------------------------------------------------------- numbers in sentences
+
+   A number inside a sentence (a properties line, an area, a summary): the sans face with tabular
+   figures, as decided 1 Dec; the mono face is for values in boxes only. */
+.tc-num {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+.tc-info .tc-num,
+.tc-assume .tc-num,
+.tc-contract .tc-num,
+.tc-contact .tc-num {
+  color: var(--tc-soft);
+}
+/* a list entry shown but not chosen here (its detail says why) */
+.tc-menu-item.is-disabled {
+  color: var(--tc-dim);
+  cursor: default;
+}
+/* the open row's name, renamed in place */
+.tc-open-name.is-renamable {
+  cursor: text;
+  border-radius: 6px;
+}
+.tc-open-name.is-renamable:hover {
+  text-decoration: underline;
+  text-decoration-color: rgba(255, 255, 255, 0.25);
+  text-underline-offset: 4px;
+}
+.tc-open-head.is-editing {
+  align-items: center;
+}
+.tc-name-input {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  margin: -6px 0 -6px -8px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 9px;
+  outline: none;
+  background: rgba(5, 5, 7, 0.62);
+  box-shadow: var(--tc-ring);
+  font: inherit;
+  font-size: clamp(16px, 1.1vw, 19px);
+  font-weight: 500;
+  letter-spacing: -0.015em;
+  color: var(--text-1);
+}
+/* quiet words at the foot of an open row ("Remove this part") and the question it asks */
+.tc-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 14px 0 0;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.tc-foot .tc-link {
+  color: var(--text-2);
+}
+/* placement, closed: one line of quiet pills; the chosen one opens its fields under the line */
+.tc-place-open {
+  margin-top: 12px;
+}
+/* a contact: the pair in the line's own white, its area dim */
+.tc-contact .tc-contact-line,
+.tc-contact .tc-contact-line-per {
+  color: var(--text-1);
+}
+.tc-contact-area {
+  margin-left: 6px;
+  color: var(--tc-dim);
+}
+.tc-contact .tc-contact-area .tc-num {
+  color: var(--tc-dim);
+}
+/* faint words inside a sentence (a study kind's real name) */
+.tc-dim {
+  color: var(--tc-dim);
+}
+/* "Remove this part" at the end of the placement line; its question under the line */
+.tc-line-end.tc-remove {
+  padding-bottom: 7px;
+}
+.tc-line-end.tc-remove .tc-link {
+  color: var(--text-2);
+}
+.tc-foot.tc-ask {
+  margin-top: 10px;
+}
+.tc-line > .tc-foot.tc-ask {
+  flex-basis: 100%;
+  margin-top: 2px;
+}
+/* a contact that cannot take a resistance here: its reason, small, under the pair */
+.tc-contact-why {
+  display: block;
+  margin-top: 2px;
+  font-size: 12.5px;
+  color: var(--tc-dim);
+}
+.tc-contacts-said {
+  margin-top: 4px;
+}
+/* a focused field's help at the end of its own line: beside the boxes when there is room */
+.tc-line > .tc-help-end {
+  flex: 1 1 150px;
+  align-self: flex-end;
+  min-width: 140px;
+  margin: 0;
+  padding-bottom: 4px;
+  line-height: 1.35;
+}
+/* inside an open row the hairline keeps 12 px each side (14 between rows): story B's open part fits 1920x1080 */
+.tc-open-body > .tc-divider {
+  margin: 12px 0;
+}
+/* a field with one possible value: said as plain dim text where a pill would stand */
+.tc-plain-value {
+  display: inline-flex;
+  align-items: center;
+  height: 30px;
+  margin-block: 7px;
+  font-size: 13px;
+  color: var(--tc-dim);
+  white-space: nowrap;
+}
+@media (max-height: 900px), (max-width: 1400px) {
+  .tc-card--dense .tc-plain-value {
+    height: 28px;
+    margin-block: 3.5px;
+    font-size: 12.5px;
+  }
+  .tc-card--dense-q .tc-plain-value {
+    margin-block: 4px;
+  }
+}
+
+/* the material list's last, quiet entry: a material of the person's own (Card 1) */
+.tc-menu-item.is-quiet {
+  margin-top: 4px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 0 0 10px 10px;
+  color: var(--tc-dim);
+}
+.tc-menu-item.is-quiet.is-active {
+  color: var(--text-1);
+}
+/* the recipe in place, under the material line: a hairline at its left keeps it the material's */
+.tc-own {
+  margin-top: 12px;
+  padding-left: 14px;
+  border-left: 1px solid rgba(255, 255, 255, 0.1);
+}
+.tc-own .tc-line + .tc-line {
+  margin-top: 8px;
+}
+.tc-own-total {
+  align-self: center;
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.tc-own-total.is-whole {
+  color: var(--text-2);
+}
+
+/* a material's properties with their sources, in place (Card 1): name, value, where from, back */
+.tc-props {
+  margin-top: 10px;
+  display: grid;
+  grid-template-columns: minmax(140px, auto) minmax(150px, 190px) minmax(70px, 1fr) auto;
+  align-items: center;
+  gap: 6px 12px;
+}
+/* a row is its four cells in the list's own columns: every value box lines up */
+.tc-prop {
+  display: contents;
+}
+.tc-props > .tc-info {
+  grid-column: 1 / -1;
+}
+.tc-prop-name {
+  font-size: 13px;
+  color: var(--text-2);
+}
+.tc-prop-from {
+  font-size: 12px;
+  color: var(--tc-dim);
+}
+.tc-prop.is-yours .tc-prop-from {
+  color: var(--text-1);
+}
+.tc-card--dense-q .tc-props {
+  grid-template-columns: minmax(110px, auto) minmax(130px, 160px) minmax(60px, 1fr) auto;
+  gap: 6px 8px;
+}
+
+/* the title line, fixed above the scrolling rows */
+.tc-card-top {
+  flex: none;
+  position: relative;
+  z-index: 1;
+}
+.tc-card-top + .tc-card-body > .tc-note:first-child {
+  margin-top: 10px;
+}
+
+/* a goal the service proposed: its quiet sentence after the pills, until the person changes it */
+.tc-proposed {
+  margin-left: 8px;
+  font-size: 12.5px;
+}
+
+
+/* the placement: its label, then every pill on one flowing line; a pill's fields under it;
+   "Remove this part" at the row's foot, right */
+.tc-place-label {
+  display: block;
+  margin-bottom: 5px;
+}
+.tc-place-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+}
+.tc-place-pills > .tc-field {
+  display: contents;
+}
+.tc-row-foot {
+  display: flex;
+  justify-content: flex-end;
+  margin: 2px 0 -8px;
+  line-height: 1.2;
+}
+.tc-row-foot .tc-line-end {
+  margin-left: 0;
+  padding-bottom: 0;
+}
+.tc-row-foot > .tc-foot.tc-ask {
+  flex: 1 1 auto;
+}
+
+/* "Also for": the other parts as toggle pills beside the material */
+.tc-also {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* a setting the catalogue has no words for: its id, mono and dim (raw_id: true) */
+.tc-raw-id {
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+  color: var(--tc-dim);
+}

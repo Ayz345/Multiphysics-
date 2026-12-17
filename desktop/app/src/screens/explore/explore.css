@@ -1,0 +1,1275 @@
+/* ================================================================ explore (E2, E3, E4)
+   One glass layer per panel; inside, flat surfaces only. Colour is data: the
+   rows, flags and charts are monochrome; only the value scale and verdicts are
+   saturated. Fits 1280x800 without page scroll; inner lists scroll. */
+
+.ex-e2,
+.ex-e3,
+.ex-e4,
+.ex-e4-pick {
+  --ex-left-w: 264px;
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.ex-e2 > *,
+.ex-e3 > *,
+.ex-e4 > *,
+.ex-e4-pick > * {
+  pointer-events: auto;
+}
+
+.ex-left {
+  position: absolute;
+  left: var(--content-left);
+  top: 60px;
+  bottom: 140px;
+  width: var(--ex-left-w);
+  padding: 12px 10px 10px;
+  border-radius: 20px;
+  display: flex;
+  flex-direction: column;
+}
+.ex-right {
+  position: absolute;
+  right: 64px;
+  top: 60px;
+  bottom: 140px;
+  width: 404px;
+  padding: 12px 14px 10px;
+  border-radius: 20px;
+  display: flex;
+  flex-direction: column;
+}
+.ex-bottom {
+  position: absolute;
+  left: var(--content-left);
+  right: 64px;
+  bottom: 76px;
+  height: 56px;
+  padding: 0 16px;
+  border-radius: 18px;
+  display: flex;
+  align-items: center;
+}
+.ex-simulated {
+  max-width: 380px;
+  margin: 0 auto;
+  padding: 8px 14px;
+  border-radius: 12px;
+  background: rgba(8, 8, 11, 0.82);
+  box-shadow: inset 0 0 0 1px rgba(251, 191, 36, 0.45);
+  color: var(--text-1);
+  font-size: 12px;
+  line-height: 1.4;
+  text-align: center;
+}
+
+/* ---------------------------------------------------------------- the list */
+
+.ex-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  flex: 1;
+}
+.ex-list .search {
+  height: 38px;
+  flex: none;
+}
+.ex-list .search-input {
+  font-size: 13px;
+}
+.ex-list-scroll,
+.ex-panel-scroll,
+.ex-page-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+.ex-group + .ex-group {
+  margin-top: 12px;
+}
+.ex-group-title {
+  margin: 0 0 4px;
+  padding: 0 8px;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+.ex-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ex-row {
+  display: grid;
+  grid-template-columns: 10px 1fr auto;
+  grid-template-areas: "tick label unit" ". flags flags";
+  align-items: baseline;
+  column-gap: 8px;
+  width: 100%;
+  min-height: 30px;
+  padding: 6px 8px;
+  border-radius: 9px;
+  color: var(--text-1);
+  font-size: 13px;
+  line-height: 1.3;
+  text-align: left;
+  transition: background-color var(--dur-react) var(--ease-out);
+}
+.ex-row:hover {
+  background: var(--flat-2);
+}
+.ex-row:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.7);
+}
+.ex-row.is-on {
+  background: var(--flat-3);
+}
+.ex-row:disabled {
+  color: var(--text-2);
+  cursor: default;
+}
+.ex-row-tick {
+  grid-area: tick;
+  align-self: center;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.35);
+}
+.ex-row.is-on .ex-row-tick {
+  background: #f4f4f5;
+  box-shadow: none;
+}
+.ex-row-label {
+  grid-area: label;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ex-row-unit {
+  grid-area: unit;
+  font-size: 11px;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.ex-row-flags {
+  grid-area: flags;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.ex-row-flags:empty {
+  display: none;
+}
+.ex-row.is-withheld .ex-row-label {
+  color: var(--text-2);
+}
+.ex-event {
+  grid-template-columns: 1fr auto;
+  grid-template-areas: "label unit";
+}
+.ex-event .ex-row-label {
+  white-space: normal;
+}
+.ex-more {
+  display: block;
+  width: 100%;
+  margin-top: 2px;
+  padding: 5px 8px 5px 26px;
+  border-radius: 9px;
+  font-size: 12px;
+  color: var(--text-2);
+  text-align: left;
+}
+.ex-more:hover,
+.ex-more:focus-visible {
+  outline: none;
+  background: var(--flat-2);
+  color: var(--text-1);
+}
+
+.ex-flag {
+  display: inline-block;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  font-size: 11px;
+  line-height: 16px;
+  color: #c4c4cc;
+  white-space: nowrap;
+}
+.ex-flag-warn {
+  background: rgba(251, 191, 36, 0.14);
+  color: var(--warn);
+}
+.ex-flag-bad {
+  background: rgba(248, 113, 113, 0.14);
+  color: var(--fail);
+}
+
+.ex-quiet {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-2);
+}
+.ex-pad {
+  padding: 0 8px;
+}
+.ex-said {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-1);
+}
+.ex-k {
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+/* ---------------------------------------------------------------- centre */
+
+.ex-centre {
+  position: absolute;
+  left: calc(var(--content-left) + var(--ex-left-w) + 24px);
+  right: calc(64px + 404px + 24px);
+  top: 60px;
+  bottom: 140px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 10px;
+  pointer-events: none;
+}
+.ex-centre > * {
+  pointer-events: auto;
+}
+.ex-tint {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 4px 6px;
+  margin: 0;
+}
+.ex-chip {
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  color: var(--text-2);
+  background: rgba(8, 8, 11, 0.55);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+  transition: background-color var(--dur-react) var(--ease-out), color var(--dur-react) var(--ease-out);
+}
+.ex-chip:hover {
+  color: var(--text-1);
+}
+.ex-chip.is-on {
+  background: #f4f4f5;
+  color: #050506;
+  box-shadow: none;
+}
+.ex-chip:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.8);
+  outline-offset: 2px;
+}
+.ex-bodies {
+  position: absolute;
+  left: 0;
+  bottom: 84px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: rgba(8, 8, 11, 0.6);
+}
+.ex-bodies::before {
+  display: none;
+}
+.ex-body {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  font-size: 12px;
+}
+.ex-body-name {
+  min-width: 108px;
+  color: var(--text-2);
+}
+
+/* the stage's own legend, moved under the stage on this screen */
+:root[data-explore="e2"] .stage-legend {
+  right: auto;
+  left: calc(var(--content-left) + 264px + 24px);
+  bottom: 152px;
+  width: 210px;
+  padding: 9px 12px;
+}
+:root[data-explore="e2"] .scale-bar {
+  opacity: 0 !important;
+}
+
+/* ---------------------------------------------------------------- right panel */
+
+.ex-panel {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+.ex-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 2px 8px;
+}
+.ex-panel-head .switch-row {
+  gap: 10px;
+}
+.ex-panel-head .switch-label {
+  font-size: 12px;
+  color: var(--text-2);
+}
+.ex-panel-title,
+.ex-view-title {
+  font-size: 13px;
+  color: var(--text-1);
+}
+.ex-view {
+  padding: 8px 2px 10px;
+}
+.ex-view + .ex-view {
+  border-top: 1px solid var(--hairline);
+}
+.ex-view-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+.ex-view-sub {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  color: var(--text-2);
+}
+.ex-view-foot,
+.ex-rule {
+  margin: 4px 0 0;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--text-2);
+}
+.ex-rule {
+  padding: 8px 2px 0;
+  border-top: 1px solid var(--hairline);
+}
+.ex-reads {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 4px;
+}
+.ex-read {
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 8px;
+  min-height: 22px;
+  font-size: 12px;
+}
+.ex-read-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-2);
+}
+.ex-read-body {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  white-space: nowrap;
+}
+.ex-read-at {
+  font-size: 11px;
+  color: var(--text-2);
+}
+.ex-swatch {
+  align-self: center;
+  width: 10px;
+  height: 2px;
+  border-radius: 1px;
+}
+.ex-right .readout-tip,
+.ex-bottom .readout-tip {
+  left: auto;
+  right: 0;
+}
+.ex-chart {
+  width: 100%;
+  touch-action: none;
+}
+.ex-chart .u-over {
+  cursor: ew-resize;
+}
+.ex-withheld .ex-said {
+  padding: 14px 12px;
+  border-radius: 10px;
+  background: var(--flat-1);
+  box-shadow: inset 0 0 0 1px rgba(251, 191, 36, 0.25);
+}
+
+/* profile */
+.ex-steps {
+  display: block;
+  width: 100%;
+  height: 96px;
+}
+.ex-carpet {
+  display: block;
+  width: 100%;
+  height: 70px;
+  margin-top: 6px;
+  cursor: ew-resize;
+  touch-action: none;
+}
+.ex-readline {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 4px 0 0;
+  font-size: 12px;
+}
+.ex-ramp-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  padding-left: 52px;
+  font-size: 11px;
+  color: var(--text-2);
+}
+.ex-ramp {
+  flex: 1;
+  height: 5px;
+  border-radius: 3px;
+}
+
+/* field card */
+.ex-facts {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 10px;
+}
+.ex-facts > div {
+  display: grid;
+  grid-template-columns: 110px 1fr;
+  gap: 10px;
+  font-size: 12px;
+}
+.ex-facts dt {
+  color: var(--text-2);
+}
+.ex-facts dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--text-1);
+}
+.ex-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0 10px;
+}
+.ex-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+}
+.ex-actions .ex-quiet {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+.ex-written {
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--flat-1);
+  list-style: none;
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--text-1);
+  overflow-wrap: anywhere;
+}
+.ex-written li.is-main {
+  color: var(--text-1);
+}
+
+/* ---------------------------------------------------------------- the time bar */
+
+.ex-timebar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+}
+.ex-play {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--text-1);
+  transition: background-color var(--dur-react) var(--ease-out);
+}
+.ex-play:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+.ex-play:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.8);
+  outline-offset: 2px;
+}
+.ex-time {
+  flex: none;
+  min-width: 96px;
+  font-size: 14px;
+  color: var(--text-1);
+}
+.ex-track-wrap {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  padding-top: 6px;
+}
+.ex-track {
+  position: relative;
+  height: 18px;
+  cursor: ew-resize;
+  touch-action: none;
+}
+.ex-track:focus-visible {
+  outline: none;
+}
+.ex-track:focus-visible .ex-thumb {
+  box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.22);
+}
+.ex-track-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 8px;
+  height: 2px;
+  border-radius: 1px;
+  background: rgba(255, 255, 255, 0.14);
+}
+.ex-track-fill {
+  position: absolute;
+  left: 0;
+  top: 8px;
+  height: 2px;
+  border-radius: 1px;
+  background: rgba(255, 255, 255, 0.7);
+}
+.ex-track-wait {
+  position: absolute;
+  top: 3px;
+  height: 12px;
+  border-radius: 3px;
+  background: repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.14) 0 3px, rgba(255, 255, 255, 0.04) 3px 6px);
+}
+.ex-thumb {
+  position: absolute;
+  top: 2px;
+  width: 14px;
+  height: 14px;
+  margin-left: -7px;
+  border-radius: 50%;
+  background: #f4f4f5;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.5);
+}
+.ex-track-ends {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 1px;
+  font-size: 10.5px;
+  color: var(--text-2);
+}
+.ex-marks {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -2px;
+  height: 8px;
+}
+.ex-mark {
+  position: absolute;
+  top: 0;
+  width: 9px;
+  height: 9px;
+  margin-left: -4.5px;
+  padding: 0;
+  pointer-events: auto;
+}
+.ex-mark::before {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 0;
+  width: 1.5px;
+  height: 9px;
+  background: rgba(255, 255, 255, 0.75);
+}
+.ex-mark-crossing::before {
+  background: var(--fail);
+}
+.ex-mark-held::before {
+  background: repeating-linear-gradient(180deg, rgba(255, 255, 255, 0.8) 0 2px, transparent 2px 4px);
+}
+.ex-mark-cancelled::before {
+  background: var(--warn);
+}
+.ex-keys {
+  display: flex;
+  gap: 4px;
+  flex: none;
+  font-size: 11px;
+  color: var(--text-2);
+}
+
+/* ---------------------------------------------------------------- states */
+
+.ex-centre-state {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+.ex-centre-state > * {
+  pointer-events: auto;
+}
+.ex-state {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ex-state-title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 350;
+  letter-spacing: -0.02em;
+  color: var(--text-1);
+}
+.ex-state-body {
+  margin: 0;
+  font-size: 14px;
+  color: var(--text-2);
+}
+.ex-state-path {
+  margin: 4px 0;
+  font-size: 11px;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+
+/* ---------------------------------------------------------------- E3 the record page */
+
+.ex-page {
+  position: absolute;
+  left: max(var(--content-left), calc(50% - 450px));
+  right: max(64px, calc(50% - 450px));
+  top: 60px;
+  bottom: 84px;
+  display: flex;
+  flex-direction: column;
+  padding: 22px 28px 16px;
+  border-radius: var(--r-card);
+  --glass-scrim: var(--glass-floor);
+}
+.ex-page-head {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  margin-bottom: 12px;
+}
+.ex-page-title {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 320;
+  letter-spacing: -0.025em;
+  color: var(--text-1);
+}
+.ex-page-scroll {
+  padding-right: 6px;
+}
+.ex-h2 {
+  margin: 0 0 10px;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+.ex-sec {
+  padding: 18px 0;
+  border-top: 1px solid var(--hairline);
+}
+.ex-mismatch {
+  margin-bottom: 14px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: rgba(8, 8, 11, 0.55);
+  box-shadow: inset 0 0 0 1px rgba(251, 191, 36, 0.4);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.ex-mismatch .ex-h2 {
+  margin: 0;
+  color: var(--warn);
+}
+.ex-today-name {
+  margin: 0 0 6px;
+  font-size: 14px;
+  color: var(--text-1);
+}
+.ex-two {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+.ex-two > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--flat-1);
+}
+.ex-two-n {
+  font-size: 15px;
+  color: var(--text-1);
+}
+.ex-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+.ex-table th {
+  padding: 4px 10px 6px 0;
+  font-weight: 400;
+  font-size: 11px;
+  color: var(--text-2);
+  text-align: left;
+}
+.ex-table td {
+  padding: 5px 10px 5px 0;
+  border-top: 1px solid var(--hairline);
+  color: var(--text-1);
+  vertical-align: baseline;
+}
+.ex-kv {
+  display: inline-block;
+  margin-right: 14px;
+}
+.ex-hash {
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+.ex-facts-2 > div {
+  grid-template-columns: 170px 1fr;
+}
+.ex-ranon + .ex-ranon {
+  margin-top: 18px;
+}
+.ex-ranon-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 0 0 4px;
+}
+.ex-ranon-name {
+  font-size: 15px;
+  color: var(--text-1);
+}
+.ex-ranon-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 22px;
+  margin: 0 0 4px;
+  font-size: 12.5px;
+}
+.ex-mix {
+  margin-bottom: 8px;
+  font-size: 11px;
+}
+.ex-note {
+  font-size: 11px;
+}
+.ex-limit + .ex-limit {
+  margin-top: 12px;
+}
+.ex-limit-ask {
+  margin: 0 0 2px;
+  font-size: 14px;
+  color: var(--text-1);
+}
+.ex-timeline {
+  margin: 0;
+  padding: 0 0 0 4px;
+  list-style: none;
+  border-left: 1px solid var(--hairline-strong);
+}
+.ex-call {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 8px;
+  font-size: 13px;
+  color: var(--text-1);
+}
+.ex-call-dot {
+  width: 7px;
+  height: 7px;
+  margin-left: -12px;
+  border-radius: 50%;
+  background: #f4f4f5;
+}
+.ex-call-body {
+  padding: 0 0 8px 18px;
+}
+.ex-exports .field {
+  max-width: 640px;
+}
+
+/* ---------------------------------------------------------------- E4 side by side */
+
+.ex-e4 .ex-left {
+  width: 268px;
+}
+.ex-wide {
+  position: absolute;
+  left: calc(var(--content-left) + 268px + 20px);
+  right: 64px;
+  top: 60px;
+  bottom: 140px;
+  padding: 14px 18px 12px;
+  border-radius: 20px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.ex-pair {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 2px 6px 8px;
+  border-bottom: 1px solid var(--hairline);
+}
+.ex-pair-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text-1);
+}
+.ex-pair-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ex-run-tag {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  background: var(--flat-3);
+  font-size: 11px;
+  color: var(--text-1);
+}
+.ex-change {
+  align-self: flex-start;
+  margin-top: 2px;
+  padding: 4px 8px;
+  font-size: 12px;
+}
+.ex-run {
+  grid-template-columns: 22px 1fr auto;
+  grid-template-areas: "tick label unit";
+  min-height: 40px;
+}
+.ex-run .ex-run-tag {
+  grid-area: tick;
+}
+.ex-run .ex-run-tag:empty {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2);
+}
+.ex-answers {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  margin-bottom: 8px;
+}
+.ex-answer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--flat-1);
+}
+.ex-answer .ex-quiet {
+  flex-basis: 100%;
+}
+.ex-answer .ex-quiet:last-of-type {
+  flex-basis: auto;
+}
+.ex-answer-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-basis: 100%;
+  font-size: 11px;
+  color: var(--text-2);
+}
+.ex-verdict {
+  font-size: 12px;
+  letter-spacing: 0.04em;
+}
+.ex-verdict.is-pass {
+  color: var(--pass);
+}
+.ex-verdict.is-fail {
+  color: var(--fail);
+}
+.ex-reads-3 {
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 4px 22px;
+}
+.ex-reads-3 .ex-read {
+  grid-template-columns: auto auto;
+}
+.ex-diff-head {
+  margin: 10px 0 2px;
+}
+.ex-differs {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--hairline);
+}
+.ex-differs .ex-quiet {
+  margin-top: 6px;
+}
+
+.ex-pick {
+  left: max(var(--content-left), calc(50% - 360px));
+  right: max(64px, calc(50% - 360px));
+  gap: 12px;
+}
+.ex-pick .search {
+  flex: none;
+}
+
+/* the drawer content */
+.ex-drawer .fact dd {
+  overflow-wrap: anywhere;
+}
+
+:root[data-reduce-motion="true"] .ex-row,
+:root[data-reduce-motion="true"] .ex-chip {
+  transition: none;
+}
+
+/* ---------------------------------------------------------------- numbers, words */
+
+.ex-value {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.ex-alt {
+  font-size: 11px;
+  color: var(--text-2);
+}
+.ex-tint {
+  gap: 10px;
+  flex-wrap: nowrap;
+}
+.ex-tint .ex-k {
+  flex: none;
+}
+.ex-tint .ex-select {
+  min-width: 0;
+}
+.ex-select {
+  max-width: 260px;
+  height: 30px;
+  padding: 0 28px 0 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(8, 8, 11, 0.7) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 10 10'%3E%3Cpath d='M2 3.5 L5 6.5 L8 3.5' fill='none' stroke='%23a1a1aa' stroke-width='1.2'/%3E%3C/svg%3E") no-repeat right 11px center;
+  color: var(--text-1);
+  font: inherit;
+  font-size: 12.5px;
+  appearance: none;
+  cursor: pointer;
+}
+.ex-select:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.8);
+  outline-offset: 2px;
+}
+.ex-select option {
+  background: #0e0e10;
+  color: var(--text-1);
+}
+
+/* E3: who answered, solver calls, a call's file */
+.ex-who + .ex-who {
+  margin-top: 14px;
+}
+.ex-who-head {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin: 0 0 6px;
+}
+.ex-who-solver {
+  font-size: 15px;
+  color: var(--text-1);
+}
+.ex-chip-n {
+  margin-left: 4px;
+  font-size: 10.5px;
+  color: inherit;
+  opacity: 0.7;
+}
+.ex-file {
+  max-height: 260px;
+  margin: 6px 0 4px;
+  padding: 10px 12px;
+  overflow: auto;
+  border-radius: 10px;
+  background: rgba(6, 6, 9, 0.7);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--text-1);
+  white-space: pre;
+}
+.ex-file:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.6);
+}
+.ex-call {
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  border-radius: 9px;
+}
+.ex-call:hover,
+.ex-call:focus-visible {
+  outline: none;
+  background: var(--flat-2);
+}
+
+/* E4: what differs, by section */
+.ex-cmp-sec + .ex-cmp-sec {
+  margin-top: 12px;
+}
+.ex-cmp-title {
+  margin: 0 0 2px;
+}
+.ex-cmp-where {
+  color: var(--text-2);
+}
+.ex-chart-title {
+  margin: 0 0 4px;
+}
+
+/* ---------------------------------------------------------------- the run's contents (all data) */
+
+.ex-contents {
+  position: absolute;
+  left: var(--content-left);
+  right: 64px;
+  transition: right var(--dur-react) var(--ease-out);
+  top: 60px;
+  bottom: 140px;
+  display: flex;
+  flex-direction: column;
+  padding: 18px 22px 10px;
+  border-radius: var(--r-card);
+  --glass-scrim: var(--glass-floor);
+}
+.ex-c-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 380px auto;
+  gap: 24px;
+  align-items: start;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--hairline);
+}
+.ex-c-title {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.ex-c-title .search {
+  height: 38px;
+  max-width: 460px;
+}
+.ex-c-title .search-input {
+  font-size: 13px;
+}
+.ex-c-counts {
+  font-size: 12px;
+}
+.ex-c-close {
+  padding: 4px 8px;
+  font-size: 12px;
+}
+.ex-take .field {
+  margin-top: 4px;
+}
+.ex-take .text-input {
+  height: 34px;
+  font-size: 12px;
+}
+.ex-take .ex-actions {
+  margin-top: 8px;
+  gap: 6px;
+}
+.ex-take .btn {
+  padding: 0 12px;
+  height: 32px;
+  font-size: 12.5px;
+}
+.ex-take-said {
+  margin-top: 8px;
+}
+.ex-take-said .ex-written {
+  max-height: 72px;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+.ex-c-scroll {
+  flex: 1;
+  min-height: 0;
+  margin-top: 8px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+.ex-c-group {
+  padding-top: 10px;
+}
+.ex-c-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px 140px 230px;
+  align-items: center;
+  column-gap: 16px;
+  width: 100%;
+  min-height: 34px;
+  padding: 4px 8px;
+  border-radius: 9px;
+  color: var(--text-1);
+  font-size: 13px;
+  text-align: left;
+  transition: background-color var(--dur-react) var(--ease-out);
+}
+.ex-c-row:hover {
+  background: var(--flat-2);
+}
+.ex-c-row:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.7);
+}
+.ex-c-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ex-c-unit {
+  font-size: 11px;
+  color: var(--text-2);
+}
+.ex-c-range {
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.ex-c-u {
+  color: var(--text-2);
+  font-size: 11px;
+}
+.ex-c-rangecell {
+  min-width: 0;
+  overflow: hidden;
+}
+.ex-c-wait {
+  display: inline-block;
+  width: 80px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--flat-2);
+}
+.ex-c-spark {
+  display: block;
+  width: 140px;
+  height: 24px;
+}
+.ex-c-kind {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  justify-content: flex-end;
+}
+.ex-to-all {
+  margin-left: auto;
+  margin-right: 8px;
+  padding: 4px 8px;
+  font-size: 12px;
+}
+
+:root[data-explore-contents] .stage-legend {
+  opacity: 0 !important;
+}
+
+/* the Details drawer open: the contents give it its room (384 px + its 16 px edge + a gap) */
+.shell.has-drawer .ex-contents {
+  right: 424px;
+}

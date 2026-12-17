@@ -1,0 +1,163 @@
+{
+ "state": "look",
+ "state_measured": "fine",
+ "items": [
+  {
+   "id": "balances",
+   "label": {
+    "key": "trust.balances",
+    "text": "Conservation residuals",
+    "source": "app"
+   },
+   "value": {},
+   "state": "look",
+   "words": {
+    "key": null,
+    "text": "No conservation residual was reported. Nothing here checked that what went in came out.",
+    "source": "core",
+    "from": "g4report._balance_verdict"
+   },
+   "flagged_by": "g4report._balance_verdict",
+   "bands": {
+    "fine_at_or_below": 1e-10,
+    "look_at_or_below": 1e-06,
+    "from": "g4report._balance_verdict"
+   },
+   "reason": "not_reported",
+   "reason_words": {
+    "key": "trust.reason.not_reported",
+    "text": "Not reported: this model reports no conservation residual to check.",
+    "source": "app"
+   },
+   "expert_fields": [
+    "flagged_by",
+    "bands"
+   ],
+   "depth": "detail"
+  },
+  {
+   "id": "coupling",
+   "label": {
+    "key": "trust.coupling",
+    "text": "Coupling exchanges",
+    "source": "app"
+   },
+   "value": {
+    "exchanges": 2,
+    "worst_sweeps": 1,
+    "worst_residual": 0.0
+   },
+   "state": null,
+   "words": null,
+   "flagged_by": null,
+   "depth": "expert"
+  },
+  {
+   "id": "steps",
+   "label": {
+    "key": "trust.steps",
+    "text": "Steps",
+    "source": "app"
+   },
+   "value": {
+    "steps": 5,
+    "rejected": 0,
+    "samples": 2,
+    "wall_time_s": 1.4919757843017578,
+    "jacobian": {
+     "structure": "dense",
+     "states": 1,
+     "evaluations": 1
+    }
+   },
+   "state": null,
+   "words": null,
+   "flagged_by": null,
+   "expert_fields": [
+    "value.wall_time_s",
+    "value.jacobian"
+   ],
+   "depth": "detail"
+  },
+  {
+   "id": "stiff",
+   "label": {
+    "key": "trust.stiff",
+    "text": "Stiffness",
+    "source": "app"
+   },
+   "value": false,
+   "state": null,
+   "words": null,
+   "flagged_by": null,
+   "depth": "detail"
+  },
+  {
+   "id": "noise",
+   "label": {
+    "key": "trust.noise",
+    "text": "Monte Carlo noise",
+    "source": "app"
+   },
+   "value": [],
+   "state": null,
+   "words": null,
+   "flagged_by": null,
+   "depth": "detail"
+  },
+  {
+   "id": "message",
+   "label": {
+    "key": "trust.message",
+    "text": "What the run reported",
+    "source": "app"
+   },
+   "value": null,
+   "state": null,
+   "words": {
+    "key": null,
+    "text": "External engines exchange in dependency order at coupling boundaries. Their response is held or approximated between calls; verify coupling accuracy by reducing dt independently of the ODE tolerances.",
+    "source": "core",
+    "from": "g4system.Result.messages"
+   },
+   "flagged_by": null,
+   "depth": "detail"
+  },
+  {
+   "id": "message",
+   "label": {
+    "key": "trust.message",
+    "text": "What the run reported",
+    "source": "app"
+   },
+   "value": null,
+   "state": null,
+   "words": {
+    "key": null,
+    "text": "Produced by: engine_fem_per_step - case calculix.inp, fields nodal: extrapolated from integration points and averaged by CalculiX, six figures, solver CalculiX Version 2.23. A number without the version of the code that made it is not a reproducible result.",
+    "source": "core",
+    "from": "g4system.Result.messages"
+   },
+   "flagged_by": null,
+   "depth": "detail"
+  },
+  {
+   "id": "sweep_balances",
+   "label": {
+    "key": "trust.sweep_balances",
+    "text": "Residuals answered within sweeps",
+    "source": "app"
+   },
+   "value": 0,
+   "state": null,
+   "words": null,
+   "flagged_by": null,
+   "depth": "expert"
+  }
+ ],
+ "note": {
+  "key": "trust.note",
+  "text": "A state is given only where the run itself flags one; elsewhere the numbers stand alone.",
+  "source": "app"
+ }
+}

@@ -1,0 +1,593 @@
+{
+ "request": {
+  "jsonrpc": "2.0",
+  "id": 140,
+  "method": "catalog.example_scene",
+  "params": {
+   "path": "C:/Multiphysics/studies/05_dry_cask.json"
+  }
+ },
+ "response": {
+  "jsonrpc": "2.0",
+  "id": 140,
+  "result": {
+   "path": "C:\\Multiphysics\\studies\\05_dry_cask.json",
+   "scene": {
+    "study_file": "C:\\Multiphysics\\studies\\05_dry_cask.json",
+    "tinted": false,
+    "quantity": null,
+    "scene": {
+     "bodies": [
+      {
+       "name": "Fuel",
+       "described_as": null,
+       "shape": "tube",
+       "unit": "cm",
+       "params": {
+        "rmin": 0.0,
+        "rmax": 60.0,
+        "half_z": 200.0
+       },
+       "size": {
+        "outer_diameter": 120.0,
+        "inner_diameter": 0.0,
+        "length": 400.0
+       },
+       "size_m": {
+        "outer_diameter": 1.2,
+        "inner_diameter": 0.0,
+        "length": 4.0
+       },
+       "extent_m": [
+        0.6,
+        0.6,
+        2.0
+       ],
+       "position": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0,
+        "unit": "cm"
+       },
+       "centre_m": [
+        0.0,
+        0.0,
+        0.0
+       ],
+       "mother": "World",
+       "rotation": null,
+       "repeat": null,
+       "filled": true,
+       "emptied": false,
+       "matter": {
+        "label": "UO2, 4.95% enriched",
+        "named_material": null,
+        "components": [
+         [
+          "Uranium dioxide (4.95% enriched)",
+          1.0
+         ]
+        ],
+        "density_g_cm3": 10.97,
+        "density_stated": true,
+        "phase": "solid",
+        "describe": "Uranium dioxide (4.95% enriched) 100%   10.970 g/cm3",
+        "stated": {},
+        "composition": [
+         {
+          "name": "Uranium dioxide (4.95% enriched)",
+          "formula": "UO2",
+          "molar_mass_g_mol": 269.899948529,
+          "mole_percent": 100.0,
+          "mass_percent": 100.0
+         }
+        ],
+        "composition_labels": {
+         "mole_percent": {
+          "key": "matter.basis.mole",
+          "text": "by amount of substance (mole %)",
+          "source": "app"
+         },
+         "mass_percent": {
+          "key": "matter.basis.mass",
+          "text": "by mass (mass %)",
+          "source": "app"
+         }
+        },
+        "describe_basis": "mole_percent",
+        "elements_mass_percent": {
+         "O": 11.855504298683444,
+         "U": 88.14449570131654
+        },
+        "density": {
+         "g_cm3": 10.97,
+         "stated": true,
+         "words": {
+          "key": "matter.density.stated",
+          "text": "density as stated",
+          "source": "app"
+         }
+        },
+        "describe_text": {
+         "key": null,
+         "text": "Uranium dioxide (4.95% enriched) 100%   10.970 g/cm3",
+         "source": "core",
+         "from": "g4molecule.Mixture.describe (mole %)"
+        }
+       },
+       "colour": "#edc948",
+       "temperature_K": 300.0,
+       "fixed_temperature": false,
+       "editable": true,
+       "repeat_of": null,
+       "repeat_index": null,
+       "edit_name": "Fuel",
+       "own_rotation": null,
+       "instance_turn": null,
+       "volume_m3": 4.523893421169302,
+       "said": []
+      },
+      {
+       "name": "Cladding",
+       "described_as": null,
+       "shape": "tube",
+       "unit": "cm",
+       "params": {
+        "rmin": 60.0,
+        "rmax": 61.0,
+        "half_z": 200.0
+       },
+       "size": {
+        "outer_diameter": 122.0,
+        "inner_diameter": 120.0,
+        "length": 400.0
+       },
+       "size_m": {
+        "outer_diameter": 1.22,
+        "inner_diameter": 1.2,
+        "length": 4.0
+       },
+       "extent_m": [
+        0.61,
+        0.61,
+        2.0
+       ],
+       "position": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0,
+        "unit": "cm"
+       },
+       "centre_m": [
+        0.0,
+        0.0,
+        0.0
+       ],
+       "mother": "World",
+       "rotation": null,
+       "repeat": null,
+       "filled": true,
+       "emptied": false,
+       "matter": {
+        "label": "Zircaloy-4",
+        "named_material": null,
+        "components": [
+         [
+          "Zirconium",
+          0.9836451254777293
+         ],
+         [
+          "Tin",
+          0.011161350972679793
+         ],
+         [
+          "Iron",
+          0.003436141716549585
+         ],
+         [
+          "Chromium",
+          0.0017573818330412925
+         ]
+        ],
+        "density_g_cm3": 6.56,
+        "density_stated": true,
+        "phase": "solid",
+        "describe": "Zirconium 98.4%, Tin 1.12%, Iron 0.344%, Chromium 0.176%   6.560 g/cm3",
+        "stated": {},
+        "composition": [
+         {
+          "name": "Zirconium",
+          "formula": "Zr",
+          "molar_mass_g_mol": 91.224,
+          "mole_percent": 98.36451254777293,
+          "mass_percent": 98.23929571828731
+         },
+         {
+          "name": "Tin",
+          "formula": "Sn",
+          "molar_mass_g_mol": 118.71,
+          "mole_percent": 1.1161350972679793,
+          "mass_percent": 1.4505802320928372
+         },
+         {
+          "name": "Iron",
+          "formula": "Fe",
+          "molar_mass_g_mol": 55.845,
+          "mole_percent": 0.3436141716549585,
+          "mass_percent": 0.21008403361344533
+         },
+         {
+          "name": "Chromium",
+          "formula": "Cr",
+          "molar_mass_g_mol": 51.996,
+          "mole_percent": 0.17573818330412924,
+          "mass_percent": 0.10004001600640257
+         }
+        ],
+        "composition_labels": {
+         "mole_percent": {
+          "key": "matter.basis.mole",
+          "text": "by amount of substance (mole %)",
+          "source": "app"
+         },
+         "mass_percent": {
+          "key": "matter.basis.mass",
+          "text": "by mass (mass %)",
+          "source": "app"
+         }
+        },
+        "describe_basis": "mole_percent",
+        "elements_mass_percent": {
+         "Cr": 0.10004001600640257,
+         "Fe": 0.21008403361344533,
+         "Sn": 1.4505802320928372,
+         "Zr": 98.23929571828731
+        },
+        "density": {
+         "g_cm3": 6.56,
+         "stated": true,
+         "words": {
+          "key": "matter.density.stated",
+          "text": "density as stated",
+          "source": "app"
+         }
+        },
+        "describe_text": {
+         "key": null,
+         "text": "Zirconium 98.4%, Tin 1.12%, Iron 0.344%, Chromium 0.176%   6.560 g/cm3",
+         "source": "core",
+         "from": "g4molecule.Mixture.describe (mole %)"
+        }
+       },
+       "colour": "#bab0ac",
+       "temperature_K": 300.0,
+       "fixed_temperature": false,
+       "editable": true,
+       "repeat_of": null,
+       "repeat_index": null,
+       "edit_name": "Cladding",
+       "own_rotation": null,
+       "instance_turn": null,
+       "volume_m3": 0.152053084433746,
+       "said": []
+      },
+      {
+       "name": "Basket",
+       "described_as": null,
+       "shape": "tube",
+       "unit": "cm",
+       "params": {
+        "rmin": 61.0,
+        "rmax": 90.0,
+        "half_z": 200.0
+       },
+       "size": {
+        "outer_diameter": 180.0,
+        "inner_diameter": 122.0,
+        "length": 400.0
+       },
+       "size_m": {
+        "outer_diameter": 1.8,
+        "inner_diameter": 1.22,
+        "length": 4.0
+       },
+       "extent_m": [
+        0.9,
+        0.9,
+        2.0
+       ],
+       "position": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0,
+        "unit": "cm"
+       },
+       "centre_m": [
+        0.0,
+        0.0,
+        0.0
+       ],
+       "mother": "World",
+       "rotation": null,
+       "repeat": null,
+       "filled": true,
+       "emptied": false,
+       "matter": {
+        "label": "Helium",
+        "named_material": null,
+        "components": [
+         [
+          "Helium",
+          1.0
+         ]
+        ],
+        "density_g_cm3": 0.000166,
+        "density_stated": true,
+        "phase": "gas",
+        "describe": "Helium 100%   0.000 g/cm3",
+        "stated": {},
+        "composition": [
+         {
+          "name": "Helium",
+          "formula": "He",
+          "molar_mass_g_mol": 4.0026,
+          "mole_percent": 100.0,
+          "mass_percent": 100.0
+         }
+        ],
+        "composition_labels": {
+         "mole_percent": {
+          "key": "matter.basis.mole",
+          "text": "by amount of substance (mole %)",
+          "source": "app"
+         },
+         "mass_percent": {
+          "key": "matter.basis.mass",
+          "text": "by mass (mass %)",
+          "source": "app"
+         }
+        },
+        "describe_basis": "mole_percent",
+        "elements_mass_percent": {
+         "He": 100.0
+        },
+        "density": {
+         "g_cm3": 0.000166,
+         "stated": true,
+         "words": {
+          "key": "matter.density.stated",
+          "text": "density as stated",
+          "source": "app"
+         }
+        },
+        "describe_text": {
+         "key": null,
+         "text": "Helium 100%   0.000 g/cm3",
+         "source": "core",
+         "from": "g4molecule.Mixture.describe (mole %)"
+        }
+       },
+       "colour": "#ff9da7",
+       "temperature_K": 300.0,
+       "fixed_temperature": false,
+       "editable": true,
+       "repeat_of": null,
+       "repeat_index": null,
+       "edit_name": "Basket",
+       "own_rotation": null,
+       "instance_turn": null,
+       "volume_m3": 5.502813692027883,
+       "said": []
+      },
+      {
+       "name": "Overpack",
+       "described_as": null,
+       "shape": "tube",
+       "unit": "cm",
+       "params": {
+        "rmin": 90.0,
+        "rmax": 130.0,
+        "half_z": 200.0
+       },
+       "size": {
+        "outer_diameter": 260.0,
+        "inner_diameter": 180.0,
+        "length": 400.0
+       },
+       "size_m": {
+        "outer_diameter": 2.6,
+        "inner_diameter": 1.8,
+        "length": 4.0
+       },
+       "extent_m": [
+        1.3,
+        1.3,
+        2.0
+       ],
+       "position": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0,
+        "unit": "cm"
+       },
+       "centre_m": [
+        0.0,
+        0.0,
+        0.0
+       ],
+       "mother": "World",
+       "rotation": null,
+       "repeat": null,
+       "filled": true,
+       "emptied": false,
+       "matter": {
+        "label": "Ordinary concrete",
+        "named_material": null,
+        "components": [
+         [
+          "Silica",
+          0.5511027367199005
+         ],
+         [
+          "Calcium oxide",
+          0.19682404390594943
+         ],
+         [
+          "Alumina",
+          0.02706255801265662
+         ],
+         [
+          "Iron oxide",
+          0.013823669941966378
+         ],
+         [
+          "Water",
+          0.18380186361555248
+         ],
+         [
+          "Magnesium oxide",
+          0.02738512780397461
+         ]
+        ],
+        "density_g_cm3": 2.3,
+        "density_stated": true,
+        "phase": "solid",
+        "describe": "Silica 55.1%, Calcium oxide 19.7%, Alumina 2.71%, Iron oxide 1.38%, Water 18.4%, Magnesium oxide 2.74%   2.300 g/cm3",
+        "stated": {},
+        "composition": [
+         {
+          "name": "Silica",
+          "formula": "SiO2",
+          "molar_mass_g_mol": 60.083,
+          "mole_percent": 55.11027367199005,
+          "mass_percent": 61.855670103092784
+         },
+         {
+          "name": "Calcium oxide",
+          "formula": "CaO",
+          "molar_mass_g_mol": 56.077000000000005,
+          "mole_percent": 19.682404390594943,
+          "mass_percent": 20.618556701030926
+         },
+         {
+          "name": "Alumina",
+          "formula": "Al2O3",
+          "molar_mass_g_mol": 101.961,
+          "mole_percent": 2.706255801265662,
+          "mass_percent": 5.154639175257731
+         },
+         {
+          "name": "Iron oxide",
+          "formula": "Fe2O3",
+          "molar_mass_g_mol": 159.687,
+          "mole_percent": 1.3823669941966379,
+          "mass_percent": 4.123711340206185
+         },
+         {
+          "name": "Water",
+          "formula": "H2O",
+          "molar_mass_g_mol": 18.015,
+          "mole_percent": 18.380186361555246,
+          "mass_percent": 6.185567010309279
+         },
+         {
+          "name": "Magnesium oxide",
+          "formula": "MgO",
+          "molar_mass_g_mol": 40.304,
+          "mole_percent": 2.738512780397461,
+          "mass_percent": 2.0618556701030926
+         }
+        ],
+        "composition_labels": {
+         "mole_percent": {
+          "key": "matter.basis.mole",
+          "text": "by amount of substance (mole %)",
+          "source": "app"
+         },
+         "mass_percent": {
+          "key": "matter.basis.mass",
+          "text": "by mass (mass %)",
+          "source": "app"
+         }
+        },
+        "describe_basis": "mole_percent",
+        "elements_mass_percent": {
+         "Al": 2.7281504541305814,
+         "Ca": 14.735997208551055,
+         "Fe": 2.8842505625857386,
+         "H": 0.6922066662660841,
+         "Mg": 1.2433853230909009,
+         "O": 48.80239869995446,
+         "Si": 28.91361108542118
+        },
+        "density": {
+         "g_cm3": 2.3,
+         "stated": true,
+         "words": {
+          "key": "matter.density.stated",
+          "text": "density as stated",
+          "source": "app"
+         }
+        },
+        "describe_text": {
+         "key": null,
+         "text": "Silica 55.1%, Calcium oxide 19.7%, Alumina 2.71%, Iron oxide 1.38%, Water 18.4%, Magnesium oxide 2.74%   2.300 g/cm3",
+         "source": "core",
+         "from": "g4molecule.Mixture.describe (mole %)"
+        }
+       },
+       "colour": "#b07aa1",
+       "temperature_K": 300.0,
+       "fixed_temperature": false,
+       "editable": true,
+       "repeat_of": null,
+       "repeat_index": null,
+       "edit_name": "Overpack",
+       "own_rotation": null,
+       "instance_turn": null,
+       "volume_m3": 11.058406140636073,
+       "said": []
+      }
+     ],
+     "contacts": [
+      {
+       "between": [
+        "Fuel",
+        "Cladding"
+       ],
+       "area_m2": 15.079644737231007,
+       "distance_m": 0.1353693285081288
+      },
+      {
+       "between": [
+        "Cladding",
+        "Basket"
+       ],
+       "area_m2": 15.33097214951819,
+       "distance_m": 0.11338200621296246
+      },
+      {
+       "between": [
+        "Basket",
+        "Overpack"
+       ],
+       "area_m2": 22.61946710584651,
+       "distance_m": 0.25318430241879253
+      }
+     ],
+     "world": {
+      "half_x": 400.0,
+      "half_y": 400.0,
+      "half_z": 400.0,
+      "unit": "cm",
+      "material": "G4_AIR"
+     },
+     "stated_interfaces": [],
+     "repeated_parts": [],
+     "said": []
+    }
+   },
+   "error": null
+  }
+ }
+}
