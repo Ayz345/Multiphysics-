@@ -352,8 +352,8 @@ def face_choices(session, part, kind):
 #   2. heat loss as gray_ambient in convection mode on lumped parts only
 #      (shipped 06, 20), over the faces it acts on.
 #   3. one heat_load/profile domain per part: several time-shaped heaters on a
-#      part, or a constant beside a shaped one, are combined into one table
-#      ; a constant-only part takes the sum as one load (a second
+#      part, or a constant beside a shaped one, are combined into one table;
+#      a constant-only part takes the sum as one load (a second
 #      load on one body is dropped).
 
 WHY_LEVEL = "you set how heat is solved here"

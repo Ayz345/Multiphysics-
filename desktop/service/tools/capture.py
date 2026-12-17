@@ -26,7 +26,11 @@ PROTOCOL = os.path.join(ROOT, "protocol")
 FIXTURES = os.path.join(PROTOCOL, "fixtures")
 EXAMPLES = os.path.join(FIXTURES, "examples")
 TMP = os.path.join(tempfile.gettempdir(), "mpservice_capture")   # the core (and this folder in it) is never written
-CORE = os.environ.get("MPSERVICE_CORE") or os.path.dirname(ROOT)   # where the service finds it (core.core_path)
+if SERVICE not in sys.path:
+    sys.path.insert(0, SERVICE)
+from mpservice import core as _core  # noqa: E402
+
+CORE = _core.core_path()   # the core the service finds: $MPSERVICE_CORE, the config's, else the repository
 
 
 class Process:

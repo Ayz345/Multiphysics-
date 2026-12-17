@@ -1,6 +1,6 @@
 {
  "_about": "Every thought-card key, generated from service/mpservice/thought_texts.py by service/tools/make_thought_keys.py: the English template (texts.TEXTS, text.table) and the Turkish one for app/src/i18n/tr/service.ts. A Turkish template never hangs a suffix on a {name}.",
- "count": 1006,
+ "count": 1013,
  "keys": {
   "C4.runs.instant": {
    "en": "{count} runs; each finishes at once.",
@@ -3502,6 +3502,14 @@
    "en": "Which inputs really move the answer.",
    "tr": "Cevabı gerçekten hangi girdiler oynatır."
   },
+  "study.type.sobol": {
+   "en": "What matters, together",
+   "tr": "Birlikte ne etkiliyor"
+  },
+  "study.type.sobol.says": {
+   "en": "How much of the answer's spread each input causes, alone and through the others.",
+   "tr": "Her girdi, tek başına ve ötekilerle birlikte, cevaptaki dağılımın ne kadarını yaratır."
+  },
   "study.type.steady_state": {
    "en": "Where it settles",
    "tr": "Nerede dengelenir"
@@ -3910,6 +3918,10 @@
    "en": "Basquin exponent",
    "tr": "Basquin üssü"
   },
+  "vary.param.batches": {
+   "en": "Batches",
+   "tr": "Paket sayısı"
+  },
   "vary.param.cells": {
    "en": "Cells",
    "tr": "Hücre sayısı"
@@ -3941,6 +3953,10 @@
   "vary.param.h": {
    "en": "Film coefficient",
    "tr": "Film katsayısı"
+  },
+  "vary.param.inactive": {
+   "en": "Batches not counted",
+   "tr": "Sayılmayan paketler"
   },
   "vary.param.k": {
    "en": "Conductivity",
@@ -3982,6 +3998,10 @@
    "en": "Oxidiser per fuel",
    "tr": "Yakıt başına oksitleyici"
   },
+  "vary.param.particles": {
+   "en": "Particles per batch",
+   "tr": "Paket başına parçacık"
+  },
   "vary.param.product": {
    "en": "Product",
    "tr": "Ürün"
@@ -4002,9 +4022,17 @@
    "en": "Section area",
    "tr": "Kesit alanı"
   },
+  "vary.param.seed": {
+   "en": "Random seed",
+   "tr": "Rastgele tohum"
+  },
   "vary.param.sigma_f": {
    "en": "Fatigue strength coefficient",
    "tr": "Yorulma dayanım katsayısı"
+  },
+  "vary.param.source_rate": {
+   "en": "Source rate",
+   "tr": "Kaynak hızı"
   },
   "vary.param.timeout": {
    "en": "Time allowed",

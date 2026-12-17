@@ -335,7 +335,7 @@ class Examples(unittest.TestCase):
     def test_rows_draw_without_opening(self):
         c = support.Client()
         rows = c.call("catalog.examples")["examples"]
-        self.assertEqual(len(rows), 55)
+        self.assertEqual(len(rows), 56)
         for row in rows:
             for key in ("title", "study_type", "bodies", "description", "scene"):
                 self.assertIn(key, row)

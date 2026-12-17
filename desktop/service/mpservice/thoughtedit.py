@@ -1144,8 +1144,8 @@ def _read_fingerprint(study):
 
 
 def scan_refusal(session):
-    """A scan whose runs would all carry the same inputs, in words, or None
-   : each vary entry is applied, at the values it visits,
+    """A scan whose runs would all carry the same inputs, in words, or None:
+    each vary entry is applied, at the values it visits,
     to a copy of the study, and what a run reads is compared."""
     import g4studytypes
     study = session.study

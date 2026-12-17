@@ -12,6 +12,7 @@ from mpservice import effects as fx  # noqa: E402
 
 sys.path.insert(0, os.path.join(support.SERVICE, "tools"))
 import thought_stories  # noqa: E402
+from capture import neutral_paths  # noqa: E402
 
 FIXTURES = os.path.join(os.path.dirname(support.SERVICE), "protocol", "fixtures")
 
@@ -28,6 +29,12 @@ def plain(value):
     return json.loads(json.dumps(value, allow_nan=False))
 
 
+def as_written(value):
+    """A live answer as capture_thought.py writes it: plain JSON, the folders in their
+    neutral form (capture.neutral_paths), so the pin holds on any machine."""
+    return json.loads(neutral_paths(json.dumps(plain(value), ensure_ascii=False)))
+
+
 class Pinned(unittest.TestCase):
     """Each fixture is what the service answers now, byte for byte as JSON."""
 
@@ -37,8 +44,8 @@ class Pinned(unittest.TestCase):
             for name, _story, _state, request, reply in build(support.Client()):
                 with open(os.path.join(FIXTURES, name), encoding="utf-8") as handle:
                     held = json.load(handle)
-                self.assertEqual(held["request"], plain(request), name)
-                self.assertEqual(held["result"], plain(reply), f"{name}: run tools/capture_thought.py")
+                self.assertEqual(held["request"], as_written(request), name)
+                self.assertEqual(held["result"], as_written(reply), f"{name}: run tools/capture_thought.py")
                 seen += 1
         self.assertEqual(seen, 26)
 

@@ -5,7 +5,7 @@
  *                    screen, a round plus (N), and at the row's right end a quiet "Open a file"
  *                    (O). Under it ONE sheet of glass: "Continue" (runs and unfinished studies,
  *                    newest first, at most 4) and "Examples" (4, the ones that run here first),
- *                    then "All examples, 55", which grows the sheet in place with a search.
+ *                    then "All examples, 56", which grows the sheet in place with a search.
  *   pointing         one row is always pointed at (hover, focus or the arrow keys): the stage
  *                    shows its system (tinted glass when it has a finished run) and the plaque
  *                    at the lower right says what it is; Enter or a click opens it, digits open

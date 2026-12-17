@@ -19,6 +19,7 @@ sys.path.insert(0, HERE)
 import support  # noqa: E402  (temp roots, the person's catalog replaced)
 import thought_stories  # noqa: E402
 import make_thought_keys  # noqa: E402
+from capture import neutral_paths  # noqa: E402  (the folders written in their neutral form)
 
 FIXTURES = os.path.join(os.path.dirname(SERVICE), "protocol", "fixtures")
 
@@ -35,8 +36,8 @@ def main():
         client = support.Client()
         for name, story, state, request, reply in build(client):
             with open(os.path.join(FIXTURES, name), "w", encoding="utf-8", newline="\n") as handle:
-                json.dump(document(story, state, request, reply), handle, indent=1, ensure_ascii=False)
-                handle.write("\n")
+                text = json.dumps(document(story, state, request, reply), indent=1, ensure_ascii=False)
+                handle.write(neutral_paths(text) + "\n")
             written += 1
             print("wrote", name)
     make_thought_keys.main()

@@ -1015,6 +1015,48 @@
             ]
            }
           ]
+         },
+         {
+          "id": "other",
+          "label": {
+           "key": "catalog.other",
+           "source": "app",
+           "text": "Other"
+          },
+          "types": [
+           {
+            "id": "sobol",
+            "plain": {
+             "key": "study.type.sobol",
+             "text": "What matters, together",
+             "source": "app"
+            },
+            "real": "sobol",
+            "core": {
+             "label": {
+              "key": null,
+              "text": "Find what matters, together",
+              "source": "core",
+              "from": "g4catalog.StudyType.label"
+             }
+            },
+            "says": {
+             "key": "study.type.sobol.says",
+             "text": "How much of the answer's spread each input causes, alone and through the others.",
+             "source": "app"
+            },
+            "needs": [
+             "vary"
+            ],
+            "runs": "many",
+            "clock": true,
+            "implemented": true,
+            "chosen": false,
+            "asks": [
+             "vary"
+            ]
+           }
+          ]
          }
         ],
         "fields": []

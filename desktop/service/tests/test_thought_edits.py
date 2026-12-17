@@ -325,7 +325,7 @@ class Words(unittest.TestCase):
         list(thought_stories.story_a(c))
         reply = c.call("thought.card", card="question", open={"row": "study", "section": "kind"})
         kinds = [t for fam in row(reply, "study")["form"]["sections"][0]["families"] for t in fam["types"]]
-        self.assertEqual(len(kinds), 15)
+        self.assertEqual(len(kinds), 16)
         for t in kinds:
             self.assertEqual(t["says"]["key"], f"study.type.{t['id']}.says")
 

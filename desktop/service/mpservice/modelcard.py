@@ -284,8 +284,8 @@ def _lead_inputs(session, domain, parts):
 
 
 def contact_conductances(session, parts):
-    """How heat passes between touching parts at one temperature each
-   , read-only, with its source: the core's HeatLumped
+    """How heat passes between touching parts at one temperature each,
+    read-only, with its source: the core's HeatLumped
     takes, per contact, G = A / (d/2 / k_a + d/2 / k_b) from the shared
     area A, the conduction length d (the mean of the two parts' volume over
     outer area, g4regions.interfaces l.402-422) and the parts' own

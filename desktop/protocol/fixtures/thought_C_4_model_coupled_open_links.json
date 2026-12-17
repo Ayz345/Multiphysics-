@@ -4604,6 +4604,30 @@
        ]
       },
       {
+       "id": "engine/opencourant",
+       "label": {
+        "key": null,
+        "text": "opencourant",
+        "source": "core",
+        "from": "g4catalog.Engine.id"
+       },
+       "core": {
+        "label": {
+         "key": null,
+         "text": "OpenCourant - explicit dynamics of structures",
+         "source": "core",
+         "from": "g4catalog.Engine.label"
+        }
+       },
+       "available": false,
+       "why_not": {
+        "key": "model.connect.not_exercised",
+        "text": "Not offered: not tested this way yet.",
+        "source": "app"
+       },
+       "modes": []
+      },
+      {
        "id": "engine/meshfem",
        "label": {
         "key": "model.engine.meshfem",

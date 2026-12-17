@@ -23,7 +23,7 @@ VERSION = "thought/1"
 
 # Study types in plain words (the core's label rides beside as `real`).
 PLAIN_TYPES = ("transient", "steady_state", "event", "lifetime", "design_point", "optimise", "calibrate",
-               "map", "sensitivity", "uncertainty", "bound", "compare", "converge", "screen", "regression")
+               "map", "sensitivity", "uncertainty", "bound", "compare", "converge", "screen", "regression", "sobol")
 TRIES = ("uncertainty", "bound", "optimise", "converge", "design_point", "calibrate")
 HAVE = {"calibrate": "measurement", "regression": "baseline"}
 WHICH = ("max", "min", "volume_mean", "surface_mean", "probe", "mean", "sum", "fraction_above", "volume_above")

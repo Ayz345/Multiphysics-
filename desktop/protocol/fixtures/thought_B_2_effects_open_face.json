@@ -1,7 +1,7 @@
 {
  "_from": "service/tools/capture_thought.py (the running service, in process; pinned by tests/test_thought.py)",
  "_story": "B",
- "_state": "Effects, a fluid cooling asked on Hücre C beside the heat loss on its free faces: refused, the heat would leave twice (QA walk 2, S16); the add offer already leaves Hücre C out of applies_to",
+ "_state": "Effects, a fluid cooling asked on Hücre C beside the heat loss on its free faces: refused, the heat would leave twice; the add offer already leaves Hücre C out of applies_to",
  "request": {
   "jsonrpc": "2.0",
   "id": 1,

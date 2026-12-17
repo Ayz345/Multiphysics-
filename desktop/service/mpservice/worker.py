@@ -426,25 +426,45 @@ def _spark(study, spec, result):
             "limit": judged.get("value") if judged else None}
 
 
+def git_folders(root):
+    """The folder holding the core's HEAD and the folder holding its refs. In a
+    plain checkout both are root/.git. In a git worktree, .git is a file naming
+    the worktree's own folder ("gitdir: ..."), whose commondir file names the
+    shared folder with the branches and packed-refs."""
+    git = os.path.join(root, ".git")
+    if not os.path.isfile(git):
+        return git, git
+    with open(git, encoding="utf-8") as handle:
+        line = handle.read().strip()
+    if not line.startswith("gitdir:"):
+        raise OSError(f"{git} names no gitdir")
+    own = os.path.normpath(os.path.join(root, line.split(":", 1)[1].strip()))
+    common = own
+    if os.path.isfile(os.path.join(own, "commondir")):
+        with open(os.path.join(own, "commondir"), encoding="utf-8") as handle:
+            common = os.path.normpath(os.path.join(own, handle.read().strip()))
+    return own, common
+
+
 def read_only_commit():
     """g4runfile.app_commit's commit, read from the core's .git files - no
     git process, no lock in the core's repository. Whether its tracked files
     differ is not asked (`git status` is not run), and is said so."""
     root = core.CORE or core.core_path()
-    git = os.path.join(root, ".git")
     try:
+        git, common = git_folders(root)
         with open(os.path.join(git, "HEAD"), encoding="utf-8") as handle:
             head = handle.read().strip()
         commit = head
         if head.startswith("ref:"):
             ref = head.split(":", 1)[1].strip()
-            path = os.path.join(git, *ref.split("/"))
+            path = os.path.join(common, *ref.split("/"))
             if os.path.isfile(path):
                 with open(path, encoding="utf-8") as handle:
                     commit = handle.read().strip()
             else:
                 commit = ""
-                with open(os.path.join(git, "packed-refs"), encoding="utf-8") as handle:
+                with open(os.path.join(common, "packed-refs"), encoding="utf-8") as handle:
                     for line in handle:
                         parts = line.split()
                         if len(parts) == 2 and parts[1] == ref:
