@@ -471,5 +471,7 @@ class WhatTheConnectionAndTheStudySay(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main(verbosity=1, exit=False)
+    outcome = unittest.main(verbosity=1, exit=False)
+    if not outcome.result.wasSuccessful():
+        sys.exit(1)
     print("TWO PARTICIPANTS: WHAT THEY WRITE IS READ AS WRITTEN, AND A FAILURE IS NAMED")
